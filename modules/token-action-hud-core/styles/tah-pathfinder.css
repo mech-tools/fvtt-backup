@@ -96,25 +96,25 @@
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="group"][draggable="true"],
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"],
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"][draggable="true"] {
-  cursor: grab;
+  cursor: var(--cursor-pointer, pointer);
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="group"][draggable="true"].tah-dragging,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"].tah-dragging,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"][draggable="true"].tah-dragging {
-  cursor: grabbing;
+  cursor: var(--cursor-grab-down, grabbing);
   opacity: 0.2;
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"][draggable="true"] .tah-action-button,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"] .tah-subgroup-button,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"] .tah-list-subgroup-title,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="group"][draggable="true"] .tah-group-button {
-  cursor: grab;
+  cursor: var(--cursor-pointer, pointer);
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"][draggable="true"].tah-dragging .tah-action-button,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"].tah-dragging .tah-subgroup-button,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="subgroup"][draggable="true"].tah-dragging .tah-list-subgroup-title,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="group"][draggable="true"].tah-dragging .tah-group-button {
-  cursor: grabbing;
+  cursor: var(--cursor-grab-down, grabbing);
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"].tah-drop-action-before,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud [data-part="action"].tah-drop-action-after {
@@ -232,6 +232,7 @@
   height: var(--tah-button-height);
   margin: 0;
   min-width: var(--tah-button-min-width);
+  outline-offset: -1px;
   overflow: hidden;
   padding: 0;
   position: relative;
@@ -379,7 +380,8 @@
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups.tah-unlocked .tah-button-box:not(.disabled):hover {
   background-color: var(--tah-button-background-color);
-  border: 1px dashed var(--tah-text-primary-color, #fff);
+  border-color: transparent;
+  outline: 1px dashed var(--tah-text-primary-color, #fff);
   box-shadow: var(--tah-button-box-shadow);
   color: var(--tah-button-text-color);
 }
@@ -487,8 +489,8 @@
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-group > .tah-subgroups-container.expand-down,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-subgroup > .tah-subgroups-container.expand-down {
-  top: calc(100% - 10px);
-  padding-top: 13px;
+  top: 100%;
+  padding-top: 3px;
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-group > .tah-subgroups-container.expand-down > .tah-subgroups,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-subgroup > .tah-subgroups-container.expand-down > .tah-subgroups {
@@ -496,9 +498,9 @@
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-group > .tah-subgroups-container.expand-up,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-subgroup > .tah-subgroups-container.expand-up {
-  bottom: calc(100% - 7px);
+  bottom: 100%;
   flex-direction: column-reverse;
-  padding-bottom: 10px;
+  padding-bottom: 3px;
 }
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-group > .tah-subgroups-container.expand-up > .tah-subgroups,
 #token-action-hud-app.tah-style-pathfinder #token-action-hud .tah-groups .tah-tab-subgroup > .tah-subgroups-container.expand-up > .tah-subgroups {

@@ -1,5 +1,4 @@
 import { getCounterTypes } from "./counterTypes.js";
-import { DurationType } from "./durationType.js";
 import { getEffectId } from "./effectUtils.js";
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -76,14 +75,23 @@ export default class CounterConfig extends HandlebarsApplicationMixin(Applicatio
         const counterData = this.document._source.flags.statuscounter ?? { config: {} };
         counterData.config.dataSource ??= "flags.statuscounter.value";
 
+
+        const groups = {
+            time: _loc("EFFECT.DURATION.UNITS.GROUPS.time"),
+            combat: _loc("EFFECT.DURATION.UNITS.GROUPS.combat")
+        };
+        const durationUnits = CONST.ACTIVE_EFFECT_DURATION_UNITS.map(unit => ({
+            value: unit,
+            label: _loc(`EFFECT.DURATION.UNITS.${unit}`),
+            group: CONST.ACTIVE_EFFECT_TIME_DURATION_UNITS.includes(unit) ? groups.time : groups.combat
+        }));
+
         return {
             name: this.document.name,
             data: counterData,
             value: this.document.statusCounter._sourceValue ?? 1,
-            durationTypes: Object.entries(DurationType).reduce((durationTypes, [key, value]) => {
-                durationTypes[value] = game.i18n.localize(`statuscounter.config.durationType.${key.toLowerCase()}`);
-                return durationTypes;
-            }, {}),
+            durationUnits,
+            durationUnit: this.document._source.duration.units,
             types,
             showTypes: Object.keys(types).length > 1,
             buttons: [
@@ -109,8 +117,10 @@ export default class CounterConfig extends HandlebarsApplicationMixin(Applicatio
      * @override
      */
     static _updateCounter(_event, _form, formData) {
+        if (!this.document.parent?.effects.has(this.document.id)) return; // Effect was deleted.
+
         const formValues = formData.object;
-        const dataSource = this.document._source.flags.statuscounter.config.dataSource ?? "flags.statuscounter.value";
+        const dataSource = this.document._source.flags.statuscounter?.config?.dataSource ?? "flags.statuscounter.value";
         const value = formValues[dataSource] ?? 0;
         const visible = value > 1 || game.settings.get("statuscounter", "displayOne") === "always";
         formValues["flags.statuscounter.visible"] = visible;
@@ -125,11 +135,18 @@ export default class CounterConfig extends HandlebarsApplicationMixin(Applicatio
         const id = getEffectId(this.document);
         if (!id) return;
 
-        const submitData = new foundry.applications.ux.FormDataExtended(this.form);
-        const data = foundry.utils.expandObject(submitData.object).flags.statuscounter.config;
+        // Prepare data to store.
+        const formData = new foundry.applications.ux.FormDataExtended(this.form);
+        const submitData = foundry.utils.expandObject(formData.object);
+        const moduleData = submitData.flags.statuscounter.config;
+        moduleData.durationUnit = submitData.duration.units;
+
+        // Store data for effects with the same status id.
         const defaults = game.settings.get("statuscounter", "counterDefaults");
-        defaults[id] = data;
+        defaults[id] = moduleData;
         await game.settings.set("statuscounter", "counterDefaults", defaults);
+
+        // Apply changes to the current effect.
         await this.submit();
         if (this.options.form.closeOnSubmit) await this.close({ submitted: true });
     }

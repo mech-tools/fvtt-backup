@@ -1,11 +1,12 @@
 import Importer from "./Importer.js";
 
 export default class SR6Keybindings {
+    static KeyboardManager = foundry.helpers.interaction.KeyboardManager;
 
     static initialize() {
-        const {SHIFT, CONTROL, ALT} = KeyboardManager.MODIFIER_KEYS;
+        const {SHIFT, CONTROL, ALT} = this.KeyboardManager.MODIFIER_KEYS;
         if ( game.view !== "game" ) {
-            console.warning(`SR6E | Cannot initialize keybindings due to not being in the game.`);
+            console.warn(`SR6E | Cannot initialize keybindings due to not being in the game.`);
             return;
         }
 
@@ -37,32 +38,19 @@ export default class SR6Keybindings {
         //     onDown: SR6Keybindings._onSelectTokenControlGroup
         // });
 
-        document.addEventListener('paste', (e) => {
-            // const selection = window.getSelection();
-            // const range = selection.getRangeAt(0);
-            // const container = range.startContainer;
-            // const parent = container.parentElement;
+    }
 
-            // console.log('TEST PASTING e.target:', e.target)
-            // console.log('TEST PASTING e.target.closest(div):', e.target.closest('div'))
-            // console.log('TEST PASTING e.target.parentElement:', e.target?.parentElement)
-            // console.log('TEST PASTING e.target.parentElement.parentElement:', e.target?.parentElement?.parentElement)
-            // console.log('TEST PASTING container:', container)
-            // console.log('TEST PASTING parent:', parent)
+    static importStatblocksOnPaste(html) {
+        html.addEventListener("paste", event => {
+            const pastedText = event.clipboardData.getData("text");
 
-            if ( e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA"
-                && !e.target.closest('div')?.classList?.contains('ProseMirror')
-                && !e.target.parentElement?.classList?.contains('ProseMirror')
-                && !e.target.parentElement?.classList?.contains('cm-content')
-                // && !parent.classList?.contains('cm-activeLine')
-                && !e.target.offsetParent?.classList?.contains('ProseMirror')
-                && !e.target.className?.includes('ProseMirror')    ) {
+            // Don't trigger importer if just pasting something into the actor name field thats 1 or 2 lines
+            if ((pastedText.match(/\r?\n/g) ?? []).length < 2) return;
 
-                console.log("SR6E | Pasting text | Triggering NPC Importer by event:", e);
-                Importer.pasteEventhandler(e);
-                
-            }
-        }, false);
+            console.log("SR6E | Pasting text | Triggering NPC Importer by event:", event);
+            event.preventDefault();
+            Importer.pasteEventhandler(event);
+        });
     }
 
     /**
@@ -129,7 +117,7 @@ export default class SR6Keybindings {
      * @private
      */
     static _onSelectTokenControlGroup(context) {
-        const key = KeyboardManager.getKeycodeDisplayString(context.key);
+        const key = this.KeyboardManager.getKeycodeDisplayString(context.key);
         if (!canvas.ready) return false;
         console.log(`SR6E | Keybind SHIFT-${key} | Select Token Control Group ${key}.`);
         ui.notifications.info(game.i18n.format("shadowrun6.ui.notifications.select_control_group", { controlGroup: key }), { console: false });
@@ -148,7 +136,7 @@ export default class SR6Keybindings {
 
         // TODO: rework and save in Tokens instead
         const controlGroups = game.user.getFlag(game.system.id, 'TokenControlGroups') ?? {};
-        const key = KeyboardManager.getKeycodeDisplayString(context.key);
+        const key = this.KeyboardManager.getKeycodeDisplayString(context.key);
         console.log(`SR6E | Keybind CTRL-${key} | Bind Tokens Control Group ${key}.`, tokens);
         ui.notifications.info(game.i18n.format("shadowrun6.ui.notifications.bind_control_group", { controlGroup: key }), { console: false });
 

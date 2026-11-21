@@ -24,7 +24,7 @@ export const registerKeybinds = function (entity, html) {
 
     if (game.settings.get("statuscounter", "rebindMouseButtons")) {
         on(effectHud, "click", ".effect-control", onEffectClick.bind(entity), true);
-        on(effectHud, "contextmenu", ".effect-control", onEffectRightClick.bind(entity), true);
+        on(effectHud, "auxclick", ".effect-control", onEffectRightClick.bind(entity), true);
     }
 
     if (game.settings.get("statuscounter", "rebindNumberKeys")) {

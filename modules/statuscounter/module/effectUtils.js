@@ -1,12 +1,10 @@
-import { DurationType } from "./durationType.js";
-
 /**
  * Determines the effect's identifier for configured defaults.
  * @param {ActiveEffect} effect The effect to get the id for.
  * @returns {string} The configuration id of the effect.
  */
 export function getEffectId(effect) {
-    let [statusId] = effect.statuses;
+    let [statusId] = effect.statuses ?? [];
     return statusId ?? (effect.name || effect.img);
 }
 
@@ -76,13 +74,13 @@ function searchEffectById(collection, statusId) {
  * Creates a duration for use in an ActiveEffect.
  * @param {Document} document The document to create the effect for.
  * @param {number} value The duration to initialize.
- * @param {DurationType} type The type of the duration.
+ * @param {string} unit The unit of the duration.
  * @returns {object} An object containing the duration update.
  */
-export function createDuration(document, value, type) {
+export function createDuration(document, value, unit) {
     if (game.system.id === "sfrpg" && document.type === "effect") {
         const duration = { unit: "round", value };
-        if (type === DurationType.Turn) {
+        if (unit === "turns") {
             duration.value = 1;
             duration.expiryMode = {
                 type: "turn",
@@ -92,34 +90,23 @@ export function createDuration(document, value, type) {
         return { "system.activeDuration": duration };
     }
 
-    const duration = {};
-    if (type === DurationType.Round) {
-        duration.rounds = value;
-        duration.turns = 0;
-    } else {
-        duration.rounds = 0;
-        duration.turns = value;
-    }
+    const data = {
+        duration: {
+            value,
+            units: unit,
+            expired: false,
+        },
+        start: foundry.documents.ActiveEffect.implementation.getEffectStart(),
+    };
 
-    // Set start round and turn to current combat state.
-    const combat = game.combat;
-    if (combat && combat.active && combat.round !== 0) {
-        duration.combat = combat._id;
-
-        duration.startRound = combat.round ?? 1;
-        duration.startTurn = combat.turn ?? 0;
-    } else {
-        duration.startRound = 1;
-        duration.startTurn = 0;
-    }
-
-    return { duration };
+    if (document.duration.expiry === null) data.duration.expiry = "turnStart";
+    return data;
 }
 
 /**
  * Retrieves the remaining duration from the given document in its native numeric unit.
  * @param {Document} document The document to read the duration from.
- * @returns {number} The remaining duration of the effect.
+ * @returns {number?} The remaining duration of the effect or null if there is none.
  */
 export function getRemainingDuration(document) {
     if (game.system.id === "sfrpg" && document.type === "effect") {
@@ -133,5 +120,6 @@ export function getRemainingDuration(document) {
         return value / CONFIG.SFRPG.effectDurationFrom.round;
     }
 
-    return document.duration?.remaining ?? 0;
+    const duration = document.duration?.remaining;
+    return Number.isFinite(duration) ? duration : null;
 }

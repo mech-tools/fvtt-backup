@@ -1,0 +1,15 @@
+{
+  "title": "Shadowrun Anarchy 2",
+  "system": "sra2",
+  "joinTheme": "default",
+  "id": "shadowrun-anarchy-2",
+  "coreVersion": "14.370",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "systemVersion": "14.3.3",
+  "lastPlayed": "Fri Nov 20 2026 09:41:18 GMT+0100 (Central European Standard Time)",
+  "description": "",
+  "flags": {}
+}

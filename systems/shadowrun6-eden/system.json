@@ -2,10 +2,10 @@
     "id": "shadowrun6-eden",
     "title": "Shadowrun 6th Edition",
     "description": "Shadowrun Sixth World RPG system",
-    "version": "3.3.9",
+    "version": "4.0.11",
     "authors": [
         {
-            "name": "YJeroen",
+            "name": "Yeroon",
             "discord": "yeroon.",
             "url": "https://www.patreon.com/DeepResonanceWare"
         },
@@ -16,16 +16,16 @@
         }
     ],
     "compatibility": {
-        "minimum": "12",
-        "verified": "13.351",
-        "maximum": "13"
+        "minimum": "13",
+        "verified": "14.368",
+        "maximum": "14"
     },
     "socket": true,
     "esmodules": [
         "module/Shadowrun6.js"
     ],
     "styles": [
-        "styles/shadowrun6.css"
+        "styles/system.css"
     ],
     "relationships": [],
     "languages": [
@@ -152,6 +152,11 @@
             "name": "qualities",
             "label": "Qualities",
             "type": "Item"
+        },
+        {
+            "name": "sprite_powers",
+            "label": "Sprite Powers",
+            "type": "Item"
         }
     ],
     "packFolders": [
@@ -160,7 +165,8 @@
             "color": "#b8207f",
             "packs": [
                 "gear_mods",
-                "qualities"
+                "qualities",
+                "sprite_powers"
             ]
         }
     ],
@@ -170,13 +176,18 @@
     "url": "https://github.com/yjeroen/foundry-shadowrun6-eden",
     "bugs": "https://github.com/yjeroen/foundry-shadowrun6-eden/issues",
     "manifest": "https://github.com/yjeroen/foundry-shadowrun6-eden/releases/latest/download/system.json",
-    "download": "https://github.com/yjeroen/foundry-shadowrun6-eden/releases/download/release-3.3.9/shadowrun6-eden-release-3.3.9.zip",
+    "download": "https://github.com/yjeroen/foundry-shadowrun6-eden/releases/download/release-4.0.11/shadowrun6-eden-release-4.0.11.zip",
     "flags": {
         "hotReload": false
     },
     "documentTypes": {
+        "Actor": {
+            "sprite": {},
+            "host": {}
+        },
         "Item": {
-            "mod": {}
+            "mod": {},
+            "software": {}
         }
     }
 }

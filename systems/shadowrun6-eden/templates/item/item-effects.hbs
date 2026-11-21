@@ -23,7 +23,9 @@
               {{#if (eq section.type "inactive")}}
                 data-disabled="true"
               {{else if (eq section.type "temporary")}}
-                data-duration.rounds="1"
+                data-duration.rounds="1"  {{!-- TODO JEROEN FoundryVTT v13 - Remove when upgrading to v14 only --}}
+                data-duration.value="1"
+                data-duration.units="minutes"
               {{/if}}
               title='{{localize 'shadowrun6.effect.Create' }}'
             >
@@ -33,7 +35,7 @@
           </div>
         </li>
         <ol class='effect-list'>
-          {{#each section.effects as |effect|}}
+          {{#each (sortAb section.effects) as |effect|}}
             <li
               class='item effect flexrow'
               data-effect-id='{{effect.id}}'

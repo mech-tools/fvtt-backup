@@ -2,6 +2,7 @@
     "id": "autoanimations",
     "title": "Automated Animations",
     "description": "This will automatically run most JB2A Animations such as Melee/Ranged Attacks, Spell Attacks, and Instant Spells",
+    "version": "8.0.7",
     "authors": [
         {
             "name": "theripper93",
@@ -14,11 +15,6 @@
         }
     ],
     "url": "https://github.com/theripper93/autoanimations",
-    "version": "6.8.0",
-    "compatibility": {
-        "minimum": "13",
-        "verified": "13"
-    },
     "scripts": [],
     "esmodules": [
         "dist/autoanimations.js"
@@ -41,56 +37,6 @@
             "lang": "en",
             "name": "English",
             "path": "lang/en.json"
-        },
-        {
-            "lang": "es",
-            "name": "Español",
-            "path": "lang/es.json"
-        },
-        {
-            "lang": "it",
-            "name": "Italiano",
-            "path": "lang/it.json"
-        },
-        {
-            "lang": "ko",
-            "name": "Korean",
-            "path": "lang/ko.json"
-        },
-        {
-            "lang": "ja",
-            "name": "日本語",
-            "path": "lang/ja.json"
-        },
-        {
-            "lang": "fr",
-            "name": "Français",
-            "path": "lang/fr.json"
-        },
-        {
-            "lang": "pt-BR",
-            "name": "Português (Brasil)",
-            "path": "lang/pt-br.json"
-        },
-        {
-            "lang": "de",
-            "name": "Deutsch",
-            "path": "lang/de.json"
-        },
-        {
-            "lang": "zh-tw",
-            "name": "正體中文",
-            "path": "lang/zh-tw.json"
-        },
-        {
-            "lang": "cs",
-            "name": "Čeština",
-            "path": "lang/cs.json"
-        },
-        {
-            "lang": "cn",
-            "name": "中文（简体）",
-            "path": "lang/zh_Hans.json"
         }
     ],
     "relationships": {
@@ -106,7 +52,12 @@
             }
         ]
     },
+    "compatibility": {
+        "minimum": "14",
+        "verified": "14",
+        "maximum": "14"
+    },
     "socket": true,
     "manifest": "https://github.com/theripper93/autoanimations/releases/latest/download/module.json",
-    "download": "https://github.com/theripper93/autoanimations/releases/download/6.8.0/module.zip"
+    "download": "https://github.com/theripper93/autoanimations/releases/download/8.0.7/module.zip"
 }

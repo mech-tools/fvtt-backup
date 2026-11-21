@@ -292,6 +292,30 @@
 			}
 		}
 	},
+	"ball_bearing": {
+		"endframe": {
+			"top": {
+				"001": {
+					"1x1": {
+						"grey": "modules/JB2A_DnD5e/Library/Generic/Traps/Ball_Bearing/001/Template_Circle_BallBearings_001_001_Grey_1x1_300_Endframe.webp"
+					},
+					"2x2": {
+						"grey": "modules/JB2A_DnD5e/Library/Generic/Traps/Ball_Bearing/001/Template_Circle_BallBearings_001_001_Grey_2x2_600_Endframe.webp"
+					}
+				}
+			}
+		},
+		"top": {
+			"001": {
+				"1x1": {
+					"grey": "modules/JB2A_DnD5e/Library/Generic/Traps/Ball_Bearing/001/Template_Circle_BallBearings_001_001_Grey_1x1_300.webm"
+				},
+				"2x2": {
+					"grey": "modules/JB2A_DnD5e/Library/Generic/Traps/Ball_Bearing/001/Template_Circle_BallBearings_001_001_Grey_2x2_600.webm"
+				}
+			}
+		}
+	},
 	"bardic_inspiration": {
 		"greenorange": "modules/JB2A_DnD5e/Library/1st_Level/Bardic_Inspiration/BardicInspiration_01_Regular_GreenOrange_400x400.webm"
 	},
@@ -3427,6 +3451,15 @@
 					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group01/MeleeAttack01_Chakram01_04_800x600.webm"
 				]
 			},
+			"flail": {
+				"_template": "melee",
+				"01": [
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group01/MeleeAttack01_Flail01_01_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group01/MeleeAttack01_Flail01_02_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group01/MeleeAttack01_Flail01_03_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group01/MeleeAttack01_Flail01_04_800x600.webm"
+				]
+			},
 			"magic_sword": {
 				"yellow": {
 					"01": [
@@ -3498,6 +3531,15 @@
 						"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group02/TrailAttack02_01_04_Regular_PinkPurple_800x600.webm"
 					]
 				}
+			},
+			"baguette": {
+				"_template": "melee",
+				"01": [
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group02/MeleeAttack02_Baguette01_01_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group02/MeleeAttack02_Baguette01_02_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group02/MeleeAttack02_Baguette01_03_800x600.webm",
+					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group02/MeleeAttack02_Baguette01_04_800x600.webm"
+				]
 			},
 			"battleaxe": {
 				"01": [
@@ -3607,7 +3649,15 @@
 					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe01_02_800x600.webm",
 					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe01_03_800x600.webm",
 					"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe01_04_800x600.webm"
-				]
+				],
+				"02": {
+					"blue": [
+						"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe02_01_Blue_800x600.webm",
+						"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe02_02_Blue_800x600.webm",
+						"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe02_03_Blue_800x600.webm",
+						"modules/JB2A_DnD5e/Library/Generic/Weapon_Attacks/Melee/Group03/MeleeAttack03_GreatAxe02_04_Blue_800x600.webm"
+					]
+				}
 			},
 			"greatclub": {
 				"01": [
@@ -3931,6 +3981,22 @@
 						"blue": [
 							"modules/JB2A_DnD5e/Library/Generic/On_Token/Cast/Initiate/001/Blue/OnToken_Cast_Initiate_Still_001_001_Blue_3x3_600x600.webp"
 						]
+					}
+				}
+			},
+			"002": {
+				"instant": {
+					"combined": {
+						"blue": "modules/JB2A_DnD5e/Library/Generic/On_Token/Cast/Initiate/002/Blue/OnToken_Cast_Initiate_Instant_002_001_Blue_5x5_1000x1000.webm"
+					},
+					"part01": {
+						"blue": "modules/JB2A_DnD5e/Library/Generic/On_Token/Cast/Initiate/002/Blue/OnToken_Cast_Initiate_InstantPart01_002_001_Blue_5x5_1000x1000.webm"
+					},
+					"part02": {
+						"blue": "modules/JB2A_DnD5e/Library/Generic/On_Token/Cast/Initiate/002/Blue/OnToken_Cast_Initiate_InstantPart02_002_001_Blue_5x5_1000x1000.webm"
+					},
+					"part03": {
+						"blue": "modules/JB2A_DnD5e/Library/Generic/On_Token/Cast/Initiate/002/Blue/OnToken_Cast_Initiate_InstantPart03_002_001_Blue_5x5_1000x1000.webm"
 					}
 				}
 			}
@@ -6626,7 +6692,23 @@
 	},
 	"web": {
 		"01": "modules/JB2A_DnD5e/Library/2nd_Level/Web/Web_01_White_01_400x400.webm",
-		"02": "modules/JB2A_DnD5e/Library/2nd_Level/Web/Web_01_White_02_400x400.webm"
+		"02": "modules/JB2A_DnD5e/Library/2nd_Level/Web/Web_01_White_02_400x400.webm",
+		"complete": {
+			"_markers": {
+				"loop": {
+					"start": 1000,
+					"end": 5000
+				}
+			},
+			"002": {
+				"white": "modules/JB2A_DnD5e/Library/Generic/Template/Circle/Web/002/Template_Circle_WebComplete_002_001_White_5x5_1000.webm"
+			}
+		},
+		"loop": {
+			"002": {
+				"white": "modules/JB2A_DnD5e/Library/Generic/Template/Circle/Web/002/Template_Circle_WebLoop_002_001_White_5x5_1000.webm"
+			}
+		}
 	},
 	"wind_lines": {
 		"01": {

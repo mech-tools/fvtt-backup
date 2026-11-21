@@ -4,8 +4,11 @@ import { Defense, MonitorType } from "../config.js";
 import { DevicePersona, LivingPersona, MatrixDevice, Persona } from "../ItemTypes.js";
 //import { doRoll } from "./dice/CommonRoll.js";
 import { doRoll } from "../Rolls.js";
-import { RollType, DefenseRoll, SoakType, SoakRoll, TokenData, InitiativeType } from "../dice/RollTypes.js";
+import { RollType, DefenseRoll, SoakType, SoakRoll, TokenData, InitiativeType, DirectDamage } from "../dice/RollTypes.js";
 import { getActor } from "../util/helper.js";
+import { SR6MatrixPanField } from "../datamodels/fields/fields.mjs";
+const { DOCUMENT_OWNERSHIP_LEVELS } = foundry.CONST;
+
 function isLifeform(obj) {
     return obj.attributes != undefined;
 }
@@ -22,7 +25,7 @@ function isGear(obj) {
     return obj.skill != undefined;
 }
 function isVehicle(obj) {
-    return obj.skill != undefined && (obj.type === "VEHICLES" || obj.type === "DRONES");
+    return obj.skill != undefined && obj.isVehicle;
 }
 function isSpell(obj) {
     return obj.category != undefined;
@@ -60,6 +63,7 @@ export default class Shadowrun6Actor extends Actor {
 
     /** 
      * Set default artwork for newly created Actors
+     * TODO Rework move to DataModel after all actors are migrated
      */
     static getDefaultArtwork(actorData) {
         const src = {
@@ -69,6 +73,7 @@ export default class Shadowrun6Actor extends Actor {
             Spirit: "systems/shadowrun6-eden/icons/compendium/all-about-drones/savannah-panther.svg",
             Vehicle: "systems/shadowrun6-eden/icons/compendium/black-chrome/badger-corporate-bus.svg",
             sprite: "systems/shadowrun6-eden/icons/compendium/programs/imp.svg",
+            host: "systems/shadowrun6-eden/icons/compendium/black-chrome/ziggurat-city-database.svg",
         }[actorData.type] ?? this.DEFAULT_ICON;
 
         return { img: src, texture: { src } };
@@ -79,74 +84,10 @@ export default class Shadowrun6Actor extends Actor {
         if (source.type === 'Vehicle') {
             if (source.system?.vtype === "") source.system.vtype = "ground_craft";
         }
+        if (typeof source.system?.rating === 'string') source.system.rating = parseInt(source.system.rating) || 0;
+        if (typeof source.system?.controlRig === 'string') source.system.controlRig = parseInt(source.system.controlRig) || 0;
 
         return super.migrateData(source);
-    }
-
-    /**
-     * Prepare data related to this Document itself, before any embedded Documents or derived data is computed.
-     * @memberof ClientDocumentMixin#
-     */
-    prepareBaseData() {
-        //TODO move these to traits
-        this.system.dicePoolMod = 0;
-        this.system.badLuck = false;
-        this.system.painTolerance = null;
-        this.traits = {};
-        this.traits.movementRate = 10;
-        this.traits.movementSprintBase = 15;
-        this.traits.movementSprintMultiplier = 1;
-        this.traits.hardenedArmor = 0;
-        this.traits.immunityNormalWeapons = false;
-    }
-
-    /** @inheritDoc */
-    prepareEmbeddedDocuments() {
-        console.log("SR6E | Shadowrun6Actor.prepareEmbeddedDocuments()", this.name, this.uuid);
-        this._embeddedPreparation = true;
-        super.prepareEmbeddedDocuments(); // calls super.prepareEmbeddedDocuments() and then this.applyActiveEffects();
-        delete this._embeddedPreparation;
-    }
-
-    /**
-     * @Override
-     * Copies FoundryV13 method to add in `@item` support in the value field
-     * Apply any transformations to the Actor data which are caused by ActiveEffects.
-     */
-    applyActiveEffects() {
-        const overrides = {};
-        this.statuses.clear();
-
-        // Organize non-disabled effects by their application priority
-        const changes = [];
-        for ( const effect of this.allApplicableEffects() ) {
-            if ( !effect.active ) continue;
-            changes.push(...effect.changes.map(change => {
-                const c = foundry.utils.deepClone(change);
-                c.effect = effect;
-                c.priority = c.priority ?? (c.mode * 10);
-                return c;
-            }));
-            for ( const statusId of effect.statuses ) this.statuses.add(statusId);
-        }
-        changes.sort((a, b) => a.priority - b.priority);
-
-        // Apply all changes
-        for ( const change of changes ) {
-            if ( !change.key ) continue;
-
-            // shadowrun6-eden adds @item support:
-            if ( typeof change.value === "string" && change.value?.startsWith('@item') && change.effect.parent?.documentName === 'Item') {
-                const key = change.value.substring(6);
-                change.value = foundry.utils.getProperty(change.effect.parent, key);
-            }
-
-            const changes = change.effect.apply(this, change);
-            Object.assign(overrides, changes);
-        }
-
-        // Expand the set of final overrides
-        this.overrides = foundry.utils.expandObject(overrides);
     }
 
     /**
@@ -154,6 +95,14 @@ export default class Shadowrun6Actor extends Actor {
      * TODO rework move to prepareBaseData() and prepareDerivedData()
      */
     prepareData(callSuper=true) {
+        console.log("SR6E | Shadowrun6Actor.prepareData()", this.name, this.uuid);
+        // Prepare data for the actor. Calling the super version of this executes
+        // the following, in order: 
+        // data reset (to clear active effects),
+        // prepareBaseData(), 
+        // prepareEmbeddedDocuments() (including active effects),
+        // prepareDerivedData().
+        
         // Actor.prepareData() calls ClientDocument.prepareData(), which has the following flow:
         // prepareData() {
         //     const isTypeData = this.system instanceof foundry.abstract.TypeDataModel;
@@ -164,14 +113,15 @@ export default class Shadowrun6Actor extends Actor {
         //     this.prepareDerivedData();
         // }
         // prepareEmbeddedDocuments() calls Item Active Effects > Don't call it on vehiclePrep as it will trigger double prepareEmbeddedDocuments
+
         // TODO rework vehicles completely to not be dependent on Actor.prepareData()
         if (callSuper) super.prepareData();
 
         // Modern DataModel Actors skip legacy data load flow
         if (this.system instanceof foundry.abstract.DataModel) return;
         
-        console.log("SR6E | Shadowrun6Actor.prepareData() START", this.name, this.uuid);
-        const actorData = getActorData(this);
+        console.log("SR6E | Shadowrun6Actor.prepareData() LEGACY START", this.name);
+        const actorData = getActorData(this); 
         const system = getSystemData(this);
         if (isPlayer(system)) {
             if (!system.karma)
@@ -242,6 +192,177 @@ export default class Shadowrun6Actor extends Actor {
             console.log(`SR6E | Error ${err.message}`, err.stack);
         }
         console.log("SR6E | Shadowrun6Actor.prepareData() END", this.name, this.uuid);
+    }
+
+    /**
+     * Prepare data related to this Document itself, before any embedded Documents or derived data is computed.
+     * @override
+     * @memberof ClientDocumentMixin#
+     */
+    prepareBaseData() {
+        super.prepareBaseData();    // calls this._clearData() in v14
+        console.log("SR6E | Shadowrun6Actor.prepareBaseData()", this.name, this.uuid);
+        
+        this._preparePAN();
+
+        //TODO JEROEN move these to traits - needs migration as well due to Qualities
+        this.system.painTolerance = null;
+        this.traits = {};
+        this.traits.badLuck = false;
+        this.traits.dicePoolMod = 0;
+        this.traits.movementRate = 10;
+        this.traits.movementSprintBase = 15;
+        this.traits.movementSprintMultiplier = 1;
+        this.traits.hardenedArmor = 0;
+        this.traits.immunityNormalWeapons = false;
+    }
+
+    /** @inheritDoc */
+    prepareEmbeddedDocuments() {
+        console.log("SR6E | Shadowrun6Actor.prepareEmbeddedDocuments()", this.name, this.uuid);
+        this._embeddedPreparation = true;
+        super.prepareEmbeddedDocuments(); // calls super.prepareEmbeddedDocuments() and then this.applyActiveEffects();
+        delete this._embeddedPreparation;
+    }
+
+    /**
+     * @override
+     * Augment the actor source data with additional dynamic data that isn't
+     * handled by the actor's DataModel. Data calculated in this step should be
+     * available both inside and outside of character sheets (such as if an actor
+     * is queried and has a roll executed directly from it).
+     */
+    prepareDerivedData() {
+        console.log('SR6E | Shadowrun6Actor.prepareDerivedData()', this.name, this.uuid);
+        const flags = this.flags['shadowrun6-eden'] || {};
+
+    }
+    /**
+     * @Override
+     * Copies FoundryV13 method to add in `@item` support in the value field
+     * Apply any transformations to the Actor data which are caused by ActiveEffects.
+     */
+    applyActiveEffects(phase) {
+        if (game.release.generation >= 14 && game.release.build >= 366) return this.applyActiveEffectsV14(phase);    //TODO JEROEN remove later
+        
+        const overrides = {};
+        this.statuses.clear();
+
+        // Organize non-disabled effects by their application priority
+        const changes = [];
+        for ( const effect of this.allApplicableEffects() ) {
+            if ( !effect.active ) continue;
+            changes.push(...effect.changes.map(change => {
+                const c = foundry.utils.deepClone(change);
+                c.effect = effect;
+                c.priority = c.priority ?? (c.mode * 10);
+                return c;
+            }));
+            for ( const statusId of effect.statuses ) this.statuses.add(statusId);
+        }
+        changes.sort((a, b) => a.priority - b.priority);
+
+        // Apply all changes
+        for ( const change of changes ) {
+            if ( !change.key ) continue;
+
+            // shadowrun6-eden adds @actor support:
+            if ( typeof change.value === "string" && change.value?.startsWith('@actor')) {
+                const key = change.value.substring(7);
+                change.value = foundry.utils.getProperty(this, key);
+            }
+            // shadowrun6-eden adds @item support:
+            if ( typeof change.value === "string" && change.value?.startsWith('@item') && change.effect.parent?.documentName === 'Item') {
+                const key = change.value.substring(6);
+                change.value = foundry.utils.getProperty(change.effect.parent, key);
+            }
+
+            const changes = change.effect.apply(this, change);
+            Object.assign(overrides, changes);
+        }
+
+        // Expand the set of final overrides
+        this.overrides = foundry.utils.expandObject(overrides);
+    }
+
+    /**
+     * Apply any transformations to the Actor data which are caused by ActiveEffects.
+     * @param {string} phase The application phase under which changes are to be applied.
+     */
+    applyActiveEffectsV14(phase) {
+        /** @type {typeof foundry.documents.ActiveEffect} */
+        const ActiveEffect = foundry.documents.ActiveEffect.implementation;
+        if ( typeof phase !== "string" ) {
+            phase = this._completedActiveEffectPhases.has("initial") ? "final" : "initial";
+            const message = 'Actor#applyActiveEffects must be called with a string phase identifier, with "initial"'
+                + " as the first phase.";
+            foundry.utils.logCompatibilityWarning(message, {since: 14, until: 16, once: true});
+        }
+        else if ( !(phase in ActiveEffect.CHANGE_PHASES) ) {
+            const error = new Error(`"${phase}" is not a registered ActiveEffect application phase.`);
+            Hooks.onError("Actor#applyActiveEffects", error, {log: "error"});
+        }
+        if ( this._completedActiveEffectPhases.has(phase) ) {
+            const error = new Error(`ActiveEffect application phase "${phase}" has already completed and cannot be run again`
+                + " in this Actor's data-preparation cycle.");
+            Hooks.onError("Actor#applyActiveEffects", error, {log: "error"});
+            return;
+        }
+        this._completedActiveEffectPhases.add(phase);
+
+        // Organize non-disabled effects by their application priority
+        /** @type {ActiveEffectChangeData[]} */
+        const changes = [];
+        /** @type {ActiveEffectChangeData[]} */
+        const tokenChanges = [];
+        const rollData = this.getRollData();
+        const dataByEffect = new Map();
+        for ( const effect of this.allApplicableEffects() ) {
+            if ( !effect.active ) continue;
+            const replacementData = effect.getReplacementData(rollData);
+            dataByEffect.set(effect, replacementData);
+
+            for ( const change of effect.system.changes ) {
+                if ( (change.key === "") || !effect.shouldApplyChange(change, {phase, replacementData}) ) continue;
+                const copy = foundry.utils.deepClone(change);
+                copy.effect = effect;
+
+                // shadowrun6-eden adds @actor support:
+                if ( typeof copy.value === "string" && copy.value?.startsWith('@actor.') ) {
+                    const key = copy.value.substring('@actor.'.length);
+                    copy.value = foundry.utils.getProperty(this, key);
+                }
+                // shadowrun6-eden adds @item support:
+                if ( typeof copy.value === "string" && copy.value?.startsWith('@item.') && effect.parent?.documentName === 'Item' ) {
+                    const key = copy.value.substring('@item.'.length);
+                    copy.value = foundry.utils.getProperty(effect.parent, key);
+                }
+
+                if ( copy.key?.startsWith("token.") ) { // Keep Token changes separate for later application
+                    copy.key = copy.key.slice(6);
+                    tokenChanges.push(copy);
+                }
+                else changes.push(copy);
+            }
+
+            if ( phase === "initial" ) {
+                for ( const statusId of effect.statuses ) this.statuses.add(statusId);
+            }
+        }
+        changes.sort((a, b) => a.priority - b.priority);
+        ActiveEffect._shimChanges(changes);
+        this.tokenActiveEffectChanges[phase] = tokenChanges;
+
+        // Apply all changes
+        const overrides = {};
+        for ( const change of changes ) {
+            const replacementData = dataByEffect.get(change.effect) ?? rollData;
+            const result = ActiveEffect.applyChange(this, change, {replacementData});
+            if ( foundry.utils.isPlainObject(result) ) Object.assign(overrides, result);
+        }
+
+        // Expand the set of final overrides
+        foundry.utils.mergeObject(this.overrides, foundry.utils.expandObject(overrides));
     }
 
     async _onCreate(data, options, userId) {
@@ -329,8 +450,15 @@ export default class Shadowrun6Actor extends Actor {
         // Only run on spirits
         if (!isSpiritOrSprite(system))
             return;
-        if (!system.defenserating)
-            system.defenserating = new Ratings();
+        
+        system.defenserating = foundry.utils.mergeObject(
+            new Ratings(),
+            system.defenserating ?? {},
+            { inplace: false }
+        );
+
+        console.log(`SR6E | _applySpiritPreset(${force})`, foundry.utils.deepClone(system));
+        // TODO Fix Astral initiatives as they can differ from physical initiative
         switch (system.spiritType) {
             case 'air':
                 system.attributes.bod.mod = -2;
@@ -505,6 +633,333 @@ export default class Shadowrun6Actor extends Actor {
                 system.skills["close_combat"].points = 1;
                 system.skills["perception"].points = 1;
                 break;
+
+            case 'blood':
+                system.attributes.bod.mod = 4;
+                system.attributes.agi.mod = 2;
+                system.attributes.rea.mod = 1;
+                system.attributes.str.mod = 3;
+                system.attributes.wil.mod = 1;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = -1;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+1;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["outdoors"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'caretaker':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 1;
+                system.attributes.rea.mod = 1;
+                system.attributes.str.mod = 0;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +3;
+                system.initiative.physical.base = (force * 2)+1;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["influence"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'nymph':
+                system.attributes.bod.mod = -1;
+                system.attributes.agi.mod = 1;
+                system.attributes.rea.mod = 3;
+                system.attributes.str.mod = -1;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +2;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+            case 'scout':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 2;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 0;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +3;
+                system.initiative.physical.base = (force * 2)+2;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["stealth"].points = 1;
+                break;
+            case 'soldier':
+                system.attributes.bod.mod = 2;
+                system.attributes.agi.mod = 1;
+                system.attributes.rea.mod = 1;
+                system.attributes.str.mod = 3;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 1;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +3;
+                system.initiative.physical.base = (force * 2)+2;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["stealth"].points = 1;
+                break;
+            case 'worker':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 0;
+                system.attributes.rea.mod = 0;
+                system.attributes.str.mod = 1;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +1;
+                system.initiative.physical.base = (force * 2);
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["stealth"].points = 1;
+                break;
+            case 'queen':
+                system.attributes.bod.mod = 5;
+                system.attributes.agi.mod = 3;
+                system.attributes.rea.mod = 4;
+                system.attributes.str.mod = 5;
+                system.attributes.wil.mod = 1;
+                system.attributes.log.mod = 1;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +5;
+                system.initiative.physical.base = (force * 2)+4;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["con"].points = 1;
+                system.skills["influence"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["stealth"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+            case 'alpha':
+                system.attributes.bod.mod = 3;
+                system.attributes.agi.mod = 2;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 3;
+                system.attributes.wil.mod = 1;
+                system.attributes.log.mod = -2;
+                system.attributes.int.mod = 1;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +4;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["con"].points = 1;
+                system.skills["influence"].points = 1;
+                system.skills["outdoors"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["stealth"].points = 1;
+                break;
+
+            case 'abomination':
+                system.attributes.bod.mod = 2;
+                system.attributes.agi.mod = 1;
+                system.attributes.rea.mod = 0;
+                system.attributes.str.mod = 2;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force +2;
+                system.initiative.physical.base = (force * 2);
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'barren':
+                system.attributes.bod.mod = 4;
+                system.attributes.agi.mod = -2;
+                system.attributes.rea.mod = -1;
+                system.attributes.str.mod = 4;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force+4;
+                system.initiative.physical.base = (force * 2)-1;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["exotic_weapons"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'noxious':
+                system.attributes.bod.mod = -2;
+                system.attributes.agi.mod = 3;
+                system.attributes.rea.mod = 4;
+                system.attributes.str.mod = -3;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force+2;
+                system.initiative.physical.base = (force * 2)+4;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["exotic_weapons"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'nuclear':
+                system.attributes.bod.mod = 1;
+                system.attributes.agi.mod = 2;
+                system.attributes.rea.mod = 3;
+                system.attributes.str.mod = -2;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force+1;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["exotic_weapons"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'plague':
+                system.attributes.bod.mod = 1;
+                system.attributes.agi.mod = 0;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = -2;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force+1;
+                system.initiative.physical.base = (force * 2)+2;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+            case 'sludge':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 1;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 0;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+2;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["athletics"].specialization = "swimming";
+                system.skills["close_combat"].points = 1;
+                system.skills["exotic_weapons"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+
+            case 'shadow':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 3;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 0;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["influence"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+            case 'shedim':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 0;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 1;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+2;
+                system.skills["astral"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                break;
+            case 'masterShedim':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 0;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 1;
+                system.attributes.wil.mod = 1;
+                system.attributes.log.mod = 1;
+                system.attributes.int.mod = 1;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+            case 'zonbi':
+                system.attributes.bod.mod = 0;
+                system.attributes.agi.mod = 3;
+                system.attributes.rea.mod = 2;
+                system.attributes.str.mod = 0;
+                system.attributes.wil.mod = 0;
+                system.attributes.log.mod = 0;
+                system.attributes.int.mod = 0;
+                system.attributes.cha.mod = 0;
+                system.attributes.mag.mod = 0;
+                system.defenserating.physical.base = force;
+                system.initiative.physical.base = (force * 2)+3;
+                system.skills["astral"].points = 1;
+                system.skills["athletics"].points = 1;
+                system.skills["close_combat"].points = 1;
+                system.skills["influence"].points = 1;
+                system.skills["perception"].points = 1;
+                system.skills["sorcery"].points = 1;
+                break;
+
         }
     }
     //---------------------------------------------------------
@@ -515,6 +970,7 @@ export default class Shadowrun6Actor extends Actor {
         const system = getSystemData(this);
         // Only run on spirits
         if (isSpiritOrSprite(system)) {
+            console.log(`SR6E | _applyForce(${force})`, foundry.utils.deepClone(system));
             system.mortype = "mysticadept";
             CONFIG.SR6.PRIMARY_ATTRIBUTES.forEach((attr) => {
                 system.attributes[attr].base = force;
@@ -537,15 +993,14 @@ export default class Shadowrun6Actor extends Actor {
             //Set initiative dice to 2d6 for phy and 3d6 for astral
             system.initiative.physical.dice = 2;
             system.initiative.astral.dice = 3;
-            
             system.defenserating.astral.base = force;
             system.initiative.physical.base = force * 2;
             system.initiative.physical.pool = system.initiative.physical.base + system.initiative.physical.mod;
-            system.initiative.physical.dicePool = Math.min(5, system.initiative.physical.dice + system.initiative.physical.diceMod);
+            system.initiative.physical.dicePool = Math.max(1, Math.min(5, system.initiative.physical.dice + system.initiative.physical.diceMod) );
             system.initiative.actions = system.initiative.physical.dicePool + 1;
             system.initiative.astral.base = force * 2;
             system.initiative.astral.pool = system.initiative.astral.base + system.initiative.astral.mod;
-            system.initiative.astral.dicePool = system.initiative.astral.dice + system.initiative.astral.diceMod;
+            system.initiative.astral.dicePool = Math.max(1, Math.min(5, system.initiative.astral.dice + system.initiative.astral.diceMod ) );
 
             system.physical.max = 8 + Math.round(force / 2) + system.physical.mod;
             system.physical.value = system.physical.max - system.physical.dmg;
@@ -571,6 +1026,10 @@ export default class Shadowrun6Actor extends Actor {
             CONFIG.SR6.ATTRIBUTES.forEach((attr) => {
                 if (!(system.attributes[attr].base) || parseInt(system.attributes[attr].base) < 1)
                     system.attributes[attr].base = 1;
+                if (attr === "mag" && !this.isAwakened)
+                    system.attributes["mag"].base = 0;
+                if (attr === "res" && !this.isTechno)
+                    system.attributes["res"].base = 0;
                 if (!(system.attributes[attr].mod)) //Allow negative mods OLD: //  || (system.attributes[attr].mod < 0 && !isSpiritOrSprite(system))
                     system.attributes[attr].mod = 0;
 
@@ -601,7 +1060,7 @@ export default class Shadowrun6Actor extends Actor {
         const data = system;
 
         // correcting wrongly entered monitor fields
-        if (data.physical?.dmg < 0) data.physical.dmg = 0;
+        if (data.physical?.dmg < data.overflow?.dmg*-1) data.physical.dmg = data.overflow?.dmg*-1;
         if (data.stun?.dmg < 0) data.stun.dmg = 0;
         if (data.overflow?.dmg < 0) data.overflow.dmg = 0;
 
@@ -624,21 +1083,25 @@ export default class Shadowrun6Actor extends Actor {
             if (data.initiative) {
                 data.initiative.physical.base = data.attributes["rea"].pool + data.attributes["int"].pool;
                 data.initiative.physical.pool = data.initiative.physical.base + data.initiative.physical.mod;
-                data.initiative.physical.dicePool = Math.min(5, data.initiative.physical.dice + data.initiative.physical.diceMod);
+                data.initiative.physical.dicePool = Math.max(1, Math.min(5, data.initiative.physical.dice + data.initiative.physical.diceMod) );
                 data.initiative.actions = data.initiative.physical.dicePool + 1;
                 data.initiative.astral.base = data.attributes["log"].pool + data.attributes["int"].pool;
                 data.initiative.astral.pool = data.initiative.astral.base + data.initiative.astral.mod;
-                data.initiative.astral.dicePool = data.initiative.astral.dice + data.initiative.astral.diceMod;
+                data.initiative.astral.dicePool = Math.max(1, Math.min(5, data.initiative.astral.dice + data.initiative.astral.diceMod) );
                 if (!data.initiative.matrix)
                     data.initiative.matrix = new Initiative;
                 data.initiative.matrix.base = data.attributes["rea"].pool + data.attributes["int"].pool;
                 data.initiative.matrix.pool = data.initiative.matrix.base + data.initiative.matrix.mod;
-                data.initiative.matrix.dicePool = data.initiative.matrix.dice + data.initiative.matrix.diceMod;
+                data.initiative.matrix.dicePool = Math.max(1, Math.min(5, data.initiative.matrix.dice + data.initiative.matrix.diceMod) );
             }
         }
-        if (!data.derived) {
-            data.derived = new Derived();
-        }
+
+        data.derived = foundry.utils.mergeObject(
+            new Derived(),
+            data.derived ?? {},
+            { inplace: false }
+        );
+
         // Composure
         if (data.derived.composure) {
             data.derived.composure.base = data.attributes["wil"].pool + data.attributes["cha"].pool;
@@ -697,10 +1160,10 @@ export default class Shadowrun6Actor extends Actor {
         }
         if (system.tradition) {
             let traditionAttr = system.attributes[system.tradition.attribute];
-            system.attackrating.astral.base = system.attributes["mag"].pool + traditionAttr.pool;
+            system.attackrating.astral.base = system.attributes["mag"]?.pool + traditionAttr?.pool;
             system.attackrating.astral.modString = game.i18n.localize("attrib.mag_short") + " " + system.attributes["mag"].pool + " ";
             system.attackrating.astral.modString +=
-                game.i18n.localize("attrib." + system.tradition.attribute + "_short") + " " + system.attributes[system.tradition.attribute].pool;
+                game.i18n.localize("attrib." + system.tradition.attribute + "_short") + " " + system.attributes[system.tradition.attribute]?.pool;
             system.attackrating.astral.pool = system.attackrating.astral.base;
         }
         if (system.attackrating.astral.mod) {
@@ -824,7 +1287,7 @@ export default class Shadowrun6Actor extends Actor {
         // Matrix defense
         if (isMatrixUser(data)) {
             console.log("SR6E | prepareDefenseRatings:", data.persona.used);
-            data.defenserating.matrix.base = data.persona.used.d + data.persona.used.f;
+            data.defenserating.matrix.base = ( Number(data.persona?.used?.d) || 0 ) + ( Number(data.persona?.used?.f) || 0);
             data.defenserating.matrix.modString = ""; //(game as Game).i18n.localize("attrib.int_short") + " " + data.attributes["int"].pool;
             data.defenserating.matrix.pool = data.defenserating.matrix.base;
             if (data.defenserating.matrix.mod) {
@@ -869,6 +1332,12 @@ export default class Shadowrun6Actor extends Actor {
             CONFIG.SR6.ATTRIB_BY_SKILL.forEach(function (skillDef, id) {
                 let attr = skillDef.attrib;
                 let attribVal = data.attributes[attr].pool;
+
+                // Skill Points cannot be negative
+                data.skills[id].points = Math.max(0, data.skills[id].points);
+                // Augmented Modifier cannot be higher than 4
+                data.skills[id].modifier = Math.min(4, data.skills[id].modifier);
+
                 data.skills[id].pool = attribVal + data.skills[id].points + data.skills[id].modifier;
                 if (data.skills[id].points == 0) {
                     if(skillDef.useUntrained) {
@@ -877,7 +1346,7 @@ export default class Shadowrun6Actor extends Actor {
                         data.skills[id].pool = 0 + data.skills[id].modifier;
                     }
                 }
-                // Supporting Pool Overrides
+                // Supporting Pool Overrides >> This also overrides Augmented Maximum
                 if (actor.overrides?.system?.skills && actor.overrides?.system?.skills[id]?.pool !== undefined) data.skills[id].pool = actor.overrides.system.skills[id].pool;
 
                 data.skills[id].poolS = 0;
@@ -1028,10 +1497,10 @@ export default class Shadowrun6Actor extends Actor {
         // Resist drain
         if (data.tradition) {
             let traditionAttr = data.attributes[data.tradition.attribute];
-            data.defensepool.drain.base = traditionAttr.pool + data.attributes["wil"].pool;
+            data.defensepool.drain.base = traditionAttr?.pool + data.attributes["wil"]?.pool;
             data.defensepool.drain.modString =
-                " " + game.i18n.localize("attrib." + data.tradition.attribute + "_short") + " " + traditionAttr.pool;
-            data.defensepool.drain.modString += " " + game.i18n.localize("attrib.wil_short") + " " + data.attributes["wil"].pool;
+                " " + game.i18n.localize("attrib." + data.tradition.attribute + "_short") + " " + traditionAttr?.pool;
+            data.defensepool.drain.modString += " " + game.i18n.localize("attrib.wil_short") + " " + data.attributes["wil"]?.pool;
             data.defensepool.drain.pool = data.defensepool.drain.base;
             if (data.defensepool.drain.mod) {
                 data.defensepool.drain.pool += data.defensepool.drain.mod;
@@ -1076,6 +1545,7 @@ export default class Shadowrun6Actor extends Actor {
     }
     //---------------------------------------------------------
     /*
+     * TODO needs to be reworked, either to Item.roll() or on a Actor.rollItem() method
      * Calculate the pool when using items with assigned skills
      */
     _prepareItemPools() {
@@ -1093,7 +1563,8 @@ export default class Shadowrun6Actor extends Actor {
                     //item.data.pool = tmpItem.actor.system.skills[item.data.skill].pool;
                     const strWeapon = (game.settings.get(SYSTEM_NAME, "rollStrengthCombat") && item.system.strWeapon) ? 'str' : undefined;
                     gear.pool = this._getSkillPool(gear.skill, gear.skillSpec, strWeapon);
-                    gear.pool = gear.pool + +gear.modifier;
+                    gear.pool = gear.pool + gear.modifier;
+                    // TODO rework move this whole item pools thing to to Item model
                 }
             }
             if (tmpItem.type == "gear" && isWeapon(system)) {
@@ -1105,10 +1576,10 @@ export default class Shadowrun6Actor extends Actor {
                         system.stun = true;
                     }
                 }
-                const suffix = (item.calculated.stun ?? system.stun)
+                const suffix = (item.calculatedStun ?? system.stun)
                     ? game.i18n.localize("shadowrun6.item.stun_damage")
                     : game.i18n.localize("shadowrun6.item.physical_damage");
-                system.dmgDef = item.calculated.dmg + suffix;
+                system.dmgDef = item.calculatedDamage + suffix;
             }
             if (tmpItem.type == "complexform" && isComplexForm(system)) {
                 if (!system.skill) {
@@ -1198,7 +1669,7 @@ export default class Shadowrun6Actor extends Actor {
                                 vehicleData.arm +
                                 ")" +
                                 modRig;
-                        current.handling.pool = this._getSkillPool("piloting", specialization, "rea") + +rigRating;
+                        current.handling.pool = this._getSkillPool("piloting", specialization, "rea") + rigRating;
                         current.handling.modString =
                             game.i18n.localize("skill.piloting") +
                                 "(" +
@@ -1212,7 +1683,7 @@ export default class Shadowrun6Actor extends Actor {
                         break;
                     case "riggedVR":
                         //item.data.vehicle.attrib="int";
-                        current.ar.pool = system.skills.piloting.points + vehicleData.sen + +rigRating;
+                        current.ar.pool = system.skills.piloting.points + vehicleData.sen + rigRating;
                         current.ar.modString =
                             game.i18n.localize("skill.piloting") +
                                 "(" +
@@ -1223,7 +1694,7 @@ export default class Shadowrun6Actor extends Actor {
                                 vehicleData.sen +
                                 ")" +
                                 modRig;
-                        current.dr.pool = system.skills.piloting.points + vehicleData.arm + +rigRating;
+                        current.dr.pool = system.skills.piloting.points + vehicleData.arm + rigRating;
                         current.dr.modString =
                             game.i18n.localize("skill.piloting") +
                                 "(" +
@@ -1234,7 +1705,7 @@ export default class Shadowrun6Actor extends Actor {
                                 vehicleData.arm +
                                 ")" +
                                 modRig;
-                        current.handling.pool = this._getSkillPool("piloting", specialization, "int") + +rigRating;
+                        current.handling.pool = this._getSkillPool("piloting", specialization, "int") + rigRating;
                         current.handling.modString =
                             game.i18n.localize("skill.piloting") +
                                 "(" +
@@ -1266,7 +1737,8 @@ export default class Shadowrun6Actor extends Actor {
      */
     _prepareDerivedVehicleAttributes() {
         const system = getSystemData(this);
-        // Monitors
+
+        // Setting up Monitors
         if (system.physical) {
             if (!system.physical.mod)
                 system.physical.mod = 0;
@@ -1283,14 +1755,16 @@ export default class Shadowrun6Actor extends Actor {
             system.stun.max = +base + system.stun.mod;
             system.stun.value = system.stun.max - system.stun.dmg;
         }
+
+        const damageModifier = this.getWoundModifier();
+
         // Test modifier depending on speed
         let interval = system.vehicle.offRoad ? system.spdiOff : system.spdiOn;
         if (interval <= 1)
             interval = 1;
-        let modifier = Math.floor(system.vehicle.speed / interval);
-        // Modify with physical monitor
-        modifier += Math.floor(system.physical.dmg / 3);
-        system.vehicle.modifier = modifier;
+        let modifier = Math.floor(system.vehicle.speed / interval) + damageModifier;
+
+        system.vehicle.modifier = modifier; // Positive number that will be substracted from dice pools
         system.vehicle.kmh = Math.round(system.vehicle.speed * 1.2);
     }
     //---------------------------------------------------------
@@ -1364,6 +1838,7 @@ export default class Shadowrun6Actor extends Actor {
             case VehicleOpMode.MANUAL:
             case VehicleOpMode.RIGGED_AR:
             case VehicleOpMode.RIGGED_VR:
+                const isRiggedInVR = vehicleSystem.vehicle.opMode === VehicleOpMode.RIGGED_VR;
                 vehicleSystem.initiative.default = InitiativeType.MATRIX;
                 // Get owner actor
                 let owner = undefined;
@@ -1377,33 +1852,44 @@ export default class Shadowrun6Actor extends Actor {
                 }        
             
                 let ownerSystem = owner.system;
-                const controlRigRating = ownerSystem.controlRig ? parseInt(ownerSystem.controlRig) : 0;
+                const controlRigRating = ownerSystem.controlRig && isRiggedInVR ? parseInt(ownerSystem.controlRig) : 0;
 
-                const speedAndDamageModifier = vehicleSystem.vehicle.modifier; 
+                const speedAndDamageModifier = vehicleSystem.vehicle.modifier;
+                const damageModifier = this.getWoundModifier();
 
-                let ownerPilotingMod = 0;
-                if(ownerSystem.skills.piloting.specialization == vehicleSystem.vtype)
-                    ownerPilotingMod = 2;
-                else if(ownerSystem.skills.piloting.expertise == vehicleSystem.vtype)
-                    ownerPilotingMod = 3;    
+                const vehicleType = vehicleSystem.vtype;
+                const specializationMod = (skill) => {
+                    return skill.expertise === vehicleType ? 3
+                           : skill.specialization === vehicleType ? 2
+                           : 0;
+                };
 
-                const ownerPilotingPointsSpecialized = ownerSystem.skills.piloting.points + ownerPilotingMod;
-                const physicalAttribute = vehicleSystem.vehicle.opMode !== VehicleOpMode.RIGGED_VR ? "rea" : "int";
+                const ownerPilotingPointsSpecialized = ownerSystem.skills.piloting.points + specializationMod(ownerSystem.skills.piloting);
+                const ownerStealthPointsSpecialized = ownerSystem.skills.stealth.points + specializationMod(ownerSystem.skills.stealth);
+
+                const physicalAttribute = isRiggedInVR ? "int" : "rea";
+                const stealthAttribute = isRiggedInVR ? "log" : "agi";
+
                 const opModeDependingValues = { 
                     initiativeBase: {
                         manual: ownerSystem.attributes["int"].pool, 
-                        riggedAR: ownerSystem.attributes["int"].base, 
+                        riggedAR: ownerSystem.attributes["int"].pool, 
                         riggedVR: ownerSystem.attributes["int"].pool 
                     },
                     initiativeDicePool: { 
                         manual: ownerSystem.initiative.physical.dicePool, 
-                        riggedAR: 1, 
+                        riggedAR: ownerSystem.initiative.physical.dicePool, 
                         riggedVR: ownerSystem.initiative.matrix.dicePool 
                     },
                     physicalAttributeValue: {
                         manual: ownerSystem.attributes[physicalAttribute].pool,
-                        riggedAR: ownerSystem.attributes[physicalAttribute].base,
+                        riggedAR: ownerSystem.attributes[physicalAttribute].pool,
                         riggedVR: ownerSystem.attributes[physicalAttribute].pool
+                    },
+                    stealthAttributeValue: {
+                        manual: ownerSystem.attributes[stealthAttribute].pool,
+                        riggedAR: ownerSystem.attributes[stealthAttribute].pool,
+                        riggedVR: ownerSystem.attributes[stealthAttribute].pool
                     }
                 };
 
@@ -1425,20 +1911,27 @@ export default class Shadowrun6Actor extends Actor {
                     dr.mod = 0;
                 dr.pool = dr.base + dr.mod;
 
-                vehicleSystem.skills.piloting.points = ownerPilotingPointsSpecialized + controlRigRating + opModeDependingValues.physicalAttributeValue[vehicleSystem.vehicle.opMode] - speedAndDamageModifier;
-                vehicleSystem.skills.piloting.pool = vehicleSystem.skills.piloting.points + vehicleSystem.skills.piloting.modifier;
+                vehicleSystem.skills.piloting.points = ownerPilotingPointsSpecialized + controlRigRating + opModeDependingValues.physicalAttributeValue[vehicleSystem.vehicle.opMode];
+                vehicleSystem.skills.piloting.pool = vehicleSystem.skills.piloting.points + vehicleSystem.skills.piloting.modifier - speedAndDamageModifier;
 
-                vehicleSystem.skills.evasion.points = ownerPilotingPointsSpecialized + controlRigRating + opModeDependingValues.physicalAttributeValue[vehicleSystem.vehicle.opMode] - speedAndDamageModifier;
-                vehicleSystem.skills.evasion.pool = vehicleSystem.skills.evasion.points + vehicleSystem.skills.evasion.modifier;
+                vehicleSystem.skills.evasion.points = ownerPilotingPointsSpecialized + controlRigRating + opModeDependingValues.physicalAttributeValue[vehicleSystem.vehicle.opMode];
+                vehicleSystem.skills.evasion.pool = vehicleSystem.skills.evasion.points + vehicleSystem.skills.evasion.modifier - speedAndDamageModifier;
 
                 vehicleSystem.skills.perception.points = ownerSystem.skills.perception.pool;
-                vehicleSystem.skills.perception.pool = vehicleSystem.skills.perception.points + vehicleSystem.skills.perception.modifier;
+                const controlRigPerception = game.settings.get(SYSTEM_NAME, "controlRigPerception")
+                if (isRiggedInVR && controlRigPerception) {
+                    vehicleSystem.skills.perception.points += controlRigRating;
+                    vehicleSystem.skills.perception.modString = game.i18n.format("shadowrun6.vehicle.perception_vr_rig", { rating: controlRigRating });
+                } else if (isRiggedInVR) {
+                    vehicleSystem.skills.perception.modString = game.i18n.localize("shadowrun6.vehicle.perception_vr_norig");
+                }
+                vehicleSystem.skills.perception.pool = vehicleSystem.skills.perception.points + vehicleSystem.skills.perception.modifier - damageModifier;
 
                 vehicleSystem.skills.cracking.points = ownerSystem.skills.cracking.pool;
-                vehicleSystem.skills.cracking.pool = vehicleSystem.skills.cracking.points + vehicleSystem.skills.cracking.modifier;
+                vehicleSystem.skills.cracking.pool = vehicleSystem.skills.cracking.points + vehicleSystem.skills.cracking.modifier - damageModifier;
                 
-                vehicleSystem.skills.stealth.points = ownerSystem.skills.stealth.pool;
-                vehicleSystem.skills.stealth.pool = vehicleSystem.skills.stealth.points + vehicleSystem.skills.stealth.modifier;
+                vehicleSystem.skills.stealth.points = opModeDependingValues.stealthAttributeValue[vehicleSystem.vehicle.opMode] + ownerStealthPointsSpecialized + controlRigRating;
+                vehicleSystem.skills.stealth.pool = vehicleSystem.skills.stealth.points + vehicleSystem.skills.stealth.modifier - speedAndDamageModifier;
                 break;
 
             default:
@@ -1455,7 +1948,8 @@ export default class Shadowrun6Actor extends Actor {
             let system = item.system;
             let gear = system;
             if (gear.skill && gear.skill != "") {
-                switch (vehicleSystem.vehicle.opMode) {
+                const opMode = vehicleSystem.vehicle.opMode;
+                switch (opMode) {
                     case "autonomous":
                         const targetingRating = this.getHighestAutosoftRating(this.items, "TARGETING");
                         gear.pool = targetingRating + vehicleSystem.sen + gear.modifier;
@@ -1464,18 +1958,21 @@ export default class Shadowrun6Actor extends Actor {
                     case "riggedAR":
                     case "riggedVR":
                         if (this.system.vehicle.belongs) {
+                            // TODO currently vehicle.belongs only works for Linked Actor, not for unlinked token actors, so this will not work for vehicles that are not linked to an actor
                             let ownerActor = game.actors.get(this.system.vehicle.belongs);
                             if (ownerActor) {
+                                const rigRating = opMode === "riggedVR" ? ownerActor.system.controlRig : 0;
                                 gear.pool = ownerActor._getSkillPool("engineering", "gunnery", "log")
                                     + gear.modifier
-                                    - this.system.vehicle.modifier;
+                                    - this.system.vehicle.modifier
+                                    + rigRating;
                             } else {
                                 console.log("SR6E | Vehicle owner not found", this, vehicleSystem.vehicle.belongs);
                             }
                         }
                         break;
                     default:
-                        console.log("SR6E | Undefined VehicleOpMode", vehicleSystem.vehicle.opMode);
+                        console.log("SR6E | Undefined VehicleOpMode", opMode);
                         break;
                 }
                     
@@ -1502,11 +1999,11 @@ export default class Shadowrun6Actor extends Actor {
         if (!this.isOwner) return false;
         console.log("SR6E | Shadowrun6Actor._checkPersonaChanges()", changes);
         if (this.system.mortype == "technomancer") {
-            if (changes.system?.attributes !== undefined || changes.system?.persona?.living?.mod !== undefined) {
+            if (changes.system?.attributes !== undefined || changes.system?.persona?.living?.mod !== undefined || changes.system?.mortype) {
                 await this.updatePersona();
             }
         } else {
-            if (changes.system?.persona?.device?.mod !== undefined) {
+            if (changes.system?.persona?.device?.mod !== undefined || changes.system?.mortype) {
                 await this.updatePersona();
             }
         }
@@ -1534,9 +2031,9 @@ export default class Shadowrun6Actor extends Actor {
         await this.update(updatedPersona);
     }
     _preparePersona() {
-        //TODO figure out what devRating is still used for
-        const actorData = getActorData(this);
-        const system = getSystemData(this);
+        console.log("SR6E | _preparePersona", this.name);
+        const system = this.system;
+
         if (!system.persona)
             system.persona = new Persona();
         if (!system.persona.used)
@@ -1559,29 +2056,51 @@ export default class Shadowrun6Actor extends Actor {
         system.persona.device.base.s = 0;
         system.persona.device.base.d = 0;
         system.persona.device.base.f = 0;
-        actorData.items.forEach((tmpItem) => {
-            const systemItem = getSystemData(tmpItem);
-            if (tmpItem.type == "gear" && isMatrixDevice(systemItem)) {
-                let item = getSystemData(tmpItem);
-                if (item.subtype == "COMMLINK" || item.subtype == "CYBERJACK" || item.subtype == "RIGGER_CONSOLE") {
-                    if (item.usedForPool) {
-                        system.persona.device.base.d = parseInt(item.d);
-                        system.persona.device.base.f = parseInt(item.f);
+        system.persona.isOnlineOnMatrix = false;
+
+        this.items.forEach((tmpItem) => {
+            const item = tmpItem;
+            const itemSystem = item.system;
+            const GEAR = CONFIG.SR6.GEAR;
+            if (item.type == "gear" && GEAR.SUBTYPES_MATRIX_ACCESS.has(itemSystem.subtype) ) {
+                
+                if (!item.isOnlineOnMatrix) return;
+
+                if (itemSystem.subtype == "COMMLINK" || itemSystem.subtype == "CYBERJACK" || itemSystem.subtype == "RIGGER_CONSOLE" || itemSystem.subtype == "DATATERM" ) {
+                    if (itemSystem.usedForPool) {
+                        system.persona.isOnlineOnMatrix = true;
+                        system.persona.accessDevice = item;
+                        system.persona.device.base.d = parseInt(itemSystem.d);
+                        system.persona.device.base.f = parseInt(itemSystem.f);
                         if (!system.persona.monitor.max) {
-                            system.persona.monitor.max = parseInt(item.subtype == "COMMLINK" ? item.devRating : item.devRating) / 2 + 8;
+                            system.persona.monitor.max = parseInt(itemSystem.subtype == "COMMLINK" ? itemSystem.matrix.deviceRating : itemSystem.matrix.deviceRating) / 2 + 8;
                         }
                     }
                 }
-                if (item.subtype == "CYBERDECK") {
-                    if (item.usedForPool) {
-                        system.persona.device.base.a = (item.a);
-                        system.persona.device.base.s = (item.s);
-                        system.persona.monitor.max = parseInt(item.devRating) / 2 + 8;
+                if (itemSystem.subtype == "CYBERDECK") {
+                    if (itemSystem.usedForPool) {
+                        system.persona.isOnlineOnMatrix = true;
+                        system.persona.accessDevice = item;
+                        system.persona.device.base.a = parseInt(itemSystem.a);
+                        system.persona.device.base.s = parseInt(itemSystem.s);
+                        system.persona.monitor.max = parseInt(itemSystem.matrix.deviceRating) / 2 + 8;
+                    }
+                }
+                if (itemSystem.subtype == "CYBERTERM") {
+                    if (itemSystem.usedForPool) {
+                        system.persona.isOnlineOnMatrix = true;
+                        system.persona.accessDevice = item;
+                        system.persona.device.base.a = parseInt(itemSystem.a);
+                        system.persona.device.base.s = parseInt(itemSystem.s);
+                        system.persona.device.base.d = parseInt(itemSystem.d);
+                        system.persona.device.base.f = parseInt(itemSystem.f);
+                        system.persona.monitor.max = parseInt(itemSystem.matrix.deviceRating) / 2 + 8;
                     }
                 }
             }
         });
         console.log("SR6E | preparePersona: device=", system.persona.device);
+
         // Living persona
         if (system.mortype == "technomancer") {
             if (!system.persona.living)
@@ -1590,28 +2109,37 @@ export default class Shadowrun6Actor extends Actor {
                 system.persona.living.base = new MatrixDevice();
             if (!system.persona.living.mod)
                 system.persona.living.mod = new MatrixDevice();
+            system.persona.isOnlineOnMatrix = Boolean(this.system.stun.value);
+            system.persona.accessDevice = false;
             system.persona.living.base.a = parseInt(system.attributes["cha"].pool);
             system.persona.living.base.s = parseInt(system.attributes["int"].pool);
             system.persona.living.base.d = parseInt(system.attributes["log"].pool);
             system.persona.living.base.f = parseInt(system.attributes["wil"].pool);
-            system.persona.living.base.devRating = parseInt(system.attributes["res"].pool);
+            system.persona.living.base.deviceRating = parseInt(system.attributes["res"].pool);
             // Initiative: Data processing + Intuition
             system.persona.initiative = new Initiative();
             system.persona.initiative.base = system.persona.living.base.d + parseInt(system.attributes["int"].pool);
         }
-        /*
-        if (actorData.skills) {
-            // Attack pool
-            actorData.persona.attackPool = actorData.skills["cracking"].points + actorData.skills["cracking"].modifier;
-            if (actorData.skills.expertise=="cybercombat") { actorData.persona.attackPool+=3} else
-            if (actorData.skills.specialization=="cybercombat") { actorData.persona.attackPool+=2}
-            actorData.persona.attackPool += actorData.attributes["log"].pool;
-        }
-
-        // Damage
-        actorData.persona.damage = Math.ceil(actorData.persona.used.a/2);
-        */
+        
     }
+
+    _preparePAN() {
+        if (!isMatrixUser(this.system)) return;
+
+        const panData = foundry.utils.deepClone(this._source.system.pan ?? {});
+        panData.administratorUuid = this.uuid;
+        panData.name ||= `${this.name}'s PAN`;
+
+        this.system.pan = new SR6MatrixPanField().initialize(panData);
+        // Hack to make SR6DataModel.actor() work in legacy actors for things like the PAN
+        Object.defineProperty(this.system.pan, "actor", {
+            value: this,
+            enumerable: false,
+            configurable: false
+        });
+        console.log("SR6E | preparing PAN", this.name, panData);
+    }
+
     //---------------------------------------------------------
     /*
      * Calculate the attributes like Initiative
@@ -1636,23 +2164,56 @@ export default class Shadowrun6Actor extends Actor {
     //---------------------------------------------------------
     _getWoundModifierPerMonitor(monitor) {
         /* Get the penalties for physical and stun damage. Every 3 boxes = -1 penalty */
-        let remain = monitor.max - monitor.dmg;
+        const value = Math.max(0, monitor.max - monitor.dmg);
         let modifier = Math.floor(monitor.dmg / 3);
         // In the last row, if the last box is full the modifier is increased by one
-        if (remain > 0 && monitor.max % 3 == remain)
+        if (monitor.max % 3 > 0 && value === 0)
             modifier++;
         return modifier;
     }
     //---------------------------------------------------------
-    getWoundModifier() {
-        const data = getSystemData(this);
-        let woundModifier = this._getWoundModifierPerMonitor(data.physical) + this._getWoundModifierPerMonitor(data.stun);
+    getWoundModifier(includeMatrix=false) {
+        const isDataModel = this.system instanceof foundry.abstract.DataModel;
+        let physicalCM=0, stunCM=0;
+        if (isDataModel) {
+            physicalCM = this.system.health?.physicalCM?.penalty ?? 0;
+            if (this.system.health?.stunCM) {
+                stunCM     = this.system.health?.stunCM?.penalty ?? 0;
+            }
+        } 
+        else {
+            physicalCM = this._getWoundModifierPerMonitor(this.system.physical);
+            stunCM     = this._getWoundModifierPerMonitor(this.system.stun);
+        }
+
+        let woundModifier = physicalCM + stunCM;
         // Add High Pain Tolerance and Low Pain Tolerance support
-        if (this.system.painTolerance === "high") woundModifier = Math.max(0, woundModifier - 1);
-        if (this.system.painTolerance === "low") woundModifier = Math.max(0, woundModifier * 2);
+        switch (this.system.painTolerance) {
+            case "high":
+                woundModifier = Math.max(0, woundModifier - 1);
+                break;
+            case "low":
+                woundModifier = Math.max(0, woundModifier * 2);
+                break;
+        }
+
+        if (isDataModel && includeMatrix) {
+            woundModifier += this.system.matrix?.matrixCM?.penalty ?? 0;
+        }
+        
         /* Return the combined penalties from physical and stun damage */
         console.log("SR6E | Current Wound Penalties: " + woundModifier);
         return woundModifier;
+    }
+
+    getMatrixCmModifier() {
+        if (this.isTechno) return 0; // Stun modifier is already used in roll dialog
+
+        const isDataModel = this.system instanceof foundry.abstract.DataModel;
+        if (isDataModel) return this.system.matrix?.matrixCM?.penalty ?? 0;
+
+        const primaryAccessDevice = this.system.persona?.accessDevice;
+        return primaryAccessDevice.system.matrix?.matrixCM?.penalty ?? 0;
     }
     //---------------------------------------------------------
     getSustainedModifier() {
@@ -1677,8 +2238,8 @@ export default class Shadowrun6Actor extends Actor {
     }
     //---------------------------------------------------------
     /**
-     * Convert skill, optional skill specialization and optional threshold
-     * into a roll name for display
+     * Convert skill, optional skill specialization and optional threshold into a roll name for display
+     * TODO This isnt taking into account in case a Vehicle is using Sensor + Targeting
      * @param {string} skillId      The skill id (e.g. "con")
      * @param {string} spec         The skill specialization
      * @param {int}    threshold    Optional threshold
@@ -1690,11 +2251,19 @@ export default class Shadowrun6Actor extends Actor {
         if (roll.skillSpec) {
             rollName += "/" + game.i18n.localize("shadowrun6.special." + roll.skillId + "." + roll.skillSpec);
         }
-        rollName += " + ";
+        
+        if (this.system instanceof foundry.abstract.DataModel) {
+            if (!this.system.skills?.[roll.skillId]) rollName = this.system.schema.fields.rating?.label;
+        }
+
         // Attribute
-        let useAttrib = roll.attrib != undefined ? roll.attrib : CONFIG.SR6.ATTRIB_BY_SKILL.get(roll.skillId).attrib;
-        let attrName = game.i18n.localize("attrib." + useAttrib);
-        rollName += attrName;
+        const useAttrib = roll.attrib ?? CONFIG.SR6.ATTRIB_BY_SKILL.get(roll.skillId)?.attrib;
+        const attrName = game.i18n.localize( game.sr6.config.ATTRIBUTE_SELECT_OPTIONS[useAttrib] );
+
+        if (attrName) {
+            rollName += ` + ${attrName}`;
+        }
+        console.log(`SR6E | _getSkillCheckText | using attribute '${useAttrib}' | rollName: ${rollName}${attrName}`);
         if (roll.threshold && roll.threshold > 0) {
             rollName += " (" + roll.threshold + ")";
         }
@@ -1716,21 +2285,40 @@ export default class Shadowrun6Actor extends Actor {
      * @param {string} spec         Optional: The skill specialization
      * @return Roll name
      */
-    _getSkillPool(skillId, spec, attrib = undefined) {
+    _getSkillPool(skillId, spec, attributePath = undefined) {
+        if (!skillId) return undefined;
+
+        const skillDef = CONFIG.SR6.ATTRIB_BY_SKILL.get(skillId);
+        // console.log(`SR6E | _getSkillPool | ${this.name} | skillId '${skillId}', spec '${spec}', attributePath '${attributePath}'`);
+        
+        if (attributePath === undefined) {
+            attributePath = `system.attributes.${skillDef.attrib}.pool`;
+            if (foundry.utils.getProperty(this, attributePath) === undefined && this.type === "host") attributePath = "system.rating";
+            // console.log(`SR6E | _getSkillPool | attributePath defaulted to '${attributePath}'`);
+        }
+
+        if (attributePath?.length === 3) {
+            attributePath = `system.attributes.${attributePath}.pool`;
+        }
+
+        if (this.system instanceof foundry.abstract.DataModel) {
+            // TODO JEROEN Actor.rollSkill needs further reworking for DataModel Actors to support specializations and expertise properly
+            // TODO currently doesnt use skill-data testPool, would need rework
+            const skillPool = this.system.skills?.[skillId]?.pool ?? (this.type === "host" ? this.system.rating : 0);
+            const attributePool = this.getSystemProperty(attributePath) ?? 0;
+            
+            // console.log("SR6E | _getSkillPool() DataModel ActorV2 |", skillId, skillPool, attributePath, attributePool);
+            return skillPool + attributePool;
+        }
+
         const system = getSystemData(this);
-        if (!skillId)
-            throw "Skill ID may not be undefined";
         const skl = system.skills[skillId];
-        // console.log("SR6E | _getSkillPool", skl);
-        if (!skillId) {
+        if (!skl) {
             throw "Unknown skill '" + skillId + "'";
         }
-        let skillDef = CONFIG.SR6.ATTRIB_BY_SKILL.get(skillId);
-        if (!attrib) {
-            attrib = skillDef.attrib;
-        }
+        
         // Calculate pool
-        let value = skl.points + skl.modifier;
+        let value = parseInt(skl.points) + parseInt(skl.modifier);
         if (skl.points == 0) {
             if (skillDef.useUntrained) {
                 value -= 1;
@@ -1745,33 +2333,37 @@ export default class Shadowrun6Actor extends Actor {
             else if (spec == skl.specialization) {
                 value += 2;
             }
-        } else if (skillId === 'exotic_weapons') {
-            console.log('JEROEN', this.name, skillId, spec, attrib)
-            // TODO Should be pool 0 if not specialized
         }
         // Add attribute
+        value += parseInt(this.getSystemProperty(attributePath) ?? 0);
         // console.log("SR6E | _getSkillPool | value", value);
-        // console.log("SR6E | _getSkillPool | attrib", parseInt(system.attributes[attrib].pool));
-        value = parseInt("" + value);
-        value += parseInt(system.attributes[attrib].pool);
-        // console.log("SR6E | _getSkillPool | value", value);
+        if (skillId === 'exotic_weapons') {
+            if (
+                skl.specialization !== spec
+                && skl.expertise !== spec
+                && !skl.expandedSpecializations.includes(spec)
+            ) {
+                value = 0;
+            }
+        }
+        // console.log(`SR6E | _getSkillPool | ${this.name}`, skl, this.getSystemProperty(attributePath)??0, value);
         return value;
     }
     //---------------------------------------------------------
     /**
-     * Return a translated complex form name
-     * @param {Object} spell      The spell to cast
+     * Return a translated item name
+     * @param {Object} Item      The Item to translate its name of
      * @return Roll name
      */
-    _getComplexFormName(complex, item) {
-        if (complex.genesisID) {
-            const key = "shadowrun6.compendium.complexform." + complex.genesisID;
+    _getItemName(item) {
+        if (item.system.genesisID) {
+            const key = "shadowrun6.compendium.complexform." + item.system.genesisID;
             let name = game.i18n.localize(key);
             if (key != name)
                 return name;
         }
-        if (item)
-            return item.name;
+        
+        return item.name;
         throw new Error("Spell: No genesisID and no item");
     }
     //---------------------------------------------------------
@@ -1856,7 +2448,6 @@ export default class Shadowrun6Actor extends Actor {
         let skillDef = CONFIG.SR6.ATTRIB_BY_SKILL.get(roll.skillId);
         if (!roll.attrib)
             roll.attrib = skillDef.attrib;
-        roll.actionText = roll.checkText; // (game as Game).i18n.format("shadowrun6.roll.actionText.skill");
         // Calculate pool
         roll.pool = this._getSkillPool(roll.skillId, roll.skillSpec);
         console.log("SR6E | rollSkill(", roll, ")");
@@ -1868,8 +2459,7 @@ export default class Shadowrun6Actor extends Actor {
     /*
      *
      */
-    rollItem(roll) {
-        console.log("SR6E | rollItem(", roll, ")");
+    async rollItem(roll) {
         roll.actor = this;
         // Prepare check text
         roll.checkText = this._getSkillCheckText(roll);
@@ -1877,7 +2467,7 @@ export default class Shadowrun6Actor extends Actor {
         if (roll.pool == 0) {
             roll.pool = this._getSkillPool(roll.skillId, roll.skillSpec);
         }
-        console.log("SR6E | rollItem(", roll, ")");
+        console.log("SR6E | rollItem()", roll);
         let item = roll.gear;
         roll.allowBuyHits = true;
         // If present, replace item name, description and source references from compendium
@@ -1917,7 +2507,7 @@ export default class Shadowrun6Actor extends Actor {
         if (highestDefenseRating > 0)
             roll.defenseRating = highestDefenseRating;
         roll.speaker = ChatMessage.getSpeaker({ actor: this });
-        return doRoll(roll);
+        return await doRoll(roll);
     }
     //-------------------------------------------------------------
     /**
@@ -1986,7 +2576,7 @@ export default class Shadowrun6Actor extends Actor {
         }
         else if (roll.spell.category === "health") {
             if (roll.spell.withEssence) {
-                console.log("SR6E | Heal spell interacting with Essense");
+                console.log("SR6E | Heal spell interacting with Essence");
                 if (roll.spell.range ==="self" && isLifeform(this.system)) {
                     roll.threshold = 5 - Math.ceil(this.system.essence);
 
@@ -2005,8 +2595,9 @@ export default class Shadowrun6Actor extends Actor {
                             return;
                         }
                     } else {
-                        ui.notifications.warn("shadowrun6.ui.notifications.Target_a_token_before_rolling", { localize: true });
-                        return;
+                        // ui.notifications.warn("shadowrun6.ui.notifications.Target_a_token_before_rolling", { localize: true });
+                        ui.notifications.info("shadowrun6.ui.notifications.defaulting_spell_to_self", { localize: true });
+                        roll.threshold = 5 - Math.ceil(this.system.essence);
                     }
 
                 }
@@ -2024,12 +2615,18 @@ export default class Shadowrun6Actor extends Actor {
     //-------------------------------------------------------------
     /**
      */
-    rollDefense(defendWith, threshold, damage, monitor) {
+    // async rollDefense(defendWith, threshold, damage, monitor, itemUuid, matrixActionId) {
+    async rollDefense(dataset) {
+        const { defendWith, threshold, damage, monitor, itemUuid, ...options } = dataset;
         const data = getSystemData(this);
-        console.log("SR6E | rollDefense: ", defendWith, threshold, damage, monitor, data);
+        console.log("SR6E | rollDefense: ", dataset);
 
         let defensePool = undefined;
         let rollData = new DefenseRoll(threshold, monitor);
+        rollData.actor = this;
+        rollData.performer = data;
+        rollData.defendedWith = defendWith;
+
         switch (defendWith) {
             case Defense.PHYSICAL:
                 // In combat defense, the defender must have MORE hits than the attacker to completely defend
@@ -2060,6 +2657,72 @@ export default class Shadowrun6Actor extends Actor {
                 rollData.actionText = game.i18n.localize("shadowrun6.roll.actionText.defense." + defendWith);
                 rollData.checkText = game.i18n.localize("attrib.wil") + " + " + game.i18n.localize("attrib.int");
                 break;
+            case Defense.ITEM_DEFINED:
+                const item = await foundry.utils.fromUuid(itemUuid);
+                if (!item) return ui.notifications.error("SR6 | Error | No item passed in an ITEM_DEFINED Defense");
+
+                const oppAttr1 = item.system.oppAttr1;
+                const oppAttr2 = item.system.oppAttr2;
+                console.log(`SR6E | Defense with two item defined attributes: "${oppAttr1}", "${oppAttr2}"`);
+                
+                if (item.type === "spritepower" || item.type === "complexform") {
+                    rollData.matrixSoakUuid = this.uuid;
+                    rollData.matrixSoakName = this.name;
+                    rollData.defendedWith = Defense.MATRIX;
+                    defensePool = { pool: this.getMatrixPool(oppAttr1, oppAttr2) };
+                    rollData.actionText = game.i18n.localize("shadowrun6.roll.actionText.defense.matrix");
+                } else {
+                    // TODO Add other ITEM_DEFINED versus rolls like with Critter Powers
+                }
+                rollData.checkText = game.i18n.localize(`attrib.${oppAttr1}`) + " + " + game.i18n.localize(`attrib.${oppAttr2}`) + " (" + threshold + ")";
+                break;
+            case Defense.MATRIX:
+                // this Actor is panAdmin
+                const matrixAction = CONFIG.SR6.MATRIX_ACTIONS[ options.matrixActionId ];
+                rollData.matrixActionId = options.matrixActionId;
+                const target = foundry.utils.fromUuidSync(options.matrixTargetUuid);
+                rollData.matrixInitiatorUuid = options.matrixInitiatorUuid;
+                rollData.matrixTargetUuid = options.matrixTargetUuid;
+                rollData.matrixTargetName = target?.name;
+
+                if (options.matrixActionOption) rollData.matrixActionOption = options.matrixActionOption;
+
+                if (options.matrixTargetUuid && monitor === "matrix") {
+                    const matrixSoakByPanLeader = game.settings.get(SYSTEM_NAME, "matrixSoakByPanLeader");
+                    if (matrixSoakByPanLeader) {
+                        rollData.matrixSoakUuid = this.uuid;
+                        rollData.matrixSoakName = actor.name;
+                    } else {
+                        const targetActor = target?.actor ?? target;
+                        rollData.matrixSoakUuid = targetActor.uuid;
+                        rollData.matrixSoakName = targetActor.name;
+                    }
+                }
+
+                const deviceRatingCount = Number(matrixAction.attr1 === "deviceRating") + Number(matrixAction.attr2 === "deviceRating");
+                const encryptionRatingCount = Number(matrixAction.attr1 === "encryptionRating") + Number(matrixAction.attr2 === "encryptionRating");
+                const primaryPool = this.getMatrixPool(matrixAction.attr1, matrixAction.attr2);
+                const altPool = this.getMatrixPool(matrixAction.attr1_alt, matrixAction.attr2_alt);
+                const attr1 = primaryPool>=altPool ? matrixAction.attr1 : matrixAction.attr1_alt;
+                const attr2 = primaryPool>=altPool ? matrixAction.attr2 : matrixAction.attr2_alt;
+
+                defensePool = { pool: Math.max( primaryPool, altPool ) };
+
+                if (deviceRatingCount) {
+                    if (target.documentName !== "Item" && !target.system.deployedItem) throw new Error("Matrix Actions using Device Rating can only target an Item");
+                    defensePool.pool += target.system.matrix.deviceRating * deviceRatingCount;
+                }
+                if (encryptionRatingCount) {
+                    if (target.documentName === "Item") defensePool.pool += target.system.rating * encryptionRatingCount;
+                    else if (target.system.deployedItem) defensePool.pool += target.system.deployedItem.system.rating * encryptionRatingCount;
+                    else throw new Error("Matrix Actions using Encryption Rating can only target an Item");
+                }
+
+                console.log(`SR6E | Defense vs "${options.matrixActionId}", with two Matrix Action defined attributes: "${attr1}", "${attr2}"`);
+
+                rollData.actionText = game.i18n.localize("shadowrun6.roll.actionText.defense.matrix");
+                rollData.checkText = game.i18n.localize(`attrib.${attr1}`) + " + " + game.i18n.localize(`attrib.${attr2}`) + " (" + threshold + ")";
+                break;
             default:
                 console.log("SR6E | Error! Don't know how to handle defense rolls for " + defendWith);
                 ui.notifications.error("SR6E | Error! Don't know (yet) how to handle defense rolls for " + defendWith);
@@ -2069,22 +2732,29 @@ export default class Shadowrun6Actor extends Actor {
         // Prepare action text
         console.log("SR6E | DefenseRoll ", rollData);
         rollData.damage = damage;
-        rollData.actor = this;
         rollData.allowBuyHits = false;
         rollData.pool = defensePool.pool;
         rollData.rollType = RollType.Defense;
-        rollData.defendedWith = defendWith;
-        rollData.performer = data;
-        rollData.speaker = ChatMessage.getSpeaker({ actor: this });
-        console.log("SR6E | Defend roll config ", rollData);
+        rollData.speaker = ChatMessage.getSpeaker({ actor: rollData.actor });
+
+        if (defendWith === Defense.MATRIX) {
+            const matrixAction = CONFIG.SR6.MATRIX_ACTIONS[ options.matrixActionId ];
+            if (matrixAction.onDefenseRoll) {
+                await matrixAction.onDefenseRoll(rollData);
+            }
+        }
+
+        console.log("SR6E | Defend roll config", rollData);
         return doRoll(rollData);
     }
     //-------------------------------------------------------------
     /**
      */
-    rollSoak(soak, damage) {
+    rollSoak(soakData) {
+        const { soak, damage, ...options } = soakData;
+
         const data = this.system;
-        console.log("SR6E | rollSoak: " + damage + " " + soak, data);
+        console.log("SR6E | rollSoak: " + damage + " " + soak, options);
 
         let defensePool = undefined;
         let rollData = new SoakRoll(damage, soak);
@@ -2107,7 +2777,7 @@ export default class Shadowrun6Actor extends Actor {
                 defensePool = data.defensepool.drain;
                 rollData.monitor = MonitorType.STUN; 
                 rollData.actionText = game.i18n.format("shadowrun6.roll.actionText.soak." + soak, { damage: damage });
-                rollData.checkText = game.i18n.localize("attrib.wil") + " + ? (" + damage + ")";
+                rollData.checkText = game.i18n.localize("attrib.wil") + " (" + damage + ")";
                 if (data.tradition != null) {
                     rollData.checkText =
                         game.i18n.localize("attrib.wil") + " + " + game.i18n.localize("attrib." + data.tradition.attribute) + " (" + damage + ")";
@@ -2118,11 +2788,35 @@ export default class Shadowrun6Actor extends Actor {
                 defensePool = data.defensepool.fading;
                 rollData.monitor = MonitorType.STUN;
                 rollData.actionText = game.i18n.format("shadowrun6.roll.actionText.soak." + soak, { damage: damage });
-                rollData.checkText = game.i18n.localize("attrib.wil") + " + ? (" + damage + ")";
+                rollData.checkText = game.i18n.localize("attrib.wil") + " (" + damage + ")";
                 if (data.tradition != null) {
                     rollData.checkText =
                         game.i18n.localize("attrib.wil") + " + " + game.i18n.localize("attrib." + data.tradition.attribute) + " (" + damage + ")";
                 }
+                break;
+            case SoakType.BIO_FEEDBACK:
+                if (!isLifeform(data)) throw ui.notifications.error(`SR6E | Vehicle soak rolls via chatbutton for ${soak} are not possible.`);
+                defensePool =  { pool: this.getSystemProperty("attributes.wil.pool") };
+                rollData.monitor = options.monitor; 
+                rollData.actionText = game.i18n.format("shadowrun6.roll.actionText.soak." + soak, { 
+                        damage: damage, 
+                        monitor: game.i18n.localize("shadowrun6.monitor." + options.monitor )
+                });
+                rollData.checkText = game.i18n.localize("attrib.wil") + " (" + damage + ")";
+
+                break;
+            case SoakType.DAMAGE_MATRIX:
+                const target = foundry.utils.fromUuidSync(options.matrixTargetUuid) ?? this;
+                console.log("SR6E | rollSoak Matrix Damage | target:", target.name);
+                defensePool = { pool: this.getMatrixPool("f") };
+                rollData.monitor = MonitorType.MATRIX;
+                rollData.actionText = game.i18n.format("shadowrun6.roll.actionText.soak." + soak, { damage: damage });
+                rollData.checkText = game.i18n.localize("SR6.Actor.base.FIELDS.matrix.attributes.firewall.label") + " (" + damage + ")";
+
+                rollData.matrixTargetName = target.name;
+                rollData.matrixTargetType = (target instanceof game.sr6.documents.Shadowrun6Actor) ? "actor" : "token";
+                rollData.matrixTargetUuid = options.matrixTargetUuid;
+
                 break;
             default:
                 console.log("SR6E | Error! Don't know how to handle soak pool for " + soak);
@@ -2150,7 +2844,7 @@ export default class Shadowrun6Actor extends Actor {
         
         if(roll.skillValue) {
             roll.checkText = this._getVehicleCheckText(roll);
-            roll.pool = roll.skillValue.pool;
+            roll.pool = roll.skillValue;
         }
         roll.actionText = roll.checkText;
         roll.allowBuyHits = true;
@@ -2162,47 +2856,28 @@ export default class Shadowrun6Actor extends Actor {
     /**
      */
     performMatrixAction(roll) {
-        console.log("SR6E | ToDo performMatrixAction:", roll);
-        if (!isLifeform(this.system)) {
-            throw new Error("Must be executed by an Actor with Lifeform data");
-        }
-        let action = roll.action;
-        roll.attrib = action.attrib;
-        roll.skillId = action.skill;
-        roll.skillSpec = action.specialization;
-        roll.threshold = action.threshold;
-        // Prepare action text
-        roll.actionText = game.i18n.localize("shadowrun6.matrixaction." + action.id + ".name");
-        // Prepare check text
-        if (!action.skill) {
-            //TODO matrix actions without a test
-            console.log("SR6E | ToDo: matrix actions without a test");
-            return;
-        }
-        roll.checkText = this._getSkillCheckText(roll);
-        // Calculate pool
-        roll.pool = this._getSkillPool(action.skill, action.specialization, action.attrib);
-        /*
-        // Roll and return
-        let data = foundry.utils.mergeObject(options, {
-            pool: value,
-            actionText: actionText,
-            checkText  : checkText,
-            attackRating : this.data.data.attackrating.matrix.pool,
-            matrixAction: action,
-            skill: action.skill,
-            spec: action.spec,
-            threshold: action.threshold,
-            isOpposed: action.opposedAttr1!=null,
-            rollType: "matrixaction",
-            isAllowDefense: action.opposedAttr1!=null,
-            useThreshold: action.threshold!=0,
-            buyHits: true
-        });
-        */
-        roll.actor = this;
+        console.log("SR6E | performMatrixAction:", roll);
+        
         roll.speaker = ChatMessage.getSpeaker({ actor: this });
         return doRoll(roll);
+    }
+
+    async rollBiofeedbackDamage(config) {
+        console.log("SR6E | Actor | BiofeedbackDamage to Chat", config);
+        const { damage, description, ...options } = config;
+        const defender = this;
+
+        const matrixIni = defender.system.matrixIni;
+        if (!matrixIni || matrixIni === "ar") return;
+
+        const damageData = {
+            soakType: SoakType.BIO_FEEDBACK,
+            monitor: matrixIni === "vrcold" ? MonitorType.STUN : MonitorType.PHYSICAL,
+            damage: damage,
+            description: description
+        }
+        const directDamage = new DirectDamage(defender, damageData);
+        await directDamage.toChat();
     }
     //-------------------------------------------------------------
     /**
@@ -2210,64 +2885,132 @@ export default class Shadowrun6Actor extends Actor {
      * @param {string} itemId       The item id of the spell
      * @return {Promise<Roll>}      A Promise which resolves to the created Roll instance
      */
-    rollComplexForm(roll) {
-        console.log("SR6E | rollComplexForm( roll=", roll);
+    rollResonanceAbility(roll) {
+        console.log("SR6E | rollResonanceAbility( roll=", roll);
         roll.threshold = roll.item.system.threshold ? roll.item.system.threshold : 0;
         // If present, replace spell name, description and source references from compendium
-        roll.formName = this._getComplexFormName(roll.form, roll.item);
-        if (roll.form.description) {
-            roll.formDesc = roll.form.description;
+        roll.itemName = this._getItemName(roll.item);
+        if (roll.item.system.description) {
+            roll.itemDesc = roll.item.system.description;
         }
-        if (roll.form.genesisID) {
-            let key = "complex_form." + roll.form.genesisID + ".";
+        if (roll.item.type === 'complexform' && roll.item.system.genesisID) {
+            const key = "complex_form." + roll.item.system.genesisID + ".";
             if (!game.i18n.localize(key + "name").startsWith(key)) {
                 // A translation exists
-                roll.formName = game.i18n.localize(key + "name");
-                roll.formDesc = game.i18n.localize(key + "desc");
-                roll.formSrc = game.i18n.localize(key + "src");
+                roll.itemName = game.i18n.localize(key + "name");
+                roll.itemDesc = game.i18n.localize(key + "desc");
+                roll.itemSrc = game.i18n.localize(key + "src");
             }
+        }
+        
+        // Calculate pool
+        roll.pool = this._getSkillPool(roll.skillId, roll.skillSpec, roll.attrib);
+        roll.attackRating = this.matrixAttackRating;
+        // Taking DataModel matrix attributes into account
+        let highestDefenseRating = this._getHighestDefenseRating((a) => a.system.defenserating?.matrix?.pool || a.system.matrix?.defenseRating);
+
+        let actionTextType;
+        if (roll.item.type === 'complexform') {
+            actionTextType = 'thread';
+            roll.attackRating = this._getSkillPool('electronics', '', 'res');
+        }
+        else if (roll.item.type === 'spritepower') {
+            actionTextType = 'using';
         }
         // Prepare action text
         switch (game.user.targets.size) {
             case 0:
-                roll.actionText = game.i18n.format("shadowrun6.roll.actionText.cast_target_none", { name: roll.formName });
+                roll.actionText = game.i18n.format(`shadowrun6.roll.actionText.${actionTextType}_target_none`, { name: roll.itemName });
                 break;
             case 1:
-                let targetName = game.user.targets.values().next().value.name;
-                roll.actionText = game.i18n.format("shadowrun6.roll.actionText.cast_target_one", { name: roll.formName, target: targetName });
+                const target = game.user.targets.first().actor;
+                roll.actorUuid = target.uuid;
+                roll.actorName = target.name;
+                roll.actionText = game.i18n.format(`shadowrun6.roll.actionText.${actionTextType}_target_one`, { name: roll.itemName, target: roll.actorName });
                 break;
             default:
-                roll.actionText = game.i18n.format("shadowrun6.roll.actionText.cast_target_multiple", { name: roll.formName });
+                roll.actionText = game.i18n.format(`shadowrun6.roll.actionText.${actionTextType}_target_multiple`, { name: roll.itemName });
         }
         roll.actor = this;
         // Prepare check text
         roll.checkText = this._getSkillCheckText(roll);
-        
-        roll.defendWith = Defense.MATRIX;
 
-        // Calculate pool
-        roll.pool = this._getSkillPool(roll.skillId, roll.skillSpec, roll.attrib);
-        roll.attackRating = this._getSkillPool('electronics', '', 'res');
-
-        let highestDefenseRating = this._getHighestDefenseRating((a) => a.system.defenserating.matrix.pool);
         console.log("SR6E | Highest matrix defense rating of targets: " + highestDefenseRating);
         if (highestDefenseRating > 0)
             roll.defenseRating = highestDefenseRating;
         roll.speaker = ChatMessage.getSpeaker({ actor: this });
         return doRoll(roll);
     }
+
+    get matrixAttackRating() {
+        if (this.system instanceof foundry.abstract.DataModel) {
+            return this.system.matrix.attackRating;
+        }
+        return this.system.attackrating.matrix.pool;
+    }
+
+    get matrixDefenseRating() {
+        if (this.system instanceof foundry.abstract.DataModel) {
+            return this.system.matrix.defenseRating;
+        }
+        return this.system.defenserating.matrix.pool;
+    }
+    
+    /**
+     * Returns a Matrix Test Pool
+     * @param {number} attr1     Matrix or Physical Attribute
+     * @param {number} attr2     Matrix or Physical Attribute
+     * @return {number}          Number of dice
+     */
+    getMatrixPool(attr1, attr2) {
+        if (this.system instanceof foundry.abstract.DataModel) {
+            attr1 = game.sr6.config.ATTRIBUTE_TO_V2[attr1];
+            attr2 = game.sr6.config.ATTRIBUTE_TO_V2[attr2];
+            return this.system.matrix.testPool(attr1, attr2);
+        }
+
+        const getPool = (attr) => {
+            return this.system.persona?.used[attr] ??
+                this.system.attributes[attr]?.pool ??
+                0;
+        };
+        const oppAttr1 = getPool(attr1);
+        const oppAttr2 = getPool(attr2);
+
+        return oppAttr1 + oppAttr2;
+    }
+
+    /**
+     * Returns all possible Attribute Options to use in a Select
+     * @return {object} attribute: Attribute pairs
+     */
+    getAttributeOptions() {
+        const actor = this;
+        const options = Object.fromEntries(
+                Object.entries(game.sr6.config.ATTRIBUTE_SELECT_OPTIONS)
+                    .filter(([attribute]) => foundry.utils.getProperty(actor, attribute))
+            );
+        return options;
+    }
+
     //-------------------------------------------------------------
-    async applyDamage(monitor, damage, newDmg) {
-        console.log("SR6E | applyDamage", monitor, damage, newDmg);
+    // TODO doesnt support health/stun damage on ActorV2 yet but not necessary for Matrix Icon Actors
+    async applyDamage(damageData) { 
+        const { monitor, damage, newDmg, matrixTargetUuid, ...options } = damageData;
+        console.log("SR6E | applyDamage", damageData);
+
+        if (monitor === "matrix") return await this.applyMatrixDamage(damageData);
+
+        let result, newDamage;
         const data = this.system;
         const damageObj = data[monitor];
         console.log("SR6E | applyDamage | damageObj =", damageObj);
         let overflow = (data.overflow?.dmg) ? data.overflow.dmg : 0;
         let physicalOverflow = 0;
 
-        newDmg = (typeof newDmg !== 'undefined') ? newDmg : overflow + damageObj.dmg + damage;
+        newDamage = (typeof newDmg !== 'undefined') ? newDmg : overflow + damageObj.dmg + damage;
         // Did damage overflow the monitor?
-        let newOverflow = Math.max(0, newDmg - damageObj.max);
+        let newOverflow = Math.max(0, newDamage - damageObj.max);
 
         if (newOverflow > 0 && monitor === 'stun') {
             //need to overflow into physical instead
@@ -2275,38 +3018,151 @@ export default class Shadowrun6Actor extends Actor {
             newOverflow = 0;
         }
 
-        console.log("SR6E | applyDamage newDmg=", newDmg, "   overflow=", overflow);
+        console.log("SR6E | applyDamage newDamage=", newDamage, "   overflow=", overflow);
         // Ensure actual damage is not higher than pool
-        newDmg = Math.min(Math.max(0, newDmg), damageObj.max);
+        newDamage = Math.min(Math.max(0, newDamage), damageObj.max);
 
-        await this.update({
-            [`system.` + monitor + `.dmg`]: newDmg,
+        result = await this.update({
+            [`system.` + monitor + `.dmg`]: newDamage,
             [`system.overflow.dmg`]: newOverflow
         });
-        await this.checkUnconscious();
+        if (!result) return false;
         console.log("SR6E | applyDamage | Added " + damage + " to monitor " + monitor + " of " + this.name + " which results in overflow " + newOverflow + " on " + this.name);
         this._prepareDerivedAttributes();
 
         if (physicalOverflow > 0) {
             //Overflowing into physical instead
             console.log("SR6E | applyDamage | Overflowing stun into physical of " + physicalOverflow + " on " + this.name);
-            await this.applyDamage('physical', physicalOverflow);
+            await this.applyDamage({ 
+                monitor: 'physical', 
+                damage: physicalOverflow 
+            });
             ui.notifications.warn("shadowrun6.ui.notifications.do_not_revert_damage", { localize: true });
         }
+
+        await this.checkUnconscious();
+
+        console.log("SR6E | Applied "+monitor+" "+damage+" damage to", this.name);
+        return true;
+    }
+
+    async applyMatrixDamage(damageData) {
+        const { damage, matrixTargetUuid } = damageData;
+        console.log("SR6E | applyMatrixDamage", matrixTargetUuid, damage);
+        const target = foundry.utils.fromUuidSync(matrixTargetUuid) ?? this;
+
+        if (target.documentName === "Item") {
+            console.log(`SR6E | applyMatrixDamage || ${target.name} is an Item, applying damage to Matrix monitor`);
+            await target.update({
+                "system.matrix.matrixCM.value": Math.max(0, target.system.matrix.matrixCM.value - damage)
+            });
+        }
+        else if (target.documentName === "Actor" && target.uuid === this.uuid) {
+            // Apply damage to this Actor
+            if (this.isTechno || this.isVehicle) {
+                console.log(`SR6E | applyMatrixDamage || ${this.name} is a Techno or Vehicle, applying damage to Stun monitor instead of Matrix monitor`);
+                damageData.monitor = MonitorType.STUN;
+                return await this.applyDamage( damageData );
+            }
+            else if (this.isActorV2) {
+                console.log(`SR6E | applyMatrixDamage || ${this.name} is a DataModel ActorV2, applying damage to Matrix monitor`);
+                await this.update({
+                    "system.matrix.matrixCM.value": Math.max(0, this.system.matrix.matrixCM.value - damage)
+                });
+            }
+            else if (this.system.persona.accessDevice) {
+                const accessDevice = this.system.persona.accessDevice;
+                console.log(`SR6E | applyMatrixDamage || ${this.name} is an ActorV2 with an accessDevice Item, applying damage to Matrix monitor of ${accessDevice.name}`);
+                damageData.matrixTargetUuid = accessDevice.uuid;
+                return await this.applyMatrixDamage( damageData );
+            }
+            else {
+                console.error("SR6E | applyMatrixDamage | Unknown how to apply damage to this Actor type: ", target);
+                return false;
+            }
+        } 
+        else {
+            console.error("SR6E | applyMatrixDamage | Target is not an Item or this Actor: ", target);
+            return false;
+        }
+
+        return true;
     }
 
     async checkUnconscious() {
-        if (this.system.physical.dmg === this.system.physical.max || this.system.stun.dmg === this.system.stun.max) {
+        if (this.system instanceof foundry.abstract.DataModel) return;
+
+        if (this.system.overflow.dmg >= this.system.overflow.max) {
+            await this.toggleStatusEffect('dead', {active:true, overlay:true});
+            await this.toggleStatusEffect('unconscious', {active:false});
+        } else if (this.system.physical.dmg >= this.system.physical.max 
+            || 
+            ( this.system.stun.dmg === this.system.stun.max && this.system.stun.max > 0 ) 
+        ) {
+            await this.toggleStatusEffect('dead', {active:false});
             await this.toggleStatusEffect('unconscious', {active:true});
         } else {
+            await this.toggleStatusEffect('dead', {active:false});
             await this.toggleStatusEffect('unconscious', {active:false});
         }
     }
+
+    /**
+     * Tokens modify Condition Monitors as VALUE instead of DMG
+     */
+    async modifyTokenAttribute(attribute, value, isDelta=false, isBar=true) {
+        console.log("SR6E | modifyTokenAttribute", attribute, value, isDelta, isBar);
+        const attr = foundry.utils.getProperty(this.system, attribute);
+        const current = isBar ? attr.value : attr;
+        const update = isDelta ? current + value : value;
+        
+        if (this.system instanceof foundry.abstract.DataModel) {
+            if (attribute === "health.stunCM" && update < 0) {
+                console.log(`SR6E | applyDamage | Overflowing stun into physical of ${update} on ${this.name}`);
+                return await this.update({
+                    "system.health.stunCM.value": 0,
+                    "system.health.physicalCM.value": this.system.health.physicalCM.value += update
+                });
+            }
+            else if (attribute === "health.physicalCM") {
+                return await this.update({
+                    "system.health.physicalCM.value": Math.min(this.system.health.physicalCM.max, update)
+                });
+            }
+            else {
+                return await super.modifyTokenAttribute(attribute, value, isDelta, isBar);
+            }
+        }
+        else {
+            let allowed = this;
+            if (attribute === "stun" && update < 0) {
+                await this.update({"system.stun.dmg": this.system.stun.max});
+                console.log(`SR6E | applyDamage | Overflowing stun into physical of ${update} on ${this.name}`);
+                await super.modifyTokenAttribute("physical", update, isDelta, isBar)
+            }
+            else if (attribute === "physical") {
+                console.log(`SR6E | applyDamage | Overflowing physical into overflow of ${update*-1} on ${this.name}`);
+                const physicalDmg = Math.max(this.system.physical.max - update, 0);
+                const overflowDmg = Math.min(0, update) * -1;
+                await this.update({
+                    "system.physical.dmg": physicalDmg,
+                    "system.overflow.dmg": overflowDmg
+                });
+            }
+            else {
+                allowed = await super.modifyTokenAttribute(attribute, value, isDelta, isBar);
+            }
+            await this.checkUnconscious();
+            return allowed;
+        }
+
+    }
+
     //-------------------------------------------------------------
     /*
      *
      */
-    rollCommonCheck(roll, dialogConfig, options = {}) {
+    rollCommonCheck(roll, dialogConfig = { useModifier: true, useThreshold: true }, options = {}) {
         console.log("SR6E | rollCommonCheck");
         roll.dialogConfig = dialogConfig;
         roll.actor = this;
@@ -2385,21 +3241,34 @@ export default class Shadowrun6Actor extends Actor {
             return;
         }
         // GENESIS uses Actor.data in its export, while COMMLINK uses Actor.system as the actors sourceData
+        if (sourceData.data) { sourceData.system = sourceData.data; delete sourceData.data; }
         const actorSystem = sourceData.data ?? sourceData.system;
+
         // Modify imported GENESIS/COMMLINK items
-        let GenesisCommlink = (sourceData.generatorName === "Commlink6") || !(sourceData.prototypeToken);
+        const GenesisCommlink = (sourceData.generatorName === "Commlink6") || !(sourceData.prototypeToken);
+
+        const specialTraits = sourceData.system?.["special-traits"];
+        if (specialTraits?.initiation) {
+            foundry.utils.setProperty(sourceData, "system.attributes.mag.initiation", specialTraits.initiation);
+        }
+        if (specialTraits?.submersion) {
+            foundry.utils.setProperty(sourceData, "system.attributes.res.submersion", specialTraits.submersion);
+        }
+
         // Both GENESIS and COMMLINK use Item.data as its sourceData
         for (const index in sourceData.items) {
             const item = sourceData.items[index];
             
-            if (item.data?.genesisID) {
-                if (item.data.type === "WEAPON_CLOSE_COMBAT") {
-                    item.data.attackRating[0] -= actorSystem.attributes.str.pool;
+            if (item.data) { item.system = item.data; delete item.data; }
+            
+            if (item.system?.genesisID) {
+                if (item.system.type === "WEAPON_CLOSE_COMBAT") {
+                    item.system.attackRating[0] -= actorSystem.attributes.str.pool;
                 }
                 // GENESIS fills in the Close AR, but this is auto calculated by shadowrun6-eden
                 if (item.name === "Unarmed") {
                     item.name = game.i18n.localize("shadowrun6.gear.subtype.UNARMED");
-                    item.data.attackRating[0] = 0;
+                    item.system.attackRating[0] = 0;
                 }
 
                 // Fix empty knowledge skill names
@@ -2408,23 +3277,69 @@ export default class Shadowrun6Actor extends Actor {
                 // Search if this genesisID exists in Compendia
                 let result;
                 game.packs.filter(p => p.documentName === "Item").some((p) => { 
-                    result = p.index.find(i => i.system.genesisID === item.data.genesisID);
+                    result = p.index.find(i => i.system.genesisID === item.system.genesisID);
                     return (result instanceof Object)
                 })
 
                 if (result instanceof Object) {
                     let importedItem = await fromUuid(result.uuid);
                     importedItem = game.items.fromCompendium( importedItem, { clearFolder: true, clearOwnership: true } );
-                    if (item.data.customName) {
+                    if (item.system.customName) {
                         importedItem.system.description = `<h3>${item.name}</h3>${importedItem.system.description}`;
-                        importedItem.name = item.data.customName;
+                        importedItem.name = item.system.customName;
                     } else {
                         importedItem.name = item.name;
                     }
-                    if (item.data.notes) importedItem.system.description += `<hr><p>${item.data.notes}</p>`;
+                    if (item.system.notes) importedItem.system.description += `<hr><p>${item.system.notes}</p>`;
                     sourceData.items[index] = importedItem;
                 }
             }
+        }
+
+        const effects = [];
+        // Change added Attribute Modifiers to ActiveEffects
+        for (const attribute in actorSystem.attributes) {
+            if (Number.isFinite(actorSystem.attributes[attribute].mod) && actorSystem.attributes[attribute].mod !== 0) {
+                const positive = actorSystem.attributes[attribute].mod > 0 ? "+" : "";
+                const effectData = {
+                    name: `${game.i18n.localize("shadowrun6.active_effect.importedModifier")}: ${game.i18n.localize(`attrib.${attribute}`)} ${positive}${actorSystem.attributes[attribute].mod}`,
+                    system: {
+                        importedSource: sourceData.generatorName ?? "GENESIS"
+                    },
+                    changes: [{
+                        key: `system.attributes.${attribute}.mod`,
+                        value: actorSystem.attributes[attribute].mod,
+                        mode: CONST.ACTIVE_EFFECT_MODES.ADD,
+                        priority: 20
+                    }],
+                    description: actorSystem.attributes[attribute].modString
+                };
+                effects.push(effectData);
+                actorSystem.attributes[attribute].mod = 0;
+            }
+            actorSystem.attributes[attribute].modString = "";
+        }
+        // Change added Skill Modifiers to ActiveEffects
+        for (const skill in actorSystem.skills) {
+            if (Number.isFinite(actorSystem.skills[skill].modifier) && actorSystem.skills[skill].modifier !== 0) {
+                const positive = actorSystem.skills[skill].modifier > 0 ? "+" : "";
+                const effectData = {
+                    name: `${game.i18n.localize("shadowrun6.active_effect.importedModifier")}: ${game.i18n.localize(`skill.${skill}`)} ${positive}${actorSystem.skills[skill].modifier}`,
+                    system: {
+                        importedSource: sourceData.generatorName ?? "GENESIS"
+                    },
+                    changes: [{
+                        key: `system.skills.${skill}.modifier`,
+                        value: actorSystem.skills[skill].modifier,
+                        mode: CONST.ACTIVE_EFFECT_MODES.ADD,
+                        priority: 20
+                    }],
+                    description: actorSystem.skills[skill].modString
+                };
+                effects.push(effectData);
+                actorSystem.skills[skill].modifier = 0;
+            }
+            actorSystem.skills[skill].modString = "";
         }
 
         // COMMLINK doesn't add an Unarmed item, so lets add it
@@ -2432,7 +3347,7 @@ export default class Shadowrun6Actor extends Actor {
             const unarmedItemData = {
                 name: game.i18n.localize("shadowrun6.gear.subtype.UNARMED"),
                 type: 'gear',
-                data: {
+                system: {
                     dmg: 2,
                     stun: true,
                     type: "WEAPON_CLOSE_COMBAT",
@@ -2446,8 +3361,9 @@ export default class Shadowrun6Actor extends Actor {
         }
         
         if (GenesisCommlink) {
-            // Overwrite default GENESIS/Commlink token settings
+            // Overwrite token data so it wont be changed on a re-import
             const tokenData = {
+                ...this.prototypeToken,
                 name: sourceData.token?.name || sourceData.name,
                 actorLink: true,
                 sight: { enabled: true },
@@ -2455,13 +3371,27 @@ export default class Shadowrun6Actor extends Actor {
                 displayBars: CONST.TOKEN_DISPLAY_MODES.NONE,
                 disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY,
                 texture: { src: this.prototypeToken.texture.src },
-                lockRotation: this.prototypeToken.lockRotation
+                lockRotation: this.prototypeToken.lockRotation,
+                depth: 1
             };
-            sourceData.token = tokenData;
+            sourceData.prototypeToken = tokenData;
             sourceData.img = this.img;
+            
+            // Deleting incorrect token data
+            delete sourceData.token
         }
 
-        return super.importFromJSON(JSON.stringify(sourceData));
+        // Clean up unnecessary json attributes
+        delete sourceData.sort;
+        delete sourceData.exportVersion;
+        delete sourceData.generatorName;
+        delete sourceData.generatorVersion;
+
+        await super.importFromJSON(JSON.stringify(sourceData));
+
+        await this.createEmbeddedDocuments("ActiveEffect", effects);
+
+        return this;
     }
 
     get gruntGroup() {
@@ -2520,4 +3450,106 @@ export default class Shadowrun6Actor extends Actor {
         };
         await this.createEmbeddedDocuments("Item", [unarmedItemData]);  
     }
+
+    get isAwakened() {
+        return Boolean( this.system.mortype !== "mundane" && this.system.mortype !== "technomancer" );
+    }
+
+    get isTechno() {
+        return Boolean( this.system.mortype === "technomancer" );
+    }
+
+    get isVehicle() {
+        return Boolean( this.type === "Vehicle" );
+    }
+
+    get isActorV2() {
+        return Boolean( this.system instanceof foundry.abstract.DataModel );
+    }
+
+    get matrixDeviceItems() {
+        return this.items.filter(i => i.system.isElectronicMatrixDevice);
+    }
+
+    /**
+     * Safely returns a system property no matter if its an old Actor or an ActorV2 with a DataModel
+     * @param {*} path 
+     * @returns 
+     */
+    getSystemProperty(path) {
+        if (path?.startsWith("system.")) path = path.slice(7);
+
+        const convertedToV2 = game.sr6.config.SYSTEMPATH_TO_V2[path];
+        if (this.isActorV2 && convertedToV2) path = convertedToV2;
+
+        return foundry.utils.getProperty(this.system, path);
+    }
+
+    /**
+     * 
+     * @param {object}   [config]                        Options provided to determine a Matrix Access Level from initiator to this Actor
+     * @param {SR6Actor} [config.initiator]              An Actor that wants to check what their ACL it towards this Actor
+     * @param {boolean}  [config.fromReferenceSection]   True if this is being called from the Matrix Action Reference Section
+     * @returns {string} The matrix-access flag for the UUID of the Initiator
+     */
+    yourMatrixAccessLevel(config={}) {
+        const {initiator, fromReferenceSection, limitedViewOverride} = config;
+        console.log(`SR6E | Actor.yourMatrixAccessLevel | ${this.name} | config:`, config);
+        const primaryAccessDevice = this.system.persona?.accessDevice;
+
+        if (this.isOwner && !limitedViewOverride) {
+            console.log("SR6E | Actor.yourMatrixAccessLevel | this.isOwner | view ACL from perspective of this actor");
+            if (this.uuid === initiator?.uuid) {
+                if (fromReferenceSection) {
+                    console.log("SR6E | Actor.yourMatrixAccessLevel | fromReferenceSection | retrieving flag");
+                    const safeUuid = this.uuid.replaceAll(".", "_");
+                    return this.getFlag("shadowrun6-eden", `matrix-access.${safeUuid}`) ?? "admin";
+                }
+                console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor is the Initiator");
+                return "admin"
+            }
+
+            if (this.system.pan && this.system.pan?.isSlaved) {
+                if (this.system.pan?.isSlaved === initiator?.uuid) {
+                    console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor has joined the PAN of the Initiator's");
+                    return "admin"
+                }
+            } else {
+                if (this.system.pan && this.system.pan?.administrator.uuid === initiator?.uuid) {
+                    console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor is its own PAN admin and is the Initiator");
+                    return "admin"
+                }
+                if (this.system.pan && this.system.pan?.administrator.uuid === initiator?.system.pan?.administrator.uuid) {
+                    console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor is the PAN admin and the Initiator has joined his PAN");
+                    return "user"
+                }
+            }
+        }
+
+        if (this.isTechno) {
+            console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor is a Technomancer");
+            if (this.system.pan && this.system.pan?.administrator.uuid === initiator?.uuid) {
+                console.log("SR6E | Actor.yourMatrixAccessLevel | This Techno Actor has joined the PAN of the Initiator's");
+                return "admin"
+            }
+            if (this.system.pan && this.uuid === initiator?.system.pan?.administrator.uuid) {
+                console.log("SR6E | Actor.yourMatrixAccessLevel | This Initiators PAN admin is this Techno Actor");
+                return "user"
+            }
+            if (this.system.pan && this.system.pan?.administrator.uuid === initiator?.system.pan?.administrator.uuid) {
+                console.log("SR6E | Actor.yourMatrixAccessLevel | This Initiators PAN admin is also this Techno Actor's their PAN admin");
+                return "user"
+            }
+        }
+
+        if (primaryAccessDevice) {
+            console.log("SR6E | Actor.yourMatrixAccessLevel | This Actor has a primaryAccessDevice | retrieving flag");
+            return primaryAccessDevice.yourMatrixAccessLevel({ initiator: initiator ?? this });
+        }
+        
+        console.log(`SR6E | Actor.yourMatrixAccessLevel | Defaulting | retrieving flag of initiator ${initiator.name} to this actor ${this.name}`);
+        const initiatorSafeUuid = initiator.uuid.replaceAll(".", "_");
+        return this.getFlag("shadowrun6-eden", `matrix-access.${initiatorSafeUuid}`) ?? "outsider";
+    }
+
 }

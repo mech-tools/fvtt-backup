@@ -2,8 +2,8 @@
     "id": "statuscounter",
     "title": "Status Icon Counters",
     "description": "Adds the option to add the same status multiple times and displays a counter for the number of stacks.",
-    "version": "3.0.4",
-    "compatibility": {"minimum": "13.341", "verified": "13.345"},
+    "version": "3.1.3",
+    "compatibility": {"minimum": "14.359", "verified": "14.368"},
     "authors": [
         {
             "name": "Adrian Haberecht",
@@ -21,11 +21,12 @@
             "lang": "pt-BR",
             "name": "Português (Brasil)",
             "path": "lang/pt-BR.json"
-        }
+        },
+        {"lang": "pl", "name": "Polski", "path": "lang/pl.json"}
     ],
     "url": "https://gitlab.com/woodentavern/status-icon-counters",
     "manifest": "https://gitlab.com/woodentavern/status-icon-counters/-/raw/master/src/module.json",
-    "download": "https://gitlab.com/api/v4/projects/21318592/packages/generic/statuscounters/3.0.4/statuscounter-v3.0.4.zip",
+    "download": "https://gitlab.com/api/v4/projects/21318592/packages/generic/statuscounters/3.1.3/statuscounter-v3.1.3.zip",
     "license": "https://gitlab.com/woodentavern/status-icon-counters/-/blob/master/LICENSE",
     "readme": "https://gitlab.com/woodentavern/status-icon-counters/-/blob/master/README.md",
     "bugs": "https://gitlab.com/woodentavern/status-icon-counters/-/issues",

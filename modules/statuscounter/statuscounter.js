@@ -9,7 +9,7 @@ import { registerKeybinds, onEffectKeyDown } from './module/keybinds.js';
 import { ActiveEffectCounter, CounterTypes, EffectCounter } from './module/api.js';
 import { addCounterType, initializeCounters, queueCreation, unqueueCreation } from './module/counterTypes.js';
 import StatusCounter from './module/counter.js';
-import { registerVisualActiveEffects } from './module/integration.js';
+import { registerDynamicActiveEffects, registerVisualActiveEffects } from './module/integration.js';
 
 /** Hook to register settings. */
 Hooks.once('init', function () {
@@ -28,11 +28,17 @@ Hooks.once('init', function () {
         unqueueCreation,
     }
 
-    // Register custom module settings
+    // Register custom module settings.
     registerSettings();
     initializeCounters();
 
     if (game.modules.get("visual-active-effects")?.active) registerVisualActiveEffects();
+    if (game.modules.get("dae")?.active) registerDynamicActiveEffects();
+
+    // Register update hook after module integrations.
+    Hooks.on("preUpdateActiveEffect", function (effect, changes) {
+        StatusCounter.update(effect, changes);
+    });
 });
 
 /** Hook to extend the status effect rendering. */

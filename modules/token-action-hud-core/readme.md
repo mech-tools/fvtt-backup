@@ -1,4 +1,4 @@
-![Downloads](https://img.shields.io/github/downloads/Larkinabout/fvtt-token-action-hud-core/latest/module.zip?color=2b82fc&label=DOWNLOADS&style=for-the-badge) [![Forge Installs](https://img.shields.io/badge/dynamic/json?label=Forge%20Installs&query=package.installs&suffix=%25&url=https%3A%2F%2Fforge-vtt.com%2Fapi%2Fbazaar%2Fpackage%2Ftoken-action-hud-core&colorB=448d34&style=for-the-badge)](https://forge-vtt.com/bazaar#package=token-action-hud-core)
+[![Discord](https://img.shields.io/discord/1479823526813892790?style=for-the-badge)](https://discord.gg/AyaGmYPfx) ![Downloads](https://img.shields.io/github/downloads/Larkinabout/fvtt-token-action-hud-core/latest/module.zip?color=2b82fc&label=DOWNLOADS&style=for-the-badge) [![Forge Installs](https://img.shields.io/badge/dynamic/json?label=Forge%20Installs&query=package.installs&suffix=%25&url=https%3A%2F%2Fforge-vtt.com%2Fapi%2Fbazaar%2Fpackage%2Ftoken-action-hud-core&colorB=448d34&style=for-the-badge)](https://forge-vtt.com/bazaar#package=token-action-hud-core)
 
 # Token Action HUD Core
 
@@ -42,6 +42,7 @@ Token Action HUD Core requires a companion Token Action HUD system module to be 
 - [Token Action HUD Castles & Crusades](https://foundryvtt.com/packages/fvtt-token-action-hud-castles-and-crusades)
 - [Token Action HUD CoC7](https://foundryvtt.com/packages/token-action-coc-7)
 - [Token Action HUD COF1e](https://foundryvtt.com/packages/fvtt-token-action-hud-cof1e)
+- [Token Action HUD CO2e](https://foundryvtt.com/packages/token-action-hud-co2e)
 - [Token Action HUD for Coriolis](https://foundryvtt.com/packages/token-action-hud-coriolis)
 - [Token Action HUD Crucible](https://foundryvtt.com/packages/token-action-hud-crucible)
 - [Token Action HUD CypherSystem](https://foundryvtt.com/packages/token-action-hud-cyphersystem)
@@ -70,6 +71,7 @@ Token Action HUD Core requires a companion Token Action HUD system module to be 
 - [Token Action HUD Pirate Borg](https://foundryvtt.com/packages/token-action-hud-pirateborg)
 - [Token Action HUD for Savage Worlds](https://foundryvtt.com/packages/token-action-hud-swade)
 - [Token Action HUD Shadowdark](https://foundryvtt.com/packages/token-action-hud-shadowdark)
+- [Token Action HUD Shadowrun 4e](https://foundryvtt.com/packages/token-action-hud-sr4)
 - [Token Action HUD Sword World 2.5](https://foundryvtt.com/packages/token-action-hud-sw25)
 - [Token Action Hud Tormenta 20](https://foundryvtt.com/packages/token-action-hud-t20)
 - [Token Action HUD for Symbaroum RPG](https://foundryvtt.com/packages/token-action-hud-symbaroum)

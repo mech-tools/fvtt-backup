@@ -2,9 +2,9 @@
     "id": "_chatcommands",
     "title": "Chat Commander",
     "description": "Extends built-in commands with autocompletion and enables modules to register their own commands.",
-    "version": "2.0.5",
+    "version": "2.0.6",
     "library": true,
-    "compatibility": {"minimum": "13.341", "verified": "13.351"},
+    "compatibility": {"minimum": "14.359", "verified": "14.360"},
     "authors": [
         {
             "name": "Adrian Haberecht",
@@ -28,7 +28,7 @@
     ],
     "url": "https://gitlab.com/woodentavern/foundryvtt-chat-command-lib",
     "manifest": "https://gitlab.com/woodentavern/foundryvtt-chat-command-lib/-/raw/master/src/module.json",
-    "download": "https://gitlab.com/api/v4/projects/43336899/packages/generic/releases/2.0.5/_chatcommands-v2.0.5.zip",
+    "download": "https://gitlab.com/api/v4/projects/43336899/packages/generic/releases/2.0.6/_chatcommands-v2.0.6.zip",
     "license": "https://gitlab.com/woodentavern/foundryvtt-chat-command-lib/-/blob/master/LICENSE",
     "readme": "https://gitlab.com/woodentavern/foundryvtt-chat-command-lib/-/blob/master/README.md",
     "bugs": "https://gitlab.com/woodentavern/foundryvtt-chat-command-lib/-/issues",

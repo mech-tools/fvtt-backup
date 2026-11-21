@@ -3,10 +3,7 @@ const { ApplicationV2: ApplicationV2$2, HandlebarsApplicationMixin: HandlebarsAp
 class DiceCreator extends HandlebarsApplicationMixin$2(ApplicationV2$2) {
 	constructor(object, options = {}) {
 		super(options);
-		const { dice, diceRows, form, settings } = object;
-		this.object = { dice, diceRows, settings };
-		this.parent = form;
-		Hooks.once("closeDiceRowSettings", () => this.close());
+		this.object = object;
 	}
 
 	static DEFAULT_OPTIONS = {
@@ -28,22 +25,20 @@ class DiceCreator extends HandlebarsApplicationMixin$2(ApplicationV2$2) {
 	};
 
 	static PARTS = {
-		diceRows: {
+		diceCreator: {
 			template: "./modules/dice-calculator/templates/DiceCreator.hbs"
 		},
 		footer: { template: "templates/generic/form-footer.hbs" }
 	};
 
 	_prepareContext(options) {
-		const { dice, diceRows, settings } = this.object;
-		const nextRow = diceRows.findIndex((row) => Object.keys(row).length < 7);
-		const rowIndex = (nextRow !== -1 ? nextRow : diceRows.length) + 1;
+		const { dice, insideDrawer, maxRows, row, settings } = this.object;
 		const label = dice?.key ? "SETTINGS.Save" : "DICE_TRAY.DiceCreator.CreateDice";
 		return {
 			dice,
-			diceRows: this.object.diceRows, // this.diceRows,
-			value: dice?.row ?? rowIndex,
-			maxRows: rowIndex,
+			insideDrawer,
+			row: row !== undefined ? row + 1 : maxRows ?? null,
+			maxRows,
 			settings,
 			buttons: [
 				{ type: "submit", icon: "fa-solid fa-save", label },
@@ -51,31 +46,54 @@ class DiceCreator extends HandlebarsApplicationMixin$2(ApplicationV2$2) {
 		};
 	}
 
-	static async #onSubmit(event, form, formData) {
+	#cleanDiceData(dice) {
+		const clean = Object.fromEntries(
+			Object.entries(dice).filter(([k, v]) => k !== "key" && v !== "")
+		);
+		if (!clean.img) {
+			clean.label ??= dice.key;
+			if (clean.alternative) clean.alternative = false;
+		}
+		return clean;
+	}
+
+	#submitRow(dice, row) {
+		const { insideDrawer, originalKey: origKey, row: origRow } = this.object;
+		const cleanKey = this.#cleanDiceData(dice);
+		if (row > this.parent.diceRows.length - 1) this.parent.diceRows.push({});
+		let target = this.parent.diceRows[row];
+
+		if (dice.drawer) cleanKey.drawer = target[origKey].drawer;
+
+		if (insideDrawer) target[insideDrawer].drawer[dice.key] = cleanKey;
+		else target[dice.key] = cleanKey;
+
+		if (origRow !== row) delete this.parent.diceRows[origRow]?.[origKey];
+	}
+
+	static #onSubmit(event, form, formData) {
 		let { dice, row } = foundry.utils.expandObject(formData.object);
-		// Account for ROW being 1-index for better UX
-		const actualRow = row - 1;
-		if (this.object.dice && this.object.dice.row !== row) {
-			const key = this.object.dice.originalKey;
-			delete this.parent.diceRows[actualRow][key];
+		if (row !== undefined) {
+			// Account for row being 1-index for better UX
+			row--;
+			this.#submitRow(dice, row );
+		} else {
+			this.parent.dice[dice.key] = this.#cleanDiceData(dice);
 		}
-		if (row > this.parent.diceRows.length) {
-			this.parent.diceRows.push({});
-		}
-		const cleanKey = Object.fromEntries(Object.entries(dice).filter(([k, v]) => k !== "key" && v !== ""));
-		if (!cleanKey.img && !cleanKey.label) {
-			cleanKey.label = dice.key;
-		}
-		this.parent.diceRows[actualRow][dice.key] = cleanKey;
-		this.parent.render(true);
+	}
+
+	async close(options={}) {
+		if (options.submitted) this.parent.render({ force: true });
+		await super.close(options);
 	}
 }
 
 const { ApplicationV2: ApplicationV2$1, HandlebarsApplicationMixin: HandlebarsApplicationMixin$1 } = foundry.applications.api;
 class DiceRowSettings extends HandlebarsApplicationMixin$1(ApplicationV2$1) {
-	constructor(object, options = {}) {
-		super(object, options);
+	constructor(options = {}) {
+		super(options);
 		this.diceRows = foundry.utils.deepClone(game.settings.get("dice-calculator", "diceRows"));
+		this.dice = foundry.utils.deepClone(game.settings.get("dice-calculator", "dice"));
 	}
 
 	static DEFAULT_OPTIONS = {
@@ -123,6 +141,8 @@ class DiceRowSettings extends HandlebarsApplicationMixin$1(ApplicationV2$1) {
 		return {
 			diceRows: this.diceRows,
 			settings: this.settings,
+			isPreview: true,
+			pool: [this.dice],
 			showExtraButtons: CONFIG.DICETRAY.showExtraButtons,
 			buttons: [
 				{ type: "button", icon: "fa-solid fa-plus", label: "DICE_TRAY.DiceCreator.CreateDice", action: "add" },
@@ -134,70 +154,253 @@ class DiceRowSettings extends HandlebarsApplicationMixin$1(ApplicationV2$1) {
 
 	_onRender(context, options) {
 		super._onRender(context, options);
-		CONFIG.DICETRAY.applyLayout(this.element, { hideAdv: context.settings.hideAdv });
-		const diceTrayInput = this.element.querySelector("input.dice-tray__input");
+		let dragged;
+		let dragData;
+		if (context.showExtraButtons && !context.settings.hideAdv) {
+			CONFIG.DICETRAY._createExtraButtons(this.element);
+		}
+		this.element.querySelectorAll(".dice-rows .dice-tray__buttons").forEach((row) => {
+			row.addEventListener("drop", (event) => {
+				const { drawer, key, origin } = dragData;
+
+				const buttons = [...row.children].filter((el) =>
+					el.dataset.formula !== key && el.matches(".dice-tray__button")
+				);
+				let button;
+				let nearestDistance = Infinity;
+				for (const b of buttons) {
+					const rect = b.getBoundingClientRect();
+					const centerX = rect.left + (rect.width / 2);
+					const distance = Math.abs(event.clientX - centerX);
+
+					if (distance < nearestDistance) {
+						button = b;
+						nearestDistance = distance;
+					}
+				}
+				if (button === dragged) return;
+
+				if (origin === "dice-calculator-preview") {
+					const dice = CONFIG.DICETRAY.dice;
+					const rowElement = button.closest("[data-row]");
+					const row = rowElement.dataset.row;
+					// Moved into a Drawer
+					if (dragged.parentElement.dataset.drawer) {
+						const dr = dragged.parentElement.dataset.drawer;
+						const drawerDoor = this.diceRows[row][dr];
+						if (!drawerDoor.drawer) drawerDoor.drawer = {};
+						drawerDoor.drawer[key] = this.diceRows[row][key] ?? dice[key];
+					}
+					this.diceRows[row] = Object.fromEntries(
+						[...rowElement.children]
+							.filter((el) => el.matches(".dice-tray__button"))
+							.map((el) => {
+								const key = el.dataset.formula;
+								const path =
+									this.diceRows[row][key]
+									?? this.diceRows[row][drawer]?.drawer[key]
+									?? dice[key];
+								return [key, path];
+							})
+					);
+					// Moved out of a Drawer
+					if (drawer) {
+						const drawerDoor = this.diceRows[row][drawer];
+						delete drawerDoor.drawer[key];
+						if (!Object.keys(drawerDoor.drawer).length) {
+							this.element.querySelector(`.dice-tray__drawer[data-drawer="${drawer}"]`).remove();
+							drawerDoor.drawer = null;
+						}
+					}
+					delete this.dice[key];
+					event.stopImmediatePropagation();
+				}
+				dragged = null;
+				dragData = null;
+			});
+		});
+		this.element.querySelectorAll("input.dice-tray__input").forEach((el) => el.disabled = true);
 		for (const input of this.element.querySelectorAll(".form-group input")) {
-			input.addEventListener("click", async (event) => {
+			input.addEventListener("click", (event) => {
 				const { checked, name } = event.currentTarget;
 				this.settings[name] = checked;
 				this.render(true);
 			});
 		}
-		if (diceTrayInput) diceTrayInput.disabled = true;
-		for (const button of this.element.querySelectorAll(".dice-tray button.dice-tray__button")) {
-			button.addEventListener("click", async (event) => {
-				event.preventDefault();
-				const { formula: key, tooltip } = Object.keys(event.target.parentElement.dataset).length
-					? event.target.parentElement.dataset
-					: event.target.dataset;
-				const row = this.diceRows.findIndex((r) => r[key]);
-				const diceData = this.diceRows[row][key];
-				const { color, img, label } = diceData;
-				new DiceCreator({
-					form: this,
-					diceRows: this.diceRows,
-					dice: {
-						key,
-						originalKey: key, // In case the key is changed later.
-						color,
-						img,
-						label,
-						tooltip: tooltip !== key ? tooltip : "",
-						row: row + 1,
-					},
-					settings: this.settings
-				}).render(true);
+		this.element.querySelectorAll(".dice-tray button.dice-tray__button[draggable=true]").forEach((button) => {
+			button.addEventListener("dragstart", (event) => {
+				dragged = event.target;
+				const key = button.dataset.formula;
+				const drawer = button.closest(".dice-tray__drawer")?.dataset?.drawer;
+				dragData = { origin: "dice-calculator-preview", key, drawer };
 			});
-			button.addEventListener("contextmenu", async (event) => {
+			button.addEventListener("dragend", (event) => {
+				if (dragData?.origin === "dice-calculator-preview") this.render(false);
+				dragged = null;
+				dragData = null;
+			});
+		});
+		this.element.querySelectorAll(".dice-tray:not(.dice-tray__pool) button.dice-tray__button").forEach((button) => {
+			button.addEventListener("click", (event) => {
 				event.preventDefault();
-				const { formula: key } = Object.keys(event.target.parentElement.dataset).length
-					? event.target.parentElement.dataset
-					: event.target.dataset;
-				const row = this.diceRows.findIndex((r) => r[key]);
-				delete this.diceRows[row][key];
+				this.#editDice(event, this.diceRows);
+			});
+			button.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				const { formula: key, drawer } = event.target.dataset;
+				const parent = event.target.parentElement;
+				const isDrawerButton = parent.classList.contains("dice-tray__drawer");
+
+				let row = this.diceRows.findIndex((r) => r[key]);
+				let first = this.diceRows[row]?.[key];
+
+				const emptyDrawer = (k) => {
+					this.dice[k] = first.drawer[k];
+					delete first.drawer[k];
+				};
+
+				if (drawer) {
+					this.element.querySelectorAll(`.dice-tray__drawer[data-drawer="${key}"] button`)
+						.forEach((d) => emptyDrawer(d.dataset.formula));
+					first.drawer = null;
+				}
+
+				if (isDrawerButton) {
+					const firstKey = parent.dataset.drawer;
+					row = this.diceRows.findIndex((r) => r[firstKey]);
+					first = this.diceRows[row][firstKey];
+					emptyDrawer(key);
+					if (!Object.keys(first.drawer).length) first.drawer = null;
+				} else {
+					this.dice[key] = first;
+					delete this.diceRows[row][key];
+				}
+
 				if (!Object.keys(this.diceRows[row]).length) {
 					this.diceRows.splice(row, 1);
 				}
+				this.dice = this.dice = Object.fromEntries(
+					Object.entries(this.dice)
+						.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+				);
 				this.render(false);
 			});
-		}
-		for (const button of this.element.querySelectorAll(".dice-tray .dice-tray__math button")) {
-			button.addEventListener("click", async (event) => {
-				event.preventDefault();
+			button.addEventListener("dragover", async (event) => {
+				if (button === dragged) return;
+				if (dragData?.origin === "dice-calculator-preview") {
+					const rect = button.getBoundingClientRect();
+					const topPosition = event.clientY - rect.top;
+					const before = event.clientX < rect.left + (rect.width / 2);
+					const next = before ? event.target : event.target.nextSibling;
+					if (next === dragged) return;
+					if (topPosition < rect.height * 0.25) {
+						const dragParent = dragged.parentElement;
+						const key = button.dataset.formula;
+						// Drag over current drawer
+						if (dragParent.dataset?.drawer === key) return;
+
+						// Drag over pre-existing drawer
+						if (button.parentElement.dataset.drawer) {
+							button.after(dragged);
+							return;
+						}
+						// Drag over top of button, create new drawer
+						const div = document.createElement("div");
+						div.classList.add("dice-tray__drawer", "flexcol");
+						div.dataset.drawer = key;
+						div.style.positionAnchor = `--${CSS.escape(key)}`;
+						div.append(dragged);
+
+						button.style.anchorName = `--${CSS.escape(key)}`;
+						button.dataset.drawer = key;
+						button.after(div);
+						return;
+					}
+					if (dragged.nextSibling === next || next.parentElement.dataset.drawer) return;
+					dragged.remove();
+					button.parentNode.insertBefore(dragged, next);
+				}
 			});
+		});
+		this.element.querySelectorAll(".dice-tray.dice-tray__pool button.dice-tray__button").forEach((button) => {
+			button.addEventListener("click", (event) => {
+				event.preventDefault();
+				this.#editDice(event, this.dice);
+			});
+			button.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				const { formula: key } = event.target.dataset;
+				delete this.dice[key];
+				this.render(false);
+			});
+		});
+		this.element.querySelectorAll(".dice-tray__drawer[data-drawer]").forEach((drawer) => {
+			const key = drawer.dataset.drawer;
+			const button = this.element.querySelector(`.dice-tray button.dice-tray__button[data-drawer="${key}"`);
+			button.style.anchorName = `--${CSS.escape(key)}`;
+			drawer.style.positionAnchor = button.style.anchorName;
+		});
+		this.element
+			.querySelectorAll(".dice-tray__math button, .dice-tray__stacked button, .dice-tray__roll")
+			.forEach((button) =>
+				button.addEventListener("click", (event) => event.preventDefault())
+			);
+	}
+
+	#editDice(event, source) {
+		let insideDrawer;
+		let row;
+		let diceData;
+		const parent = event.target.parentElement;
+		const { formula: key } = event.target.dataset;
+
+		if (!Array.isArray(source)) {
+			diceData = source[key];
+		} else if (parent.classList.contains("dice-tray__drawer")) {
+			const firstKey = parent.dataset.drawer;
+			if (!row) row = source.findIndex((r) => r[firstKey]);
+			insideDrawer = firstKey;
+			diceData = source[row][firstKey].drawer[key];
+		} else {
+			if (!row) row = source.findIndex((r) => r[key]);
+			diceData = source[row][key];
 		}
+		const dc = new DiceCreator({
+			dice: {
+				...diceData,
+				key,
+				drawer: diceData.drawer ? key : false,
+			},
+			originalKey: key,
+			row,
+			insideDrawer,
+			settings: this.settings
+		});
+		this.renderChild(dc);
 	}
 
 	static #add() {
-		new DiceCreator({
-			form: this,
-			diceRows: this.diceRows,
+		let nextRow;
+		let maxRows;
+		nextRow = this.diceRows.findIndex((row) => Object.keys(row).length < 7);
+		maxRows = (nextRow !== -1 ? nextRow : this.diceRows.length) + 1;
+		const dc = new DiceCreator({
+			maxRows,
 			settings: this.settings
-		}).render(true);
+		});
+		this.renderChild(dc);
 	}
 
 	static #reset() {
-		this.diceRows = game.settings.settings.get("dice-calculator.diceRows").default;
+		this.diceRows = CONFIG.DICETRAY.rows;
+		this.dice = Object.fromEntries(
+			Object.entries(CONFIG.DICETRAY.dice)
+				.filter(([key]) =>
+					!this.diceRows.some(
+						(r) => r[key] || Object.values(r).some((d) => d.drawer?.[key])
+					)
+				)
+		);
 		this.render(false);
 	}
 
@@ -212,12 +415,22 @@ class DiceRowSettings extends HandlebarsApplicationMixin$1(ApplicationV2$1) {
 				}
 			})
 		);
-		const current = game.settings.get("dice-calculator", "diceRows");
-		if (JSON.stringify(this.diceRows) !== JSON.stringify(current)) {
-			await game.settings.set("dice-calculator", "diceRows", this.diceRows);
-			forceRender = true;
-		}
+		await Promise.all(
+			["diceRows", "dice"].map(async (s) => {
+				const current = game.settings.get("dice-calculator", s);
+
+				if (JSON.stringify(this[s]) !== JSON.stringify(current)) {
+					await game.settings.set("dice-calculator", s, this[s]);
+					forceRender = true;
+				}
+			})
+		);
 		if (forceRender) Hooks.callAll("dice-calculator.forceRender");
+	}
+
+	async close(options={}) {
+		this.children.forEach((c) => c.close());
+		await super.close(options);
 	}
 }
 
@@ -240,7 +453,7 @@ class DiceTrayPopOut extends HandlebarsApplicationMixin(ApplicationV2) {
 	static PARTS = {
 		list: {
 			id: "list",
-			template: "modules/dice-calculator/templates/tray.html",
+			template: "", // Set when the Dice Tray is initialized
 		}
 	};
 
@@ -274,6 +487,7 @@ class DiceTrayPopOut extends HandlebarsApplicationMixin(ApplicationV2) {
 		super._onRender(context, options);
 		CONFIG.DICETRAY.applyLayout(this.element);
 		CONFIG.DICETRAY.applyListeners(this.element);
+		CONFIG.DICETRAY.applyDropListener();
 	}
 
 	async _prepareContext(_options) {
@@ -295,7 +509,23 @@ class DiceTrayPopOut extends HandlebarsApplicationMixin(ApplicationV2) {
 }
 
 class TemplateDiceMap {
+	constructor() {
+		DiceTrayPopOut.PARTS.list.template = this.template;
+	}
+
 	_rightClickCommand;
+
+	/** Default value of the Compact Mode setting */
+	compactMode = this.rows.length < 2 && Object.keys(this.rows[0]).length < 7;
+
+	/** Default value of the Hide Number Input setting */
+	hideNumberInput = false;
+
+	/** Default value of the Hide Number +/- setting */
+	hideNumberButtons = false;
+
+	/** Default value of the Hide Roll Button setting */
+	hideRollButton = false;
 
 	/** Unmark the KH/KL buttons if a roll is made */
 	removeAdvOnRoll = true;
@@ -303,7 +533,9 @@ class TemplateDiceMap {
 	/** Shows the KH/KL buttons */
 	showExtraButtons = true;
 
-	template = "modules/dice-calculator/templates/tray.html";
+	template = "modules/dice-calculator/templates/tray.hbs";
+
+	#appliedDropListener;
 
 	/**
 	 * The formula that will be rendered on the KH/KL buttons
@@ -324,51 +556,80 @@ class TemplateDiceMap {
 	}
 
 	/**
-	 * The dice rows that will be shown on the dice tray.
-	 * @property {String} color		Optional RGB or Hex value that colors a dice's background image. If none is preset, it will be white.
-	 * @property {String} img		The path to an image that will be shown on the button. If none is present, the label will be used instead.
-	 * @property {String} label		The label meant to be used when the button doesn't have a proper image, like Fate Dice or multiple dice.
-	 * @property {String} tooltip	Optional tooltip that will be shown instead of the key. Useful for special dice like Genesys system's.
-	 * @returns {[Object]}
+	 * Configuration for a dice tray button.
 	 *
-	 * @example
-	 * ```js Dice buttons with mixed image/label
-	 * return [{
-	 * 	d6: { img: "icons/dice/d6black.svg" },
-	 *  "4df": { label: "Fate Dice" }
-	 * }];
+	 * @typedef {Object} DiceButton
+	 * @property {boolean} [alternative] Changes how the dice is rendered. Used for some edge cases (e.g. AlienRPG).
+	 * @property {string} [color] Optional RGB or hex color applied to the die's background image. Defaults to white.
+	 * @property {string} [img] Path to the image shown on the button. If omitted, `label` is used instead.
+	 * @property {string} [label] Text displayed when no image is provided.
+	 * @property {string} [tooltip] Optional tooltip shown instead of the die key.
+	 *
+	 * @example Dice buttons with mixed image/label
+	 * ```js
+	 * d6: { img: "icons/dice/d6black.svg" },
+	 * "4df": { label: "Fate Dice" }
 	 * ```
 	 *
 	 * @example Dice buttons with just labels
 	 * ```js
-	 * return [{
-	 * 	d6: { label: "1d6" },
-	 *  "2d6": { label: "2d6" }
-	 *  "3d6": { label: "3d6" }
-	 * }];
+	 * d6: { label: "1d6" },
+	 * "2d6": { label: "2d6" }
+	 * "3d6": { label: "3d6" }
 	 * ```
 	 *
+	 * @example Dice buttons with just labels
+	 * ```js
+	 * return {
+	 * d6: { label: "1d6" },
+	 * "2d6": { label: "2d6" }
+	 * "3d6": { label: "3d6" }
+	 * };
+	 * ```
 	 * @example Dice buttons with tooltips
 	 * ```js
-	 * return [{
-	 * 	da: { tooltip: "Proficiency" },
-	 *  ds: { tooltip: "Setback" }
-	 *  df: { tooltip: "Force" }
-	 * }];
+	 * da: { tooltip: "Proficiency" },
+	 * ds: { tooltip: "Setback" }
+	 * df: { tooltip: "Force" }
 	 * ```
+	*/
+
+	/**
+	 * The dice that will be shown on the dice tray.
+	 * @returns {Object<string, DiceButton>}
 	 */
 	get dice() {
-		return [
-			{
-				d4: { img: "icons/dice/d4black.svg" },
-				d6: { img: "icons/dice/d6black.svg" },
-				d8: { img: "icons/dice/d8black.svg" },
-				d10: { img: "icons/dice/d10black.svg" },
-				d12: { img: "icons/dice/d12black.svg" },
-				d20: { img: "icons/dice/d20black.svg" },
-				d100: { img: "modules/dice-calculator/assets/icons/d100black.svg" },
-			}
-		];
+		return {
+			d3: { img: "modules/dice-calculator/assets/icons/d3black.svg" },
+			d4: { img: "icons/dice/d4black.svg" },
+			d5: { img: "modules/dice-calculator/assets/icons/d5black.svg" },
+			d6: { img: "icons/dice/d6black.svg" },
+			d7: { img: "modules/dice-calculator/assets/icons/d7black.svg" },
+			d8: { img: "icons/dice/d8black.svg" },
+			d10: { img: "icons/dice/d10black.svg" },
+			d12: { img: "icons/dice/d12black.svg" },
+			d14: { img: "modules/dice-calculator/assets/icons/d14black.svg" },
+			d16: { img: "modules/dice-calculator/assets/icons/d16black.svg" },
+			d20: { img: "icons/dice/d20black.svg" },
+			d24: { img: "modules/dice-calculator/assets/icons/d24black.svg" },
+			d30: { img: "modules/dice-calculator/assets/icons/d30black.svg" },
+			d100: { img: "modules/dice-calculator/assets/icons/d100black.svg" },
+		};
+	}
+
+	/**
+	 * Base Data of a Dice Row
+	 * @typedef {DiceButton & { drawer?: Object<string, DiceButton>}} DiceRow
+	 */
+
+	/**
+	 * The dice rows that will be shown on the dice tray. Limit of 7 dice per row due to size constraints.
+	 * @returns {Object<string, DiceRow>[]}
+	 */
+	get rows() {
+		const { d4, d6, d8, d10, d12, d20, d100 } = this.dice;
+		d10.drawer = { d100 };
+		return [{ d4, d6, d8, d10, d12, d20 }];
 	}
 
 	/**
@@ -396,12 +657,19 @@ class TemplateDiceMap {
 	}
 
 	get textarea() {
-		return document.querySelector("textarea.chat-input");
+		const proseMirror = document.getElementById("chat-message") ?? ui.chat.popout?.element;
+		const editorContent = proseMirror?.querySelector(".editor-content.ProseMirror");
+		if (!editorContent) return proseMirror;
+		return {
+			get element() { return editorContent; },
+			get value() { return editorContent.innerText.replace(/\n$/, ""); },
+			set value(v) { editorContent.innerText = v; },
+			focus() { editorContent?.focus(); },
+		};
 	}
 
-	roll(formula) {
-		const [rollMode] = ui.chat.constructor.parse(formula);
-		Roll.create(formula.replace(/(\/r|\/gmr|\/br|\/sr) /, "")).toMessage({}, { rollMode });
+	async roll(formula) {
+		return await ui.chat.processMessage(formula);
 	}
 
 	/**
@@ -415,43 +683,149 @@ class TemplateDiceMap {
 			this._createExtraButtons(html);
 			this._extraButtonsLogic(html);
 		}
-
-		/** Clicking the Roll button clears and hides all orange number flags, and unmark the KH/KL keys */
-		html.querySelector(".dice-tray__roll")?.addEventListener("click", async (event) => {
-			event.preventDefault();
-			this.roll(this.textarea.value);
-			this.reset();
-			this.textarea.value = "";
-		});
 	}
 
 	applyListeners(html) {
-		html.querySelectorAll(".dice-tray button").forEach((button) => {
-			// Avoids moving focus to the button
+		let blur = false;
+		let longPress = false;
+		let pointerDownEvent;
+		let holdTimer;
+		let leaveTimer;
+		let tooltipDirection;
+
+		function cancelTimer(timer) {
+			if (!timer) return;
+			clearTimeout(timer);
+			timer = null;
+		}
+		const drawers = html.querySelectorAll(".dice-tray__drawer");
+		const drawerDoors = html.querySelectorAll(".dice-tray button[data-drawer]");
+		// Auto-focuses on the chat box but wait for any drag events
+		html.querySelectorAll(".dice-tray button[draggable='true']").forEach((button) => {
+			const insideDrawer = button.parentElement.classList.contains("dice-tray__drawer");
+			const drawer = insideDrawer
+				? button.parentElement
+				: [...drawers].find((e) => e.dataset.drawer === button.dataset.drawer);
+			const drawerDoor = insideDrawer
+				? [...drawerDoors].find((e) => e.dataset.drawer === drawer.dataset.drawer)
+				: button;
 			button.addEventListener("pointerdown", (event) => {
+				pointerDownEvent = event;
+				// Open Drawer
+				if (drawer?.hidden && !insideDrawer) {
+					holdTimer = setTimeout(() => {
+						longPress = true;
+						holdTimer = null;
+						blur = false;
+						event.target.blur();
+						pointerDownEvent = null;
+						tooltipDirection = button.dataset?.tooltipDirection;
+						button.dataset.tooltipDirection = "LEFT";
+						if (game.tooltip.element) game.tooltip._setAnchor("LEFT");
+						drawer.hidden = false;
+					}, 250);
+				}
+				// Avoid chat notifications' box constantly "accordioning" when losing and gaining focus but still remove focus from buttons
+				if (!ui.sidebar.expanded && !ui.chat.popout?.rendered && !ui.chat.isPopout) {
+					blur = true;
+					return;
+				}
+				this.textarea.focus();
+			});
+			button.addEventListener("dragend", (event) => {
 				event.preventDefault();
-				this.textarea.select();
+				if (pointerDownEvent) {
+					if (blur) pointerDownEvent.target.blur();
+					else this.textarea.focus();
+				}
+				blur = false;
+				pointerDownEvent = null;
+			});
+			button.addEventListener("pointerup", (event) => {
+				if (pointerDownEvent) {
+					if (blur) pointerDownEvent.target.blur();
+					else this.textarea.focus();
+				}
+				blur = false;
+				pointerDownEvent = null;
+				cancelTimer(holdTimer);
+			});
+			button.addEventListener("pointerleave", (event) => {
+				cancelTimer(holdTimer);
+				if (drawer && !drawer.hidden) {
+					leaveTimer = setTimeout(() => {
+						cancelTimer(leaveTimer);
+						drawerDoor.dataset.tooltipDirection = tooltipDirection;
+						drawer.hidden = true;
+					}, 500);
+				}
+			});
+			button.addEventListener("pointerenter", (event) => {
+				if (drawer && !drawer.hidden) {
+					cancelTimer(leaveTimer);
+				}
+			});
+			if (drawer && !insideDrawer) {
+				button.style.anchorName = `--${CSS.escape(button.dataset.formula)}`;
+				drawer.style.positionAnchor = button.style.anchorName;
+			}
+		});
+		html.querySelectorAll(".dice-tray #dice-tray-math button").forEach((button) => {
+			button.addEventListener("pointerdown", (event) => {
+				if (!ui.sidebar.expanded && !ui.chat.popout?.rendered && !ui.chat.isPopout) {
+					return;
+				}
+				event.preventDefault();
+				this.textarea.focus();
 			});
 		});
 		html.querySelectorAll(".dice-tray__button").forEach((button) => {
 			button.addEventListener("click", (event) => {
 				event.preventDefault();
+				if (longPress) {
+					longPress = false;
+					return;
+				}
 				const dataset = event.currentTarget.dataset;
-				CONFIG.DICETRAY.updateChatDice(dataset, "add", html);
+				this.updateChatDice(dataset, "add", html);
 			});
 
-			button.addEventListener("contextmenu", (event) => {
+			button.addEventListener("contextmenu", async (event) => {
 				event.preventDefault();
 				const dataset = event.currentTarget.dataset;
 				switch (this.rightClickCommand) {
 					case "roll": {
-						this.roll(dataset.formula);
+						const rollPrefix = this._getMessageMode();
+						await this.roll(`${rollPrefix} ${dataset.formula}`);
 						break;
 					}
 					case "decrease":
 					default:
-						CONFIG.DICETRAY.updateChatDice(dataset, "sub", html);
+						this.updateChatDice(dataset, "sub", html);
 				}
+			});
+
+			if (button.draggable) button.addEventListener("dragstart", (event) => {
+				const dataset = event.target.dataset;
+				const dragData = JSON.parse(JSON.stringify(dataset));
+				if (!dragData?.formula) return;
+				// Grab the modifier, if any.
+				const parentElement = event.target.closest(".dice-tray");
+				const modInput = parentElement.querySelector(".dice-tray__input");
+				const mod = modInput?.value;
+
+				// Grab the count, if any.
+				const qty = button.querySelector(".dice-tray__flag").textContent;
+				if (qty.length > 0) {
+					dragData.formula = `${qty}${dataset.formula}`;
+				}
+
+				// Apply the modifier.
+				if (mod && mod !== "0") {
+					dragData.formula += ` + ${mod}`;
+				}
+				dragData.origin = "dice-calculator";
+				event.dataTransfer.setData("text/plain", JSON.stringify(dragData));
 			});
 		});
 
@@ -461,14 +835,14 @@ class TemplateDiceMap {
 			let modVal = Number(event.target.value);
 			modVal = Number.isNaN(modVal) ? 0 : modVal;
 			event.target.value = modVal;
-			CONFIG.DICETRAY.applyModifier(html, { noFocus: true });
+			this.applyModifier(html, { noFocus: true });
 		});
 		diceTrayInput?.addEventListener("wheel", (event) => {
 			const diff = event.deltaY < 0 ? 1 : -1;
 			let modVal = event.currentTarget.value;
 			modVal = Number.isNaN(modVal) ? 0 : Number(modVal);
 			event.currentTarget.value = modVal + diff;
-			CONFIG.DICETRAY.applyModifier(html, { noFocus: true });
+			this.applyModifier(html, { noFocus: true });
 		});
 		diceTrayInput?.addEventListener("focus", (event) => {
 			diceTrayInput.select();
@@ -491,9 +865,37 @@ class TemplateDiceMap {
 				}
 
 				html.querySelector('input[name="dice.tray.modifier"]').value = modVal;
-				CONFIG.DICETRAY.applyModifier(html);
+				this.applyModifier(html);
 			});
 		});
+		/** Clicking the Roll button clears and hides all orange number flags, and unmark the KH/KL keys */
+		html.querySelector(".dice-tray__roll")?.addEventListener("click", async (event) => {
+			event.preventDefault();
+			await this.roll(this.textarea.value);
+			this.textarea.value = "";
+			event.target.blur();
+		});
+	}
+
+	applyDropListener() {
+		if (this.#appliedDropListener) return;
+		document.documentElement.addEventListener("drop", async (event) => {
+			// This try-catch is needed because it conflicts with other modules
+			try {
+				const data = JSON.parse(event.dataTransfer.getData("text/plain") || "{}");
+				// If there's a formula, trigger the roll.
+				if (data?.origin === "dice-calculator" && data?.formula) {
+					const rollPrefix = this._getMessageMode();
+					await this.roll(`${rollPrefix} ${data.formula}`);
+					this.reset();
+					event.stopImmediatePropagation();
+				}
+			} catch(err) {
+				// Unable to Parse Data, Return Event
+				return event;
+			}
+		});
+		this.#appliedDropListener = true;
 	}
 
 	async render() {
@@ -509,9 +911,10 @@ class TemplateDiceMap {
 		if (content.length > 0) {
 			const inputElement = document.getElementById("chat-message");
 			inputElement.insertAdjacentHTML("afterend", content);
-			CONFIG.DICETRAY.element = inputElement.parentElement.querySelector(".dice-tray");
-			CONFIG.DICETRAY.applyLayout(CONFIG.DICETRAY.element);
-			CONFIG.DICETRAY.applyListeners(CONFIG.DICETRAY.element);
+			this.element = inputElement.parentElement.querySelector(".dice-tray");
+			this.applyLayout(this.element);
+			this.applyListeners(this.element);
+			this.applyDropListener();
 		}
 		this.rendered = true;
 	}
@@ -520,8 +923,20 @@ class TemplateDiceMap {
 	 * Clears the dice tray's orange markers
 	 */
 	reset() {
-		TemplateDiceMap._resetTray(this.element);
-		TemplateDiceMap._resetTray(CONFIG.DICETRAY.popout?.element);
+		this.textarea.value = "";
+		const resetTray = (html) => {
+			if (!html) return;
+			if (html.querySelector(".dice-tray__input")) html.querySelector(".dice-tray__input").value = 0;
+			for (const flag of html.querySelectorAll(".dice-tray__flag:not(.hide)")) {
+				flag.textContent = "";
+				flag.classList.add("hide");
+			}
+			if (this.removeAdvOnRoll) {
+				html.querySelector(".dice-tray__ad.active")?.classList?.remove("active");
+			}
+		};
+		resetTray(this.element);
+		resetTray(this.popout?.element);
 	}
 
 	/**
@@ -531,6 +946,7 @@ class TemplateDiceMap {
 	_createExtraButtons(html) {
 		const { kh, kl } = this.buttonFormulas;
 		const math = html.querySelector("#dice-tray-math");
+		if (!math) return;
 		math.removeAttribute("hidden");
 		const div = document.createElement("div");
 		div.classList.add("dice-tray__stacked", "flexcol");
@@ -606,18 +1022,6 @@ class TemplateDiceMap {
 		}
 	}
 
-	static _resetTray(html) {
-		if (!html) return;
-		if (html.querySelector(".dice-tray__input")) html.querySelector(".dice-tray__input").value = 0;
-		for (const flag of html.querySelectorAll(".dice-tray__flag")) {
-			flag.textContent = "";
-			flag.classList.add("hide");
-		}
-		if (CONFIG.DICETRAY.removeAdvOnRoll ) {
-			html.querySelector(".dice-tray__ad")?.classList?.remove("active");
-		}
-	}
-
 	/**
 	 * Logic to apply the number on the -/+ selector.
 	 * @param {HTMLElement} html
@@ -646,13 +1050,12 @@ class TemplateDiceMap {
 		} else if (chatVal !== "") {
 			chat.value = chatVal + modString;
 		} else {
-			const rollPrefix = this._getRollMode(html);
+			const rollPrefix = this._getMessageMode();
 			chat.value = `${rollPrefix} ${modString}`;
 		}
 		if (/(\/r|\/gmr|\/br|\/sr) $/g.test(chat.value)) {
 			chat.value = "";
 		}
-		if (!options.noFocus) this.textarea.focus();
 	}
 
 	/**
@@ -665,6 +1068,7 @@ class TemplateDiceMap {
 	 * @returns {String}
 	 */
 	rawFormula(qty, dice, html) {
+		if (Number.isNumeric(dice)) dice = "";
 		return `${qty === "" ? 1 : qty}${dice}`;
 	}
 
@@ -676,68 +1080,85 @@ class TemplateDiceMap {
 	 * @returns
 	 */
 	updateChatDice(dataset, direction, html) {
-		const chat = this.textarea;
-		let currFormula = String(chat.value);
-		if (direction === "sub" && currFormula === "") {
-			this.reset();
-			return;
-		}
-		const rollPrefix = this._getRollMode(html);
+		let currFormula = String(this.textarea.value);
+
+		if (direction === "sub" && currFormula === "") return;
+		let newFormula = dataset.formula;
 		let qty = 1;
 		let dice = "";
+		let matchDice = "\\d*";
+		let rollPrefix = this._getMessageMode();
 
-		let matchDice = dataset.formula;
-		const diceRegex = /^(\d*)(d.+)/;
-		if (diceRegex.test(dataset.formula)) {
-			const match = dataset.formula.match(diceRegex);
-			qty = Number(match[1]) || 1;
-			// Avoid issues with 0-ended dice (e.g. d100 vs d10, d20 vs d2)
-			matchDice = `${match[2]}(?!0)`;
-			dice = match[2];
+		const isCustomCommand = newFormula.startsWith("/");
+		if (isCustomCommand) {
+			const space = currFormula.indexOf(" ");
+
+			if (space === -1) {
+				rollPrefix = newFormula;
+				newFormula = "";
+			} else {
+				rollPrefix = newFormula.slice(0, space);
+				newFormula = newFormula.slice(space + 1).trim();
+			}
 		}
-		// Catch KH/KL
-		matchDice += "[khl]*";
+		const emptyFormula = isCustomCommand && !newFormula;
+
+		const diceMatch = newFormula.match(/^(\d*)(d.+)/);
+		if (diceMatch) {
+			qty = Number(diceMatch[1]) || 1;
+			dice = diceMatch[2];
+			// Prevent matching d10 when looking for d100, etc.
+			matchDice = `${dice}(?!0)[khl]*`;
+		}
 
 		const matchString = new RegExp(`${this.rawFormula("(?<qty>\\d*)", `(?<dice>${matchDice})`, html)}(?=\\+|\\-|$)`);
-		if (matchString.test(currFormula)) {
-			const match = currFormula.match(matchString);
-			const parts = {
-				qty: Number(match.groups?.qty ?? (match[1] || 1)),
-				die: match.groups?.dice ?? (match[2] || ""),
-			};
+		const match = currFormula ? currFormula.match(matchString) : null;
+		if (match) {
+			if (emptyFormula) {
+				qty = 0;
+			} else {
+				const currentQty = Number(match.groups?.qty || 1);
+				const delta = qty || 1;
 
-			if (parts.die === "" && match[3]) {
-				parts.die = match[3];
+				qty = direction === "add" ? currentQty + delta : currentQty - delta;
 			}
-
-			qty = direction === "add" ? parts.qty + (qty || 1) : parts.qty - (qty || 1);
 
 			if (!qty && direction === "sub") {
 				currFormula = currFormula.replace(matchString, "");
 				// Clear formula if remaining formula is something like "/r kh"
-				if (new RegExp(`${rollPrefix}\\s+(?!.*d\\d+.*)`).test(currFormula)) {
-					currFormula = "";
+				if (new RegExp(`${rollPrefix}\\s*(?!.*d\\d+.*)`).test(currFormula)) {
+					return this.reset();
 				}
-			} else currFormula = currFormula.replace(matchString, this.rawFormula(qty, parts.die, html));
-
+			} else if (!emptyFormula) {
+				const currentDie = match.groups?.dice || dice || newFormula;
+				currFormula = currFormula.replace(matchString, this.rawFormula(qty, currentDie, html));
+			}
 		} else if (currFormula === "") {
-			currFormula = `${rollPrefix} ${this.rawFormula(qty, dice || dataset.formula, html)}`;
+			if (emptyFormula) currFormula = rollPrefix;
+			else currFormula = `${rollPrefix} ${this.rawFormula(qty, dice || newFormula, html)}`;
 		} else {
 			const signal = (/(\/r|\/gmr|\/br|\/sr) (?!-)/g.test(currFormula)) ? "+" : "";
-			currFormula = currFormula.replace(/(\/r|\/gmr|\/br|\/sr) /g, `${rollPrefix} ${this.rawFormula(qty, dice || dataset.formula, html)}${signal}`);
+			currFormula = currFormula.replace(/(\/r|\/gmr|\/br|\/sr) /g, `${rollPrefix} ${this.rawFormula(qty, dice || newFormula, html)}${signal}`);
 		}
-		chat.value = currFormula;
+		currFormula = currFormula
+			.replace(/(\/r|\/gmr|\/br|\/sr)(( \+)| )/g, `${rollPrefix} `)
+			.replace(/\+{2}/g, "+")
+			.replace(/-{2}/g, "-")
+			.replace(/\+$/g, "");
 
-		// Add a flag indicator on the dice.
-		this.updateDiceFlags(qty, dataset.formula);
-
-		currFormula = currFormula.replace(/(\/r|\/gmr|\/br|\/sr)(( \+)| )/g, `${rollPrefix} `).replace(/\+{2}/g, "+").replace(/-{2}/g, "-").replace(/\+$/g, "");
-		chat.value = currFormula;
+		this.textarea.value = currFormula;
+		this.updateDiceFlags(qty, newFormula);
 		this.applyModifier(html);
 	}
 
+	/**
+	 * Updates the orange indicator above the dice button.
+	 * @param {Number} qty
+	 * @param {String} formula
+	 */
 	updateDiceFlags(qty, formula) {
-		const flags = document.querySelectorAll(`.dice-tray__flag--${formula}`);
+		const selector = CSS.escape(`dice-tray__flag--${formula}`); // There is a chance the formula contains invalid CSS character (e.g. "/")
+		const flags = document.querySelectorAll(`.${selector}:not(.sidebar-preview .${selector})`);
 		for (const flag of flags) {
 			flag.textContent = qty !== 0 ? qty : "";
 			flag.classList.toggle("hide", qty === 0);
@@ -745,13 +1166,12 @@ class TemplateDiceMap {
 	}
 
 	/**
-	 * Gets the selected roll mode. This is completely cosmetic or for pressing Enter on chat, the rollMode is picked up during Roll#toMessage
-	 * @param {HTMLElement} html
+	 * Gets the selected roll mode.
 	 * @returns {String}
 	 */
-	_getRollMode(html) {
-		const rollMode = game.settings.get("core", "rollMode");
-		switch (rollMode) {
+	_getMessageMode() {
+		const messageMode = game.settings.get("core", "messageMode");
+		switch (messageMode) {
 			case "gmroll":
 				return "/gmr";
 			case "blindroll":
@@ -829,17 +1249,88 @@ class TemplateDiceMap {
 	}
 }
 
+class alienrpgDiceMap extends TemplateDiceMap {
+	showExtraButtons = false;
+
+	get dice() {
+		return {
+			db: {
+				tooltip: game.i18n.localize("ALIENRPG.Base"),
+				img: "systems/alienrpg/ui/alien-dice-b6.png",
+				alternative: true
+			},
+			ds: {
+				tooltip: game.i18n.localize("ALIENRPG.Stress"),
+				img: "systems/alienrpg/ui/alien-dice-y6.png",
+				alternative: true
+			},
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const { db, ds } = this.dice;
+		return [{ db, ds }];
+	}
+}
+
 class cosmereDiceMap extends TemplateDiceMap {
 	get dice() {
+		return {
+			dp: { img: "systems/cosmere-rpg/assets/icons/svg/dice/dp_op.svg", tooltip: game.i18n.localize("DICE.Plot.Die") },
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const { d4, d6, d8, d10, d12, d20, dp } = this.dice;
+		return [d4, d6, d8, d10, d12, d20, dp];
+	}
+
+	get labels() {
+		return {
+			advantage: "DICE_TRAY.Advantage",
+			adv: "DICE_TRAY.Adv",
+			disadvantage: "DICE_TRAY.Disadvantage",
+			dis: "DICE_TRAY.Dis"
+		};
+	}
+}
+
+class daggerheartDiceMap extends TemplateDiceMap {
+	get buttonFormulas() {
+		return {
+			kh: "advantage",
+			kl: "disadvantage"
+		};
+	}
+
+	get dice() {
+		return {
+			"/dr": { img: "systems/daggerheart/assets/icons/dice/duality/DualityBW.svg", tooltip: _loc("DAGGERHEART.GENERAL.dualityRoll") },
+			"/fr": { img: "systems/daggerheart/assets/icons/dice/hope/d12.svg", alternative: true, tooltip: _loc("DAGGERHEART.GENERAL.fateRoll") },
+			"/fr type=fear": { img: "systems/daggerheart/assets/icons/dice/fear/d12.svg", alternative: true, tooltip: _loc("DAGGERHEART.GENERAL.fateRoll") },
+			...super.dice,
+		};
+	}
+
+	get rows() {
+		const dice = this.dice;
+		const { d4, d6, d8, d10, d12 } = dice;
 		return [
 			{
-				d4: { img: "icons/dice/d4black.svg" },
-				d6: { img: "icons/dice/d6black.svg" },
-				d8: { img: "icons/dice/d8black.svg" },
-				d10: { img: "icons/dice/d10black.svg" },
-				d12: { img: "icons/dice/d12black.svg" },
-				d20: { img: "icons/dice/d20black.svg" },
-				dp: { img: "systems/cosmere-rpg/assets/icons/svg/dice/dp_op.svg", tooltip: game.i18n.localize("DICE.Plot.Die") },
+				d4,
+				d6,
+				d8,
+				d10,
+				d12,
+				"/dr": dice["/dr"],
+				"/fr": {
+					...dice["/fr"],
+					drawer: {
+						"/fr type=fear": dice["/fr type=fear"]
+					}
+				}
 			}
 		];
 	}
@@ -851,6 +1342,38 @@ class cosmereDiceMap extends TemplateDiceMap {
 			disadvantage: "DICE_TRAY.Disadvantage",
 			dis: "DICE_TRAY.Dis"
 		};
+	}
+
+	_extraButtonsLogic(html) {
+		for (const button of html.querySelectorAll(".dice-tray__ad")) {
+			button.addEventListener("click", (event) => {
+				event.preventDefault();
+				const dataset = event.currentTarget.dataset;
+				const chat = this.textarea;
+				let chatVal = String(chat.value);
+				const matchString = /\/dr\s*(?:(?<term>advantage|disadvantage)=true)*/g;
+
+				const match = matchString.exec(chatVal);
+
+				if (match) {
+					const { term } = match.groups;
+					if (term === dataset.formula) chatVal = chatVal = "";
+					else if (term) chatVal = chatVal.replace(term, dataset.formula);
+					else chatVal = `${chatVal} ${dataset.formula}=true`;
+				} else if (!chatVal) {
+					chatVal = `/dr ${dataset.formula}=true`;
+				}
+
+				// Handle toggle classes.
+				const toggleClass = (selector, condition) => {
+					html.querySelector(selector)?.classList.toggle("active", condition);
+				};
+				toggleClass(".dice-tray__advantage", chatVal.includes(" advantage=true"));
+				toggleClass(".dice-tray__disadvantage", chatVal.includes("disadvantage=true"));
+				// Update the value.
+				chat.value = chatVal;
+			});
+		}
 	}
 }
 
@@ -865,7 +1388,7 @@ class dccDiceMap extends TemplateDiceMap {
 		};
 	}
 
-	get dice() {
+	get rows() {
 		return [
 			{
 				d3: { img: "modules/dice-calculator/assets/icons/d3black.svg" },
@@ -929,16 +1452,9 @@ class dccDiceMap extends TemplateDiceMap {
 }
 
 class demonlordDiceMap extends TemplateDiceMap {
-
-	get dice() {
-		const dice = [
-			{
-				d3: { img: "modules/dice-calculator/assets/icons/d3black.svg" },
-				d6: { img: "icons/dice/d6black.svg" },
-				d20: { img: "icons/dice/d20black.svg" }
-			}
-		];
-		return dice;
+	get rows() {
+		const { d3, d6, d20 } = this.dice;
+		return [{ d3, d6, d20 }];
 	}
 
 	get buttonFormulas() {
@@ -1005,45 +1521,54 @@ class dnd5eDiceMap extends TemplateDiceMap {
 
 class FateDiceMap extends TemplateDiceMap {
 	get dice() {
+		return {
+			"4df": { label: game.i18n.localize("DICE_TRAY.FateDice")},
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const dice = this.dice;
 		return [
 			{
-				d6: { img: "icons/dice/d6black.svg" },
-				"4df": { label: game.i18n.localize("DICE_TRAY.FateDice")},
+				d6: dice.d6,
+				"4df": dice["4df"],
 			}
 		];
 	}
 }
 
 class GrimwildDiceMap extends TemplateDiceMap {
-	// Ironically, this is used to *remove* extra buttons like the input.
-	// @todo update the parent class to add something like a render hook
-	// for a more accurate place to modify the final markup.
-	showExtraButtons = true;
+	compactMode = true;
 
-	// Prepare dice buttons.
+	hideNumberInput = true;
+
+	hideNumberButtons = true;
+
 	get dice() {
-		return [
-			{
-				d: {
-					// img: "icons/dice/d6black.svg",
-					tooltip: "Dice",
-					label: "<i class=\"fas fa-dice-d6\"></i> d",
-					direction: "LEFT"
-				},
-				t: {
-					// img: "icons/dice/d8black.svg",
-					tooltip: "Thorns",
-					label: "<i class=\"fas fa-dice-d8\"></i> t",
-					direction: "LEFT"
-				},
-				p: {
-					// img: "icons/dice/d6black.svg",
-					tooltip: "Pool",
-					label: "<i class=\"fas fa-dice-d6\"></i> Pool",
-					direction: "LEFT"
-				},
-			}
-		];
+		return {
+			d: {
+				tooltip: "Dice",
+				label: "<i class=\"fas fa-dice-d6\"></i> d",
+				direction: "LEFT"
+			},
+			t: {
+				tooltip: "Thorns",
+				label: "<i class=\"fas fa-dice-d8\"></i> t",
+				direction: "LEFT"
+			},
+			p: {
+				tooltip: "Pool",
+				label: "<i class=\"fas fa-dice-d6\"></i> Pool",
+				direction: "LEFT"
+			},
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const { d, t, p } = this.dice;
+		return [{ d, t, p }];
 	}
 
 	// Override the chat formula logic.
@@ -1054,7 +1579,7 @@ class GrimwildDiceMap extends TemplateDiceMap {
 		// Exit early if there's nothing in chat and this is a remove operation.
 		if (direction === "sub" && currFormula === "") return;
 		// Grab the dice roll mode from chat.
-		let rollPrefix = this._getRollMode(html);
+		let rollPrefix = this._getMessageMode();
 		// Store the current dice and thorn values for later.
 		let dice = "";
 		let thorns = "";
@@ -1064,7 +1589,7 @@ class GrimwildDiceMap extends TemplateDiceMap {
 
 		// Prepare a string of possible roll types for the regex. This should also
 		// catch any manually written roll types, like "/gmroll".
-		const rollModes = [
+		const messageModes = [
 			"/roll", "/r",
 			"/publicroll", "/pr",
 			"/gmroll", "/gmr",
@@ -1078,15 +1603,15 @@ class GrimwildDiceMap extends TemplateDiceMap {
 		/**
 		 * Regex for the dice expression. Examples: /r 4d2t, /gmr 2d, /br 4p
 		 * Parts:
-		 * (${rollModes})+ - Will be the /r, /gmroll, etc.
+		 * (${messageModes})+ - Will be the /r, /gmroll, etc.
 		 * \\s* - Whitespace between roll and formula.
 		 * (\\d+[dp])* - Dice or pool, 4d, 4p, etc.
 		 * (\\d+t)* - Thorns, 4t
 		 * (.)* - Catch all for trailing characters. Used to snip off extras like "/r 4d6" becoming "/r 4d"
 		 */
-		const rollTextRegex = new RegExp(`(${rollModes})+\\s*(\\d+[dp])*(\\d+t)*(.)*`);
+		const rollTextRegex = new RegExp(`(${messageModes})+\\s*(\\d+[dp])*(\\d+t)*(.)*`);
 		// Run the regex with capture groups for targeted replacement.
-		currFormula = currFormula.replace(rollTextRegex, (match, rollMode, diceMatch, thornsMatch, trailMatch) => {
+		currFormula = currFormula.replace(rollTextRegex, (match, messageMode, diceMatch, thornsMatch, trailMatch) => {
 			// If this is a remove operation and no dice were found, exit early.
 			if (direction === "sub" && !diceMatch) {
 				return match;
@@ -1186,16 +1711,6 @@ class GrimwildDiceMap extends TemplateDiceMap {
 			chat.value = dice ? currFormula : "";
 		}
 	}
-
-	/**
-	 * Remove buttons unused by Grimwild.
-	 * @param {HTMLElement} html
-	 */
-	_createExtraButtons(html) {
-		html.querySelector(".dice-tray__math--sub").remove();
-		html.querySelector(".dice-tray__math--add").remove();
-		html.querySelector(".dice-tray__input").remove();
-	}
 }
 
 class HeXXen1733DiceMap extends TemplateDiceMap {
@@ -1203,30 +1718,34 @@ class HeXXen1733DiceMap extends TemplateDiceMap {
 	showExtraButtons = false;
 
 	get dice() {
-		return [
-			{
-				h: {
-					tooltip: "HeXXenwürfel",
-					img: "systems/hexxen-1733/img/dice/svg/erfolgswuerfel_einfach.svg",
-					color: "#00a806"
-				},
-				s: {
-					tooltip: "Segnungswürfel",
-					img: "systems/hexxen-1733/img/dice/svg/erfolgswuerfel_doppel.svg",
-					color: "#d1c5a8"
-				},
-				b: {
-					tooltip: "Blutwürfel",
-					img: "systems/hexxen-1733/img/dice/svg/blutwuerfel_3.svg",
-					color: "#a74937"
-				},
-				e: {
-					tooltip: "Elixierwürfel",
-					img: "systems/hexxen-1733/img/dice/svg/elixirwuerfel_5.svg",
-					color: "#4c7ba0"
-				}
-			}
-		];
+		return {
+			h: {
+				tooltip: "HeXXenwürfel",
+				img: "systems/hexxen-1733/img/dice/svg/erfolgswuerfel_einfach.svg",
+				color: "#00a806"
+			},
+			s: {
+				tooltip: "Segnungswürfel",
+				img: "systems/hexxen-1733/img/dice/svg/erfolgswuerfel_doppel.svg",
+				color: "#d1c5a8"
+			},
+			b: {
+				tooltip: "Blutwürfel",
+				img: "systems/hexxen-1733/img/dice/svg/blutwuerfel_3.svg",
+				color: "#a74937"
+			},
+			e: {
+				tooltip: "Elixierwürfel",
+				img: "systems/hexxen-1733/img/dice/svg/elixirwuerfel_5.svg",
+				color: "#4c7ba0"
+			},
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const { h, s, b, e } = this.dice;
+		return [{ h, s, b, e }];
 	}
 
 	applyModifier(html) {
@@ -1254,7 +1773,7 @@ class HeXXen1733DiceMap extends TemplateDiceMap {
 		} else if (chatVal !== "") {
 			chat.value = chatVal + modString;
 		} else {
-			const rollPrefix = this._getRollMode(html);
+			const rollPrefix = this._getMessageMode();
 			chat.value = `${rollPrefix} ${modString}`;
 		}
 
@@ -1272,7 +1791,7 @@ class HeXXen1733DiceMap extends TemplateDiceMap {
 			return;
 		}
 
-		const rollPrefix = this._getRollMode(html);
+		const rollPrefix = this._getMessageMode();
 		let qty = 1;
 
 		let matchDice = dataset.formula;
@@ -1318,6 +1837,7 @@ class HeXXen1733DiceMap extends TemplateDiceMap {
 	}
 }
 
+// This is also used by the Starfinder 2e system. See _module.js
 class pf2eDiceMap extends TemplateDiceMap {
 	get buttonFormulas() {
 		if (game.settings.get("dice-calculator", "flatCheck")) {
@@ -1327,19 +1847,6 @@ class pf2eDiceMap extends TemplateDiceMap {
 			};
 		}
 		return super.buttonFormulas;
-	}
-
-	get dice() {
-		return [
-			{
-				d4: { img: "icons/dice/d4black.svg" },
-				d6: { img: "icons/dice/d6black.svg" },
-				d8: { img: "icons/dice/d8black.svg" },
-				d10: { img: "icons/dice/d10black.svg" },
-				d12: { img: "icons/dice/d12black.svg" },
-				d20: { img: "icons/dice/d20black.svg" }
-			}
-		];
 	}
 
 	flatCheckLabel(dc) {
@@ -1408,62 +1915,58 @@ class starwarsffgDiceMap extends TemplateDiceMap {
 	showExtraButtons = false;
 
 	get dice() {
-		return [
-			{
-				dp: {
-					tooltip: game.i18n.localize("SWFFG.DiceProficiency"),
-					img: "systems/starwarsffg/images/dice/starwars/yellow.png",
-					color: "#fef135"
-				},
-				da: {
-					tooltip: game.i18n.localize("SWFFG.DiceAbility"),
-					img: "systems/starwarsffg/images/dice/starwars/green.png",
-					color: "#46ac4f"
-				},
-				dc: {
-					tooltip: game.i18n.localize("SWFFG.DiceChallenge"),
-					img: "systems/starwarsffg/images/dice/starwars/red.png",
-					color: "#751317"
-				},
-				di: {
-					tooltip: game.i18n.localize("SWFFG.DiceDifficulty"),
-					img: "systems/starwarsffg/images/dice/starwars/purple.png",
-					color: "#52287e"
-				},
-				db: {
-					tooltip: game.i18n.localize("SWFFG.DiceBoost"),
-					img: "systems/starwarsffg/images/dice/starwars/blue.png",
-					color: "#76c3db"
-				},
-				ds: {
-					tooltip: game.i18n.localize("SWFFG.DiceSetback"),
-					img: "systems/starwarsffg/images/dice/starwars/black.png",
-					color: "#141414"
-				},
-				df: {
-					tooltip: game.i18n.localize("SWFFG.DiceForce"),
-					img: "systems/starwarsffg/images/dice/starwars/whiteHex.png",
-					color: "#ffffff"
-				}
-			}
-		];
+		return {
+			dp: {
+				tooltip: game.i18n.localize("SWFFG.DiceProficiency"),
+				img: "systems/starwarsffg/images/dice/starwars/yellow.png",
+				color: "#fef135"
+			},
+			da: {
+				tooltip: game.i18n.localize("SWFFG.DiceAbility"),
+				img: "systems/starwarsffg/images/dice/starwars/green.png",
+				color: "#46ac4f"
+			},
+			dc: {
+				tooltip: game.i18n.localize("SWFFG.DiceChallenge"),
+				img: "systems/starwarsffg/images/dice/starwars/red.png",
+				color: "#751317"
+			},
+			di: {
+				tooltip: game.i18n.localize("SWFFG.DiceDifficulty"),
+				img: "systems/starwarsffg/images/dice/starwars/purple.png",
+				color: "#52287e"
+			},
+			db: {
+				tooltip: game.i18n.localize("SWFFG.DiceBoost"),
+				img: "systems/starwarsffg/images/dice/starwars/blue.png",
+				color: "#76c3db"
+			},
+			ds: {
+				tooltip: game.i18n.localize("SWFFG.DiceSetback"),
+				img: "systems/starwarsffg/images/dice/starwars/black.png",
+				color: "#141414"
+			},
+			df: {
+				tooltip: game.i18n.localize("SWFFG.DiceForce"),
+				img: "systems/starwarsffg/images/dice/starwars/whiteHex.png",
+				color: "#ffffff"
+			},
+			...super.dice
+		};
+	}
+
+	get rows() {
+		const { dp, da, dc, di, db, ds, df } = this.dice;
+		return [{ dp, da, dc, di, db, ds, df }];
 	}
 }
 
 class SWADEDiceMap extends TemplateDiceMap {
 	removeAdvOnRoll = false;
 
-	get dice() {
-		const dice = [
-			{
-				d4: { img: "icons/dice/d4black.svg" },
-				d6: { img: "icons/dice/d6black.svg" },
-				d8: { img: "icons/dice/d8black.svg" },
-				d10: { img: "icons/dice/d10black.svg" },
-				d12: { img: "icons/dice/d12black.svg" }
-			}
-		];
-		return dice;
+	get rows() {
+		const { d4, d6, d8, d10, d12 } = this.dice;
+		return [{ d4, d6, d8, d10, d12 }];
 	}
 
 	get labels() {
@@ -1527,7 +2030,9 @@ class SWADEDiceMap extends TemplateDiceMap {
 var keymaps = /*#__PURE__*/Object.freeze({
 	__proto__: null,
 	Template: TemplateDiceMap,
+	alienrpg: alienrpgDiceMap,
 	cosmere: cosmereDiceMap,
+	daggerheart: daggerheartDiceMap,
 	dcc: dccDiceMap,
 	demonlord: demonlordDiceMap,
 	dnd5e: dnd5eDiceMap,
@@ -1537,6 +2042,7 @@ var keymaps = /*#__PURE__*/Object.freeze({
 	grimwild: GrimwildDiceMap,
 	hexxen1733: HeXXen1733DiceMap,
 	pf2e: pf2eDiceMap,
+	sf2e: pf2eDiceMap,
 	starwarsffg: starwarsffgDiceMap,
 	swade: SWADEDiceMap
 });
@@ -1551,6 +2057,9 @@ const KEYS = {
 	"hexxen-1733": "hexxen1733"
 };
 
+const {
+	ArrayField, BooleanField, ColorField, FilePathField, SchemaField, StringField, TypedObjectField
+} = foundry.data.fields;
 function registerSettings() {
 	game.settings.registerMenu("dice-calculator", "DiceRowSettings", {
 		name: "DICE_TRAY.SETTINGS.DiceRowSettings",
@@ -1580,36 +2089,49 @@ function registerSettings() {
 	});
 
 	// Menu Settings
-
+	const diceRows = CONFIG.DICETRAY.rows;
+	game.settings.register("dice-calculator", "dice", {
+		scope: "world",
+		config: false,
+		default: !diceRows.length ? CONFIG.DICETRAY.dice : Object.fromEntries(
+			Object.entries(CONFIG.DICETRAY.dice)
+				.filter(([key]) =>
+					!diceRows.some((r) => r[key] && Object.values(r).some((d) => d.drawer?.[key]))
+				)
+		),
+		type: new TypedObjectField(new BaseDiceField()),
+	});
 	game.settings.register("dice-calculator", "diceRows", {
 		scope: "world",
 		config: false,
-		default: CONFIG.DICETRAY.dice,
-		type: Array,
+		default: CONFIG.DICETRAY.rows,
+		type: new ArrayField(
+			new TypedObjectField(new DiceField())),
 	});
 
+	const { compactMode, hideNumberInput, hideNumberButtons, hideRollButton } = CONFIG.DICETRAY;
 	game.settings.register("dice-calculator", "compactMode", {
 		scope: "world",
 		config: false,
-		default: false,
+		default: compactMode,
 		type: Boolean,
 	});
 	game.settings.register("dice-calculator", "hideNumberInput", {
 		scope: "world",
 		config: false,
-		default: false,
+		default: hideNumberInput,
 		type: Boolean,
 	});
 	game.settings.register("dice-calculator", "hideNumberButtons", {
 		scope: "world",
 		config: false,
-		default: false,
+		default: hideNumberButtons,
 		type: Boolean
 	});
 	game.settings.register("dice-calculator", "hideRollButton", {
 		scope: "world",
 		config: false,
-		default: false,
+		default: hideRollButton,
 		type: Boolean,
 	});
 
@@ -1672,9 +2194,32 @@ function registerSettings() {
 	}
 }
 
+class BaseDiceField extends SchemaField {
+	constructor(options={}, context={}) {
+		super({
+			key: new StringField(),
+			img: new FilePathField({categories: ["IMAGE"]}),
+			alternative: new BooleanField(),
+			label: new StringField(),
+			tooltip: new StringField(),
+			color: new ColorField(),
+		}, options, context);
+	}
+}
+
+class DiceField extends BaseDiceField {
+	constructor(options={}, context={}) {
+		super(options, context);
+		this.fields.drawer = new TypedObjectField(new BaseDiceField(), { nullable: true });
+	}
+}
+
 // Initialize module
 Hooks.once("init", () => {
-	foundry.applications.handlebars.loadTemplates(["modules/dice-calculator/templates/tray.html"]);
+	foundry.applications.handlebars.loadTemplates({
+		"dice-tray.button": "modules/dice-calculator/templates/button.hbs",
+		"dice-tray.tray": "modules/dice-calculator/templates/tray.hbs"
+	});
 });
 
 Hooks.once("i18nInit", () => {

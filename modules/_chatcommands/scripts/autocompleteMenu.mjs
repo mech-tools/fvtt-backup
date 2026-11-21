@@ -9,6 +9,13 @@ const ignoredKeys = new Set(["Control", "ContextMenu", "AltGraph", "Alt", "Shift
  */
 class AutocompleteMenu {
     /**
+     * Stores the view of the ProseMirror editor for the {@link chatInput}.
+     * @type {EditorView?}
+     * @private
+     */
+    static editorView;
+
+    /**
      * Indicates whether the menu is currently displayed.
      * @type {boolean}
      * @private
@@ -23,8 +30,8 @@ class AutocompleteMenu {
     container;
 
     /**
-     * Chat text input rendered by FoundryVTT.
-     * @type {HTMLTextAreaElement}
+     * Chat message input rendered by FoundryVTT.
+     * @type {HTMLProseMirrorElement}
      * @private
      */
     chatInput;
@@ -74,7 +81,9 @@ class AutocompleteMenu {
         this.suggestionArea = chatInput.nextElementSibling;
 
         // Activate listeners.
-        chatInput.addEventListener("input", event => this.open(event.currentTarget.value));
+        chatInput.addEventListener("input", () => {
+            setTimeout(() => this.open(AutocompleteMenu.editorView.state.doc.textContent));
+        });
         chatInput.addEventListener("keydown", event => this.focus(event), true); // Use capture to run first.
         this.container.addEventListener("keydown", event => this.navigate(event));
         this.container.addEventListener("click", event => {
@@ -91,10 +100,25 @@ class AutocompleteMenu {
      * @package
      */
     static initialize() {
-        Hooks.on("moveChatInput", input => {
+        Hooks.on("renderChatInput", (_app, elements, _context) => {
             if (!game.settings.get("_chatcommands", "autocomplete")) return;
-            ui.chat.autocompleteMenu ??= new AutocompleteMenu(document.getElementById("chat-message"));
+
+            const input = elements["#chat-message"];
+            if (!input) return;
+
+            ui.chat.autocompleteMenu ??= new AutocompleteMenu(input);
             ui.chat.autocompleteMenu._move(input);
+        });
+
+        Hooks.on("createProseMirrorEditor", (_uuid, plugins, _options) => {
+            if (plugins.chatInput?.key !== "ChatInputPlugin$") return;
+            plugins.chatCommander = new foundry.prosemirror.Plugin({
+                key: new foundry.prosemirror.PluginKey("_chatcommander"),
+                view: view => {
+                    AutocompleteMenu.editorView = view;
+                    return { destroy() { AutocompleteMenu.editorView = null; } };
+                },
+            });
         });
     }
 
@@ -107,6 +131,34 @@ class AutocompleteMenu {
         event.stopPropagation();
         event.stopImmediatePropagation();
         event.preventDefault();
+    }
+
+    /**
+     * Retrieves the current value of the {@link chatInput} without surrounding HTML tags.
+     * @returns {string} The current input value.
+     */
+    get messageText() {
+        return AutocompleteMenu.editorView?.state.doc.textContent ?? "";
+    }
+
+    /**
+     * Displays the given value in the {@link chatInput}.
+     * @param {string} value The new input value.
+     */
+    set messageText(value) {
+        const view = AutocompleteMenu.editorView;
+        if (!view) return;
+
+        // Refresh ProseMirror DOM manually because the editor refuses value changes while active.
+        // Call parser directly because FoundryVTT's parseString removes whitespace.
+        const target = document.createElement("template");
+        target.innerHTML = value;
+        const content = foundry.prosemirror.dom.parser.parse(target.content, { preserveWhitespace: true });
+
+        const transaction = view.state.tr
+            .setSelection(new foundry.prosemirror.AllSelection(view.state.doc))
+            .replaceSelectionWith(content, false);
+        view.dispatch(transaction);
     }
 
     /**
@@ -205,9 +257,10 @@ class AutocompleteMenu {
             let suggestedValue = this.suggestionArea.value;
             if (suggestedValue) {
                 // Apply suggested command.
-                if (suggestedValue.startsWith(this.chatInput.value + "\n")) {
+                const { messageText } = this;
+                if (suggestedValue.startsWith(messageText + "\n")) {
                     // Trim the suggestion if it was placed on a new line.
-                    suggestedValue = suggestedValue.substring(this.chatInput.value.length + 1);
+                    suggestedValue = suggestedValue.substring(messageText.length + 1);
                 }
                 this.select(suggestedValue);
                 return this.constructor.stopEvent(event);
@@ -295,13 +348,13 @@ class AutocompleteMenu {
      */
     suggest(command) {
         if (!command) return this.resetSuggestion();
-        const currentValue = this.chatInput.value;
-        if (!currentValue || command.startsWith(currentValue)) {
+        const { messageText } = this;
+        if (!messageText || command.startsWith(messageText)) {
             // Direct match, display behind the current text.
             this.suggestionArea.value = command;
         } else {
             // Approximate match, display below the current text.
-            this.suggestionArea.value = currentValue + "\n" + command;
+            this.suggestionArea.value = messageText + "\n" + command;
         }
     }
 
@@ -312,7 +365,7 @@ class AutocompleteMenu {
     select(command) {
         if (!command) return;
         this.resetSuggestion();
-        this.chatInput.value = command;
+        this.messageText = command;
         this.chatInput.focus();
         
         if (this.currentCommand && (this.currentCommand.closeOnComplete ?? true)) this.close();
@@ -344,6 +397,7 @@ class AutocompleteMenu {
     _createCommandList(text) {
         text = text.toLowerCase(); // Case insensitive matching.
         if (!game.chatCommands.isCommand(text)) return [];
+        if (text.startsWith("<p>")) text = text.substring(3, text.length - 4); // Strip paragraph tags added by ProseMirror.
         const firstChar = text[0];
         text = text.substring(1);
 

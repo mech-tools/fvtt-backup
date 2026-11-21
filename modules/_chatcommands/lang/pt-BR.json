@@ -22,6 +22,9 @@
                 "gm": "Mestres",
                 "players": "Jogadores"
             },
+            "gm": "Send a private message to all gamemasters.",
+            "players": "Send a private message to all players that aren't gamemasters.",
+            "reply": "Reply to the most recent whisper.",
             "roll": {
                 "basic": "Role alguns dados.",
                 "gm": "Role alguns dados que sejam visíveis apenas para você e o Mestre.",
@@ -33,6 +36,12 @@
                 "modifierInfo": "Modifiers: See <a href='https://foundryvtt.com/article/dice-modifiers/'>Dice Modifiers</a>.",
                 "advancedInfo": "Pools, variáveis e funções: Veja <a href='https://foundryvtt.com/article/dice-advanced/'>Advanced Dice</a>.",
                 "recent": "Usado recentemente"
+            },
+            "macro": {
+                "description": "Execute a macro.",
+                "info": "Syntax: <span class='parameter'>Name</span> <span class='parameter'>Parameter</span>=<span class='parameter'>Value</span>",
+                "available": "Available macros",
+                "none": "No macros available."
             }
         }
     }

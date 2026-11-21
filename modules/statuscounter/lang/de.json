@@ -6,7 +6,7 @@
         },
         "rebindMouseButtons": {
             "name": "Maustasten neu zuweisen",
-            "hint": "Überschreibt die Standardzuweisungen der Maustasten, um mit Linksklick die Anzahl eines Status zu erhöhen und mit Rechtsklick zu reduzieren. Das Status-Overlay kann mit Umschalt + Linksklick gesetzt werden. Eine spezifische Anzahl kann mit Alt + Linksklick gesetzt werden."
+            "hint": "Überschreibt die Standardzuweisungen der Maustasten, um mit Linksklick die Anzahl eines Status zu erhöhen und mit Rechtsklick zu reduzieren. Das Status-Overlay kann mit Umschalt + Linksklick gesetzt werden. Der Zähler kann mit Strg + Linksklick konfiguriert werden."
         },
         "multiSelect": {
             "name": "Alle ausgewählten Figuren bearbeiten",
@@ -31,6 +31,14 @@
             "name": "Farbe der Countdowns",
             "hint": "Die Farbe von kampfbasierten Countdown-Zählern im RRGGBB Format."
         },
+        "defaultDurationUnit": {
+            "name": "Standard Zeiteinheit",
+            "hint": "Die Zeiteinheit für neue Statuseffekte ohne eigene Standardeinstellungen."
+        },
+        "defaultModifyDuration": {
+            "name": "Dauer immer modifizieren",
+            "hint": "Verändert die Dauer (statt der Anzahl) mit Maus- und Tastatureingaben für neue Statuseffekte ohne eigene Standardeinstellungen. Das Halten der Alt-Taste invertiert diese Einstellung temporär."
+        },
         "counterDefaults": {
             "name": "Standards zurücksetzen",
             "hint": "Öffnet einen Dialog, um Standardeinstellungen für einen oder mehrere Statuseffekte zurückzusetzen.",
@@ -44,14 +52,16 @@
                 "name": "Art",
                 "default": "Einfach"
             },
-            "durationType": {
+            "durationUnit": {
                 "name": "Dauer",
                 "hint": "Bestimmt, wie die verbleibende Dauer des Effekts angezeigt wird.",
-                "none": "Keine",
-                "round": "Runden",
-                "turn": "Züge"
+                "none": "Keine"
             },
             "localEffect": "Lokaler Effekt {name} kann nicht konfiguriert werden.",
+            "hideDuration": {
+                "name": "Dauer verstecken",
+                "hint": "Dauer nicht anzeigen, selbst wenn der Effekt temporär ist."
+            },
             "modifyDuration": {
                 "name": "Dauer modifizieren",
                 "hint": "Maus- und Tastatureingaben für das Token verändern die Dauer (anstatt die Anzahl)."

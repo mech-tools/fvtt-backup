@@ -26,7 +26,10 @@ class ChatCommands {
         game.chatCommands = new ChatCommands();
         game.modules.get("_chatcommands").api = game.chatCommands;
         Hooks.on("chatMessage", (chat, message, data) => game.chatCommands.handleMessage(chat, message, data));
-        Hooks.on("moveChatInput", input => {
+        Hooks.on("renderChatInput", (_app, elements, _context) => {
+            const input = elements["#chat-message"];
+            if (!input) return;
+
             let loader = document.getElementById("chatcommand-loading");
             if (!loader) {
                 loader = document.createElement("div");
@@ -212,7 +215,10 @@ class ChatCommands {
      * @returns {boolean} True if the input might be a command, false otherwise.
      */
     isCommand(text) {
-        return text && this.startChars.has(text[0].toLowerCase());
+        if (!text) return false;
+        const firstCharIndex = text.startsWith("<p>") ? 3 : 0;
+        if (text.length <= firstCharIndex) return false;
+        return this.startChars.has(text[firstCharIndex].toLowerCase());
     }
 
     /**
@@ -223,6 +229,7 @@ class ChatCommands {
      */
     parseCommand(text) {
         if (!this.isCommand(text)) return null;
+        if (text.startsWith("<p>")) text = text.substring(3, text.length - 4); // Strip paragraph tags added by ProseMirror.
 
         // Check for single character commands.
         const separator = game.chatCommands.commands.has(text[0].toLowerCase()) ? 1 : text.indexOf(' ');

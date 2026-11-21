@@ -26,6 +26,16 @@
         "description": "Sélectionner des utilisateurs spécifiques avec qui partager"
       },
 
+      "chatAll": {
+        "label": "Chat",
+        "description": "Partager le média dans le chat"
+      },
+
+      "chatSelection": {
+        "label": "Chat &rarr; utilisateurs spécifiques",
+        "description": "Sélectionner des utilisateurs spécifiques avec qui partager"
+      },
+
       "sceneFit": {
         "label": "Scène",
         "description": "Partager le média sur la scène actuelle (ajusté)"
@@ -94,33 +104,55 @@
       }
     },
 
-    "layers.fullscreen": {
-      "dismiss": {
-        "label": "Fermer"
+    "ui.browser": {
+      "label": "Explorateur de médias",
+      "empty": "Aucun média. Naviguez vers un autre dossier.",
+      "upload.label": "Glissez-déposez des fichiers dans cette fenêtre",
+      "fileNames.label": "Basculer l'affichage des noms de fichier",
+      "layout.label": "Nombre de colonnes à afficher",
+      "drop.label": "Déposez des fichiers ici pour les ajouter à ce dossier",
+      "convert.label": "Conversion des images au format webp",
+      "convert.description": "Certains fichiers seront convertis en WebP pour de meilleures performances. Choisissez une valeur de qualité (10-100) : des valeurs plus faibles réduisent la taille et la qualité, des valeurs plus élevées augmentent les deux."
+    },
+
+    "layers": {
+      "fullscreen": {
+        "dismiss": {
+          "label": "Fermer"
+        },
+
+        "minimize": {
+          "label": "Réduire"
+        },
+
+        "maximize": {
+          "label": "Agrandir"
+        }
       },
 
-      "minimize": {
-        "label": "Réduire"
-      },
-
-      "maximize": {
-        "label": "Agrandir"
+      "chat": {
+        "share": "Partager à nouveau"
       }
     },
 
     "canvas.layer": {
-      "tool": {
-        "label": "Activer/désactiver la couche média",
-        "zero": "Aucun média partagé sur la scène, partagez un média sur la scène avant d'activer la couche média."
+      "control.label": "Outils de Média",
+      "control.type": "Media",
+
+      "tools": {
+        "select.label": "Sélection de média",
+        "link.label": "Lien média",
+        "clear.label": "Supprimer tous les médias"
       },
 
       "tile": {
         "label": "Configuration Share Media ",
         "enabled.label": "Tuile Share Media",
-        "enabled.description": "Activer cette tuile comme zone d'affichage pour le partage de médias sur la scène.",
-        "name.label": "Nom de la tuile",
-        "name.description": "Identifiant de la tuile pour identifier facilement quelle tuile vous sélectionnez pour le partage sur la scène.",
-        "name.default": "Tuile Share Media"
+        "enabled.description": "Activer cette tuile comme zone d'affichage pour le partage de médias sur la scène."
+      },
+
+      "hud": {
+        "share": "Partager à nouveau"
       }
     },
 
@@ -131,7 +163,8 @@
       "area": {
         "label": "Sélecteur de zone",
         "description": "Choisissez une région dans la liste. Survolez pour prévisualiser la zone, puis sélectionnez votre région préférée.",
-        "zero": "Aucune zone Share Media détectée.<br><br><strong><u>Région</u></strong> : vous devez créer au moins une région avec <strong>au moins une forme</strong> et avec <strong>au moins un comportement activé</strong> de type : \"{type}\" <strong>sur la scène actuelle</strong>.<br><br><strong><u>Tuile</u></strong> : vous devez créer <strong>au moins une tuile</strong> avec Share Media activé <strong>sur la scène actuelle</strong>."
+        "zero": "Aucune zone Share Media détectée.<br><br><strong><u>Région</u></strong> : vous devez créer au moins une région avec <strong>au moins une forme</strong> et avec <strong>au moins un comportement activé</strong> de type : \"{type}\" <strong>sur la scène actuelle</strong>.<br><br><strong><u>Tuile</u></strong> : vous devez créer <strong>au moins une tuile</strong> avec Share Media activé <strong>sur la scène actuelle</strong>.",
+        "tile.no-name": "Tuile sans nom"
       },
 
       "user": {
@@ -186,6 +219,8 @@
             "popout.hint": "Afficher les médias partagés en fenêtre dans la barre latérale.",
             "fullscreen.label": "Partage en plein écran",
             "fullscreen.hint": "Afficher les médias partagés en plein écran dans la barre latérale.",
+            "chat.label": "Partage dans le chat",
+            "chat.hint": "Afficher les médias partagés dans le chat dans la barre latérale.",
             "scene.label": "Partage sur la scène",
             "scene.hint": "Afficher les médias partagés sur la scène dans la barre latérale."
           }
@@ -198,8 +233,10 @@
         "hint": "Configurez comment les boutons de partage et les entrées de menu contextuel apparaissent pour les entités du jeu.",
         "description": "Contrôlez l'affichage et le comportement des paramètres de partage des médias pour les entités. Configurez si les options de partage apparaissent sur les tokens, comme entrées de menu contextuel sur les fiches, ou les deux, et si les noms d'entités sont affichés.",
         "options": {
-          "sheet.label": "Menu contextuel de fiche",
-          "sheet.hint": "Ajouter des entrées de partage des médias au menu contextuel de la fiche.",
+          "sheetHeader.label": "Bouton de la fiche",
+          "sheetHeader.hint": "Ajouter un bouton de partage dans l'en-tête de la fiche.",
+          "sheetMenu.label": "Menu contextuel de la fiche",
+          "sheetMenu.hint": "Ajouter des entrées de partage des médias au menu contextuel de la fiche.",
           "hud.label": "Bouton HUD",
           "hud.hint": "Afficher les boutons de partage des médias directement sur le HUD.",
           "caption.label": "Afficher le nom de l'entité",

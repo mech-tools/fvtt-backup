@@ -143,8 +143,6 @@ export default class alienrpgSpacecraftSheet extends api.HandlebarsApplicationMi
     context.pilot_list = CONFIG.ALIENRPG.pilot_list;
     context.gunner_list = CONFIG.ALIENRPG.gunner_list;
     context.engineer_list = CONFIG.ALIENRPG.engineer_list;
-    // context.vehicle_weapon_range_list = CONFIG.ALIENRPG.vehicle_weapon_range_list
-    // context.ship_weapon_targetmod_list = CONFIG.ALIENRPG.ship_weapon_targetmod_list
 
     await this._prepareSpaceshipItems(context);
     await this._prepareCrew(context);
@@ -486,10 +484,21 @@ export default class alienrpgSpacecraftSheet extends api.HandlebarsApplicationMi
       content: html,
       other: game.users.contents.filter((u) => u.isGM).map((u) => u.id),
       sound: CONFIG.sounds.lock,
-      type: CONST.CHAT_MESSAGE_TYPES.OTHER,
+      rollMode: game.settings.get("core", "rollMode"),
     };
-
-    ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     return ChatMessage.create(chatData);
   }
 
@@ -721,42 +730,45 @@ export default class alienrpgSpacecraftSheet extends api.HandlebarsApplicationMi
     event.stopPropagation(); // Don't trigger other events
     if (event.detail > 1) return; // Ignore repeated clicks
     const dataset = target.dataset;
+    dataset.iEvolved = false;
     const itemId = target.dataset.itemId;
     const item = this.actor.items.get(itemId);
     const actorID = this.actor.id;
     if (game.settings.get("alienrpg", "evolved")) {
-      if (event.button === 2) {
-        if (item.type === "weapon") {
-          // Trigger the item roll
-          return item.roll(true, dataset);
-        }
-      } else {
-        if (item.type === "weapon" || item.type === "spacecraftweapons") {
-          // Trigger the item roll
-          if (item.system.header.type.value === "1" && item.system.attributes.rounds.value <= 0) {
-            const chatMessage =
-              `<div class="chatBG" + ${actorID} "><span class="warnblink alienchatred"; style="font-weight: bold; font-size: larger">` +
-              game.i18n.localize("ALIENRPG.noAmmo") +
-              "</span></div>";
-            this.actor.createChatMessage(chatMessage, actorID);
-          } else {
-            await item.roll(false, dataset);
-            return;
-          }
-        }
+      dataset.isEvolved = true;
+    }
+    //   if (event.button === 2) {
+    //     if (item.type === "weapon") {
+    //       // Trigger the item roll
+    //       return item.roll(true, dataset);
+    //     }
+    //   } else {
+    //     if (item.type === "weapon" || item.type === "spacecraftweapons") {
+    //       // Trigger the item roll
+    //       // if (item.system.header.type.value === "1" && item.system.attributes.rounds.value <= 0) {
+    //       //   const chatMessage =
+    //       //     `<div class="chatBG" + ${actorID} "><span class="warnblink alienchatred"; style="font-weight: bold; font-size: larger">` +
+    //       //     game.i18n.localize("ALIENRPG.noAmmo") +
+    //       //     "</span></div>";
+    //       //   this.actor.createChatMessage(chatMessage, actorID);
+    //       // } else {
+    //       await item.roll(false, dataset);
+    //       return;
+    //       // }
+    //     }
+    //   }
+    // } else {
+    if (event.button === 2) {
+      if (item.type === "weapon") {
+        // Trigger the item roll
+        return item.roll(true, dataset);
       }
     } else {
-      if (event.button === 2) {
-        if (item.type === "weapon") {
-          // Trigger the item roll
-          return item.roll(true, dataset);
-        }
-      } else {
-        if (item.type === "weapon" || item.type === "spacecraftweapons") {
-          // Trigger the item roll
-          return item.roll(false, dataset);
-        }
+      if (item.type === "weapon" || item.type === "spacecraftweapons") {
+        // Trigger the item roll
+        return item.roll(false, dataset);
       }
+      // }
     }
   }
 

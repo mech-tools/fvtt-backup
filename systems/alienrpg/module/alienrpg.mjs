@@ -25,9 +25,6 @@ import { yze } from "./helpers/YZEDiceRoller.mjs";
 // Import sheet classes.
 import * as ActorSheets from "./sheets/_module.mjs";
 
-const collections = foundry.documents.collections;
-const sheets = foundry.appv1.sheets;
-
 const includeRgx = /\/systems\/ALIENRPG\/module\//;
 CONFIG.compatibility.includePatterns.push(includeRgx);
 
@@ -69,7 +66,7 @@ const SUB_MODULES = {
 // Add key classes to the global scope so they can be more easily used
 // by downstream developers
 
-Hooks.once("init", () => {
+Hooks.once("init", function () {
   console.warn("Initializing Alien RPG");
   game.alienrpg = {
     alienrpgActor,
@@ -157,6 +154,9 @@ Hooks.once("init", () => {
   // if the transfer property on the Active Effect is true.
   // CONFIG.ActiveEffect.legacyTransferral = false
 
+  const collections = foundry.documents.collections;
+  const sheets = foundry.appv1.sheets;
+
   // Register sheet application classes
   collections.Actors.unregisterSheet("core", sheets.ActorSheet);
   collections.Actors.registerSheet("alienrpg", ActorSheets.alienrpgColonySheet, {
@@ -210,7 +210,7 @@ Hooks.once("init", () => {
     types: [
       "item",
       "weapon",
-      "stunts",
+      "skill-stunts",
       "talent",
       "critical-injury",
       "agenda",
@@ -225,8 +225,8 @@ Hooks.once("init", () => {
     makeDefault: true,
     label: "ALIENRPG.SheetLabels.Item",
   });
-  DocumentSheetConfig.unregisterSheet(ActiveEffect, "core", foundry.applications.sheets.ActiveEffectConfig);
-  DocumentSheetConfig.registerSheet(ActiveEffect, "alienrpg", ActorSheets.AlienRPGActiveEffectConfig, {
+  DocumentSheetConfig.unregisterSheet(foundry.documents.ActiveEffect, "core", foundry.applications.sheets.ActiveEffectConfig);
+  DocumentSheetConfig.registerSheet(foundry.documents.ActiveEffect, "alienrpg", ActorSheets.AlienRPGActiveEffectConfig, {
     makeDefault: true,
     label: "ALIENRPG.SHEET.Labels.ActiveEffect",
   });
@@ -279,7 +279,8 @@ Hooks.once("init", () => {
   // for (const [id, value] of Object.entries(DS_CONST.staminaEffects)) {
   // 	CONFIG.statusEffects.push({ id, _id: id.padEnd(16, '0'), ...value });
   // }
-  CONFIG.statusEffects.push(...ALIENRPG.StatusEffects.slowAndFastActions);
+  // CONFIG.statusEffects.push(...ALIENRPG.StatusEffects.slowAndFastActions);
+  CONFIG.statusEffects.push(...ALIENRPG.StatusEffects.critEffects);
 
   /* -------------------------------------------- */
   /*  Handlebars Helpers                          */
@@ -297,7 +298,13 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", async () => {
   // Wait to register hotbar drop hook on ready so that modules could register earlier if they want to
-  Hooks.on("hotbarDrop", (bar, data, slot) => createDocMacro(data, slot));
+  // Hooks.on("hotbarDrop", (bar, data, slot) => createDocMacro(data, slot));
+  Hooks.on("hotbarDrop", (bar, data, slot) => {
+    if (data.type === "Item") {
+      createDocMacro(data, slot);
+      return false;
+    }
+  });
 
   sendDevMessage();
   showReleaseNotes();
@@ -490,50 +497,6 @@ Hooks.on("renderChatMessage", (message, html, data) => {
   });
 });
 
-// Hooks.on("renderChatMessage", (message, html, data) => {
-// 	let listenArea = ""
-// 	listenArea = document.querySelectorAll(".chat-log")
-// 	if (!listenArea) return
-// 	for (const addButton of listenArea) {
-// 		let hostile = ""
-
-// 		addButton.addEventListener("click", async (ev) => {
-// 			// switch (ev.target.getElementsByClassName("button.alien-Push-button")) {
-// 			if (ev.target.getElementsByClassName("button.alien-Push-button")) {
-// 				const tarG = ev.target.previousElementSibling.checked
-
-// 				// case "push": {
-// 				ev.preventDefault()
-// 				ev.stopPropagation()
-// 				// const message = game.messages.get(ev.target.getAttribute("data-message-id"))
-// 				const actor = game.actors.get(message.speaker.actor)
-// 				// if (!actor) return ui.notifications.warn(game.i18n.localize("ALIENRPG.NoToken"))
-// 				let reRoll = "push"
-
-// 				if (tarG) {
-// 					reRoll = "mPush"
-// 				}
-
-// 				hostile = actor.type
-// 				let blind = false
-
-// 				if (actor.prototypeToken.disposition === -1) {
-// 					blind = true
-// 				}
-
-// 				switch (actor.type) {
-// 					case "character":
-// 						actor.pushRoll(actor, reRoll, hostile, blind, message)
-// 						break
-// 					default:
-// 						return
-// 				}
-// 				// }
-// 			}
-// 		})
-// 	}
-// })
-
 // Register the settings for the Year Zero Engine: Combat module.
 Hooks.once("yzeCombatReady", (yzec) =>
   yzec.register({
@@ -589,18 +552,41 @@ function rollItemMacro(itemUuid) {
     type: "Item",
     uuid: itemUuid,
   };
-  // Load the item from the uuid.
-  Item.fromDropData(dropData).then((item) => {
-    // Determine if the item loaded and if it's an owned item.
-    if (!item || !item.parent) {
-      const itemName = item?.name ?? itemUuid;
-      return ui.notifications.warn(`Could not find item ${itemName}. You may need to delete and recreate this macro.`);
-    }
-
-    // Trigger the item roll
-    item.roll();
-  });
+  let dataset = "";
+  let actorID =
+    // Load the item from the uuid.
+    Item.fromDropData(dropData).then((item) => {
+      // Determine if the item loaded and if it's an owned item.
+      if (!item || !item.parent) {
+        const itemName = item?.name ?? itemUuid;
+        return ui.notifications.warn(`Could not find item ${itemName}. You may need to delete and recreate this macro.`);
+      }
+      const stripActor = itemUuid.split(/[.]/gi);
+      const actorID = stripActor[1];
+      const targetActor = game.actors.get(actorID);
+      dataset = {
+        action: "RollItem",
+        item: item.name,
+        itemId: item.id,
+        mod: "",
+        roll: "",
+      };
+      if (item.type === "weapon" || item.type === "spacecraftweapons") {
+        // Trigger the item roll
+        if (item.system.header.type.value === "1" && item.system.attributes.rounds.value <= 0) {
+          const chatMessage =
+            `<div class="chatBG" + ${actorID} "><span class="warnblink alienchatred"; style="font-weight: bold; font-size: larger">` +
+            game.i18n.localize("ALIENRPG.noAmmo") +
+            "</span></div>";
+          targetActor.createChatMessage(chatMessage, actorID);
+        } else {
+          // Trigger the item roll
+          item.roll(false, dataset);
+        }
+      }
+    });
 }
+
 async function showReleaseNotes() {
   if (game.user.isGM) {
     try {

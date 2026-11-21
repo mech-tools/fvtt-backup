@@ -33,6 +33,12 @@
             "CHARACTER_NAME": "Character Name"
         },
         "CHARACTER": {
+            "ASTRAL_STATE": {
+                "LABEL": "Astral State",
+                "PHYSICAL": "Physical",
+                "PERCEPTION": "Astral Perception",
+                "PROJECTION": "Astral Projection"
+            },
             "SECTION": {
                 "IDENTITY": "Identity",
                 "ATTRIBUTES": "Attributes",
@@ -105,7 +111,7 @@
             "REMOVE_EFFECT": "Remove this effect",
             "NO_NARRATIVE_EFFECTS": "No narrative effects. Click the button above to add one.",
             "RR_LIST": "Risk Reduction List",
-            "RR_LIST_HINT": "Risk reduction applied to all drone rolls",
+            "RR_LIST_HINT": "A targeted RR (skill, specialization, attribute) benefits the drone owner's rolls; an untargeted RR applies to the drone's own rolls",
             "CONTROL_MODE": {
                 "LABEL": "Control Mode",
                 "AUTONOMOUS": "Autonomous",
@@ -340,7 +346,7 @@
             "ADD_ITEMS": "Add items",
             "SKILLS": "Skills",
             "SPECIALIZATIONS": "Specializations",
-            "FEATS": "Feats",
+            "FEATS": "Other",
             "PLACEHOLDER": "Search...",
             "PLACEHOLDER_SKILL": "Search for a skill...",
             "PLACEHOLDER_SPECIALIZATION": "Search for a specialization...",
@@ -1225,7 +1231,7 @@
             "GRANTS_NARRATION": "Grants a narration",
             "ACTION": "action",
             "ACTIONS": "actions",
-            "ANARCHY_POINTS": "anarchy point(s)",
+            "ANARCHY_POINTS": "edge points",
             "SUSTAINED_SPELLS": "sustained spell(s)",
             "SUMMONED_SPIRITS": "summoned spirit(s)",
             "ASTRAL_PERCEPTION": "Astral perception",

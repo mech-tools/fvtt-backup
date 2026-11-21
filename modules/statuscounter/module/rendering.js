@@ -74,7 +74,7 @@ export const extendCombatTracker = function (html) {
             } else if (counter.displayDuration) {
                 wrapper.insertAdjacentHTML(
                     "beforeend",
-                    `<div class='status-icon-counter' style='color: #${durationColor};'>${counter.displayDuration}</div>`,
+                    `<div class='status-icon-counter' style='color: #${durationColor};'>${counter.renderedDuration}</div>`,
                 );
             }
         });
@@ -113,7 +113,7 @@ function drawEffectCounters(token) {
         if (!counter) continue;
 
         const { visible, displayDuration } = counter;
-        const hasDuration = displayDuration != null;
+        const hasDuration = displayDuration !== null;
         if (visible) token.effectCounters.addChild(createCounterValue(counter, sprite, hasDuration));
         if (hasDuration) token.effectCounters.addChild(createCounterDuration(counter, sprite, visible));
     }
@@ -147,14 +147,14 @@ function createCounterValue(counter, effectIcon, double) {
  * @returns {PIXI.Text} The PIXI object representing the duration.
  */
 function createCounterDuration(counter, effectIcon, double) {
-    const durationText = new PIXI.Text(counter.displayDuration, getScaledFont(counter, effectIcon.height, double, true));
+    const durationText = new PIXI.Text(counter.renderedDuration, getScaledFont(counter, effectIcon.height, double, true));
     durationText.anchor.set(0, 0);
 
     const sizeRatio = effectIcon.height / 20;
     durationText.x = effectIcon.x - sizeRatio;
     durationText.y = effectIcon.y - 5.5 * sizeRatio; // Aligning to top requires an extra 1.5px offset.
     durationText.resolution = Math.max(1, 1 / sizeRatio * 1.5);
-    return durationText; 0
+    return durationText;
 }
 
 /**

@@ -1,96 +1,36 @@
 {
-	"Shadowrun6ActorSheetNPC": "Grunty",
-	"shadowrun6-eden": {
-    "Shadowrun6ActorSheetPC": "Fiche PJ SR6",
-    "Shadowrun6ActorSheetNPC": "Fiche PNJ SR6",
-    "Shadowrun6ActorSheetVehicle": "Fiche Véhicule SR6",
-    "SR6ItemSheet": "Fiche Objet SR6",
-    "SR6ActiveEffectConfig": "Fiche de configuration d'effet SR6",
-    "PDFSheet": "Fiche PDF en lecture seule"
-  },
-  "PDFSheet.no_src": "Commencez par modifier la configuration de la fiche pour la fiche PDF par défaut, configurez l'URL PDF, puis repassez à la configuration de la fiche PDF en lecture seule.",
-  "SYSTEM": {
-    "Sidebar": {
-      "readme": "Patreon",
-      "bugs": "Report de bug",
-      "release_notes": "Notes de mise à jour"
-    }
-  },
-  "PDF": {
-    "folder": "Shadowrun 6e Rules",
-    "page_abbr": "p.",
-    "book": {
-      "astral_ways": "Astral Ways",
-      "bestial_nature": "Bestial Nature",
-      "body_shop": "Body Shop",
-      "collapsing_now": "Collapsing Now",
-      "companion": "Sixth World Companion",
-      "core": "Core Rulebook",
-      "core_seattle": "Core Rulebook Seattle Ed",
-      "core_berlin": "Core Rulebook Berlin Ed",
-      "de_alpen": "Datapuls Alpen",
-      "de_berlin2080": "Berlin 2080",
-      "de_bundeswehr": "Datapuls Bundeswehr",
-      "de_feuerlaeufer": "Datapuls Feuerlaeufer",
-      "de_other": "Sonstige Quellen aus DE",
-      "de_piraten": "Datapuls Piraten der Deutschen Bucht",
-      "de_revierbericht": "Revierbericht",
-      "de_sota2081": "Datapuls SOTA2081",
-      "de_sota2082": "Datapuls SOTA2082",
-      "de_sota2083": "Datapuls SOTA2083",
-      "de_westphalen": "Datapuls Westphalen",
-      "dealers_of_death": "Dealers of Death",
-      "double_clutch": "Double Clutch",
-      "emerald": "Emerald City",
-      "firing_squad": "Firing Squad",
-      "hack_slash": "Hack & Slash",
-      "kechibi": "Kechibi Code",
-      "krime": "Krime Katalog",
-      "lofwyr": "Lofwyr's Legions",
-      "no_future": "No Future",
-      "power_plays": "Power Plays",
-      "shadow_cast": "Shadow Cast",
-      "sif_new_orleans": "New Orleans",
-      "slip_streams": "Slip Streams",
-      "smooth_operations": "Smooth Operations",
-      "street_wyrd": "Street Wyrd",
-      "tarnished_star": "Tarnished Star"
-    },
-    "code": {
-      "astral_ways": "AW",
-      "bestial_nature": "BEST",
-      "body_shop": "BS",
-      "collapsing_now": "COLL",
-      "companion": "6WC",
-      "core": "Core",
-      "de_alpen": "Alpen",
-      "de_berlin2080": "B2080",
-      "de_bundeswehr": "Bundeswehr",
-      "de_feuerlaeufer": "FEUERL",
-      "de_other": "Sonstiges DE",
-      "de_piraten": "PIR",
-      "de_revierbericht": "Revier",
-      "de_sota2081": "SOTA2081",
-      "de_sota2082": "SOTA2082",
-      "de_sota2083": "SOTA2083",
-      "de_westphalen": "Westphalen",
-      "dealers_of_death": "DD",
-      "double_clutch": "DC",
-      "emerald": "Emerald",
-      "firing_squad": "FS",
-      "hack_slash": "HnS",
-      "kechibi": "KC",
-      "krime": "KK",
-      "lofwyr": "LL",
-      "no_future": "NF",
-      "power_plays": "PP",
-      "shadow_cast": "SC",
-      "sif_new_orleans": "New Orleans",
-      "slip_streams": "SLIP",
-      "smooth_operations": "SO",
-      "street_wyrd": "WYRD",
-      "tarnished_star": "TS"
-    }
+  "TYPES":{
+  		"Actor": {
+    		"Critter": "Créature",
+    		"NPC": "Homme de main/PNJ",
+    		"Player": "Personnage Joueur",
+    		"Spirit": "Esprit",
+    		"Vehicle": "Véhicule/Drone",
+        "sprite": "Sprite",
+        "host": "Serveur"
+  		},
+  		"Item": {
+    		"adeptpower": "Pouvoir d'adepte",
+    		"critterpower": "Pouvoir de créature",
+    		"complexform": "Forme complexe",
+    		"spritepower": "Pouvoir d'esprit",
+    		"contact" : "Contact",
+    		"echo": "Écho",
+        "focus": "Focus",
+    		"gear": "Équipement",
+    		"lifestyle" : "Style de vie",
+    		"martialartstyle": "Style d'arts martiaux",
+    		"martialarttech": "Technique d'arts martiaux",
+    		"metamagic": "Métamagie",
+    		"quality": "Trait",
+    		"ritual": "Rituel",
+    		"sin" : "SIN",
+    		"skill": "Langue/Connaissance",
+        "software": "Logiciel",
+    		"spell": "Sort",
+    		"weapon": "Arme",
+    		"mod": "Mod. d'équipement"
+  	}
   },
   "ACTOR": {
     "TypeCritter": "Créature",
@@ -117,40 +57,102 @@
     "TypeSpell": "Sort",
     "TypeWeapon": "Arme"
   },
+  "SYSTEM": {
+    "Sidebar": {
+      "readme": "Patreon",
+      "bugs": "Rapport de bug",
+      "release_notes": "Changelog"
+    }
+  },
+	"shadowrun6-eden": {
+    "Shadowrun6ActorSheetPC": "Fiche PJ SR6",
+    "Shadowrun6ActorSheetNPC": "Fiche PNJ SR6",
+    "Shadowrun6ActorSheetVehicle": "Fiche Véhicule SR6",
+    "SR6ItemSheet": "Fiche Objet SR6",
+    "SR6ActiveEffectConfig": "Fiche de configuration d'effet SR6",
+    "PDFSheet": "Fiche PDF en lecture seule"
+  },
+  "PDFSheet.no_src": "Commencez par modifier la configuration de la fiche pour la fiche PDF par défaut, configurez l'URL PDF, puis repassez à la configuration de la fiche PDF en lecture seule.",
+  "PDF": {
+    "folder": "Règles Shadowrun 6e",
+    "page_abbr": "p.",
+    "book": {
+      "astral_ways": "Hantise Astrale",
+      "bestial_nature": "Nature Bestiale",
+      "body_shop": "Corps à la carte",
+      "collapsing_now": "Menaces Imminentes",
+      "companion": "Compagnon du Sixième Monde",
+      "core": "Livre de base",
+      "core_seattle": "Livre de base Édition Seattle",
+      "core_berlin": "Livre de base Édition Berlin",
+      "de_alpen": "Datapuls Alpes",
+      "de_berlin2080": "Berlin 2080",
+      "de_bundeswehr": "Datapuls Bundeswehr",
+      "de_feuerlaeufer": "Datapuls Marcheurs de feu",
+      "de_other": "Autres sources allemandes",
+      "de_piraten": "Datapuls Pirates de la Baie Allemande",
+      "de_revierbericht": "Rapport du Revier",
+      "de_sota2081": "Datapuls SOTA 2081",
+      "de_sota2082": "Datapuls SOTA 2082",
+      "de_sota2083": "Datapuls SOTA 2083",
+      "de_westphalen": "Datapuls Westphalie",
+      "dealers_of_death": "Marchands de Mort",
+      "double_clutch": "À Tombeau Ouvert",
+      "emerald": "Seattle, Cité d'Émeraude",
+      "firing_squad": "Feu Nourri",
+      "hack_slash": "Hacker Vaillant",
+      "kechibi": "Code Kechibi",
+      "krime": "Krime Katalog",
+      "lofwyr": "Les Légions de Lofwyr",
+      "no_future": "No Future",
+      "power_plays": "Jeux de Pouvoir",
+      "shadow_cast": "Ombres Portées",
+      "sif_new_orleans": "La Nouvelle-Orléans",
+      "slip_streams": "Réalité à la dérive",
+      "smooth_operations": "Opérations Sans Accroc",
+      "street_wyrd": "Voies Occultes",
+      "tarnished_star": "Étoile Ternie"
+    },
+    "code": {
+      "astral_ways": "HA",
+      "bestial_nature": "NAT",
+      "body_shop": "CC",
+      "collapsing_now": "MI",
+      "companion": "C6M",
+      "core": "Ldb",
+      "de_alpen": "Alpes",
+      "de_berlin2080": "B2080",
+      "de_bundeswehr": "Bundeswehr",
+      "de_feuerlaeufer": "FEUERL",
+      "de_other": "Autres DE",
+      "de_piraten": "PIR",
+      "de_revierbericht": "Revier",
+      "de_sota2081": "SOTA2081",
+      "de_sota2082": "SOTA2082",
+      "de_sota2083": "SOTA2083",
+      "de_westphalen": "Westphalie",
+      "dealers_of_death": "MM",
+      "double_clutch": "ATO",
+      "emerald": "CE",
+      "firing_squad": "FN",
+      "hack_slash": "HV",
+      "kechibi": "CK",
+      "krime": "KK",
+      "lofwyr": "LL",
+      "no_future": "NF",
+      "power_plays": "JP",
+      "shadow_cast": "OP",
+      "sif_new_orleans": "NO",
+      "slip_streams": "RD",
+      "smooth_operations": "OSA",
+      "street_wyrd": "VO",
+      "tarnished_star": "ET"
+    }
+  },
+	"Shadowrun6ActorSheetNPC": "Hommes de main",
   "QUALITY_CATEGORIES":{
     "ADVANTAGE": "Avantage",
     "DISADVANTAGE": "Désavantage"
-  },
-  "TYPES":{
-  		"Actor": {
-    		"Critter": "Créature",
-    		"NPC": "PNJ",
-    		"Player": "Personnage Joueur",
-    		"Spirit": "Esprit",
-    		"Vehicle": "Véhicule/Drone",
-        "sprite": "Sprite"
-  		},
-  		"Item": {
-    		"adeptpower": "Pouvoir d'adepte",
-    		"critterpower": "Pouvoir de créature",
-    		"complexform": "Forme complexe",
-    		"contact" : "Contact",
-    		"echo": "Écho",
-        "focus": "Focus",
-    		"gear": "Équipement",
-    		"lifestyle" : "Style de vie",
-    		"martialartstyle": "Style d'arts martiaux",
-    		"martialarttech": "Technique d'arts martiaux",
-    		"metamagic": "Métamagie",
-    		"quality": "Trait",
-    		"ritual": "Rituel",
-    		"sin" : "SIN",
-    		"skill": "Langue/Connaissance",
-        "software": "Logiciel",
-    		"spell": "Sort",
-    		"weapon": "Arme",
-    		"mod": "Mod. d'équipement"
-  	}
   },
   "attrib": {
     "agi": "Agilité",
@@ -164,13 +166,14 @@
     "edg": "Atout",
     "edg_short": "ATO",
     "ess": "Essence",
+    "essence": "Essence",
     "ess_short": "ESS",
     "ini": "Initiative",
-    "ini_short": "INI",
+    "ini_short": "INI.",
     "inia": "Initiative Astrale",
-    "inia_short": "INI AS.",
+    "inia_short": "INI. AS.",
     "inim": "Initiative Matricielle",
-    "inim_short": "INI MA.",
+    "inim_short": "INI. MA.",
     "int": "Intuition",
     "int_short": "INT",
     "log": "Logique",
@@ -185,7 +188,16 @@
     "str_short": "FOR",
     "wil": "Volonté",
     "wil_short": "VOL",
-    "max_augment": "Votre modificateur d'augmentation est supérieur à 4. Un maximum de 4 est appliqué à votre attribut."
+    "max_augment": "Votre modificateur d'augmentation est supérieur à 4. Un maximum de 4 est appliqué à votre attribut.",
+    "initiation": "Initiation",
+    "submersion": "Submersion",
+    "a": "Attaque",
+    "s": "Corruption",
+    "d": "Traitement de données",
+    "f": "Firewall",
+    "deviceRating": "Indice d'Appareil",
+    "encryptionRating": "Indice de Chiffrement"
+
   },
   "skill": {
     "astral": "Astral",
@@ -221,7 +233,7 @@
       "metatype": "Métatype",
       "name": "Nom",
       "nav": {
-        "basics": "Bases",
+        "basics": "Général",
         "biography": "Biographie",
         "combat": "Combat",
         "description": "Description",
@@ -231,7 +243,8 @@
         "matrix": "Matrice",
         "overview": "Aperçu",
         "skills": "Compétences",
-        "vehicles": "Véhicules"
+        "vehicles": "Véhicules",
+        "main": "Principal"
       },
       "skills": "Compétences",
       "spells": "Sorts"
@@ -303,7 +316,9 @@
       "spells_direct": "Défense : Sorts direct",
       "spells_indirect": "Défense : Sorts indirects",
       "spells_other": "Défense : Autres sorts",
-      "toxin": "Résistance aux toxines"
+      "toxin": "Résistance aux toxines",
+      "special": "Applique également un état à un niveau égal aux succès nets.",
+      "vehicle": "Défense contre les attaques et les collisions"
     },
     "defense_rating": {
       "label":  "Score défensif",
@@ -326,8 +341,8 @@
       "memory": "Mémoire",
       "matrix_perception": "Percéption matricielle",
       "heal": {
-          "physical": "Soin dégâts physique",
-          "stun": "Soin dégâts étourdissant"
+          "physical": "Soin dommages physique",
+          "stun": "Soin dommages étourdissant"
       }
     },
     "edge_action": {
@@ -448,6 +463,7 @@
         "MACHINE_PISTOLS": "Pistolets automatiques",
         "MAGICAL_FORMULA": "Formule magique",
         "MAGIC_SUPPLIES": "Articles magiques",
+        "MAGIC_LODGE": "Loge Magique",
         "MICRODONES": "Microdrones",
         "MINIDRONES": "Minidrones",
         "MEDIUM_DRONES": "Drones de taille moyenne",
@@ -525,6 +541,7 @@
         "DATATERM": "Terminal de donnée",
         "CYBERTERM": "Terminal cyber",
         "BTLS": "BTL",
+        "FILE_STORAGE": "Stockage de fichiers",
         "TASERS": "Tasers",
         "THROWERS": "Lance-grenades",
         "THROWING": "Armes de jet",
@@ -593,16 +610,16 @@
       "availability": "Disp.",
       "capacity": "Capacité",
       "category": "Catégorie",
-      "damage": "Dégâts",
+      "damage": "dommages",
       "defencerating": "Score Déf.",
       "description": "Description",
       "essence": "Essence",
       "feature": "Fonctionalités",
       "firemode": {
-        "BF": "Tir en Rafale",
-        "FA": "Tir Automatique",
+        "SS": "Coup par Coup",
         "SA": "Semi-Automatique",
-        "SS": "Coup par Coup"
+        "BF": "Tir en Rafale",
+        "FA": "Tir Automatique"
       },
       "mastyle": {
         "category": {
@@ -614,10 +631,10 @@
         }
       },
       "mode": "Modes",
+      "mode_ss": "CC",
+      "mode_sa": "SA",
       "mode_bf": "TR",
       "mode_fa": "TA",
-      "mode_sa": "SA",
-      "mode_ss": "CC",
       "mode_fa_1m": "Rayon de 1m",
       "mode_fa_2m": "Rayon de 2m",
       "mode_fa_3m": "Rayon de 3m",
@@ -665,7 +682,8 @@
       "WEAPON_CLOSE_COMBAT": "Arme de mêlée",
       "WEAPON_FIREARMS": "Arme à Feu",
       "WEAPON_RANGED": "Arme de jet/trait",
-      "WEAPON_SPECIAL": "Arme spéciale"
+      "WEAPON_SPECIAL": "Arme spéciale",
+      "IC": "CI"
     },
     "label": {
       "accessories": "Accessoires",
@@ -702,7 +720,7 @@
       "devicerating.short": "I",
       "devicerating.long": "Indice d'Appareil",
       "d6": "D6",
-      "damage": "Dégâts",
+      "damage": "dommages",
       "damage_short": "Dég.",
       "defense": "Défense",
       "defense_against": "Défense contre",
@@ -728,6 +746,7 @@
       "legality.legal.long": "Légal",
       "level": "Niveau",
       "mages": "Magiciens",
+      "MagicalGoods": "Biens magiques",
       "matrixMonitor": "Moniteur matriciel",
       "max": "Maximum",
       "mode_of_operation": "Mode de fonctionnement",
@@ -770,205 +789,500 @@
       "high": "Élevé",
       "luxury": "Luxueux"
     },
-    "matrix": {
+    "action": {
+      "activate_focus": {
+        "name": "Activer/Désactiver un focus",
+        "hint": "Active ou désactive un focus auquel vous êtes lié. Action mineure (I). Voir p. 157, SR6 (VF)."
+      },
+      "avoid_incoming": {
+        "name": "Éviter",
+        "hint": "Lancez Réaction + Athlétisme – Malus d'évitement et déplacez-vous d'un nombre de mètres égal à vos succès dans la direction choisie. Vous subissez l'état À terre. Une seule action parmi Éviter, Se déplacer ou Sprinter peut être utilisée par tour."
+      },
+      "block": {
+        "name": "Bloquer",
+        "hint": "Ajoutez votre compétence Combat rapproché à un test de défense au corps à corps ce tour-ci. Action mineure (L)."
+      },
+      "call_a_shot": {
+        "name": "Cibler",
+        "hint": "Votre prochaine attaque gagne +2 VD mais subit un malus de –4 dés à votre réserve."
+      },
+      "change_device_mode": {
+        "name": "Changer le mode d'un appareil",
+        "hint": "Change le mode d'un appareil connecté via une interface neurale directe (IND)."
+      },
+      "command_drone": {
+        "name": "Commander un drone",
+        "hint": "Donne un ordre à un drone ou un groupe de drones connectés à votre console de commande pour rigger (CCR)."
+      },
+      "command_spirit": {
+        "name": "Commander un esprit",
+        "hint": "Demande un service à un esprit ou un groupe d’esprits sous votre contrôle. Voir p. 157, SR6 (VF)."
+      },
+      "dismiss_spirit": {
+        "name": "Renvoyer l'esprit",
+        "hint": "Libère un esprit de son service en le renvoyant vers son métaplan d'origine."
+      },
+      "dodge": {
+        "name": "Esquiver",
+        "hint": "Ajoute votre compétence Athlétisme à un unique test de défense en combat ce tour-ci."
+      },
+      "drop_object": {
+        "name": "Lâcher un objet",
+        "hint": "Lâchez l'objet que vous tenez en main."
+      },
+      "drop_prone": {
+        "name": "Se coucher",
+        "hint": "Subissez l’état À terre. Voir p. 55, SR6 (VF)."
+      },
+      "hit_the_dirt": {
+        "name": "Se jeter par terre",
+        "hint": "Obtenez rapidement l'état À terre. Voir p. 55, SR6 (VF)."
+      },
+      "intercept": {
+        "name": "Intercepter",
+        "hint": "Si une cible est à portée proche et que vous avez une action majeure non utilisée, effectuez une attaque en dehors de votre tour."
+      },
+      "move": {
+        "name": "Se déplacer",
+        "hint": "Déplacez-vous jusqu'à 10 mètres. Une seule action parmi Éviter, Se déplacer ou Sprinter peut être utilisée par tour."
+      },
+      "multiple_attacks": {
+        "name": "Attaques multiples",
+        "hint": "Répartissez votre prochaine attaque entre plusieurs cibles en divisant votre réserve de dés."
+      },
+      "quick_draw": {
+        "name": "Dégainer rapidement",
+        "hint": "Dégainez une arme instantanément si vous possédez l’équipement, le trait ou l’augmentation requis."
+      },
+      "reload_smartgun": {
+        "name": "Recharger un smartgun",
+        "hint": "Rechargez une arme équipée d'un smartlink. Action mineure (I). Voir p. 47, SR6 (VF)."
+      },
+      "shift_perception": {
+        "name": "Modifier sa perception",
+        "hint": "Basculez entre le monde physique et la perception astrale. Action mineure (I). Voir p. 162, SR6 (VF)."
+      },
+      "stand_up": {
+        "name": "Se relever",
+        "hint": "Relevez-vous et retirez l'état À terre. Action mineure (I). Voir p. 48, SR6 (VF)."
+      },
+      "take_aim": {
+        "name": "Ajuster",
+        "hint": "Gagnez +1 dé pour une prochaine attaque (une seule fois par round), cumulable jusqu'à votre score de Volonté. Le bonus est perdu s'il n'est pas suivi d'une attaque. Action mineure (I). Voir p. 45, SR6 (VF)."
+      },
+      "take_cover": {
+        "name": "Se mettre à couvert",
+        "hint": "Obtenez l'état Couvert I à Couvert IV. Action mineure (I). Voir p. 55, SR6 (VF)."
+      },
+      "trip": {
+        "name": "Faire trébucher",
+        "hint": "Force la cible à effectuer un test d'Athlétisme + Agilité avec un seuil de (VD – 2) ou à subir l'état À terre. Action mineure (I). Voir p. 46, SR6 (VF)."
+      },
+      "assist": {
+        "name": "Assister",
+        "hint": "Contribuez à un test d'équipe. Vos succès deviennent des dés bonus pour le meneur. Action majeure (L). Voir p. 40, SR6 (VF)."
+      },
+      "astral_projection": {
+        "name": "Se projeter dans l'astral",
+        "hint": "Projetez votre âme dans l'espace astral. Action majeure (I). Voir p. 162, SR6 (VF)."
+      },
+      "attack": {
+        "name": "Attaquer",
+        "hint": "Portez une attaque. Voir les onglets Combat, Magie ou Matrice pour les types d'attaques. Action majeure (I)."
+      },
+      "banish_spirit": {
+        "name": "Bannir un esprit",
+        "hint": "Réduisez les services d'un esprit invoqué par un test de Conjuration + Magie opposé à (Puissance × 2). Action majeure (I). Voir p. 157, SR6 (VF)."
+      },
+      "cast_spell": {
+        "name": "Lancer un sort",
+        "hint": "Lancez un sort. Action majeure (I). Voir l'onglet Magie."
+      },
+      "cleanse": {
+        "name": "Purifier",
+        "hint": "Supprimez une heure de dissipation naturelle de la signature astrale d'un effet magique. Peut être répété. Action majeure (I). Voir p. 162, SR6 (VF)."
+      },
+      "counterspell": {
+        "name": "Contrer un sort",
+        "hint": "Réduisez les succès d'un sort maintenu ou accordez des dés bonus à la défense magique dans un rayon de 2 mètres. Action majeure (L). Voir p. 152, SR6 (VF)."
+      },
+      "full_defense": {
+        "name": "Défense totale",
+        "hint": "Ajoutez votre Volonté à vos tests de défense jusqu’à la fin du round de combat. Action majeure (L). Voir p. 48, SR6 (VF)."
+      },
+      "manifest": {
+        "name": "Se manifester",
+        "hint": "Fait apparaître votre forme astrale sous forme spectrale dans le monde physique. Action majeure (I). Voir p. 163, SR6 (VF)."
+      },
+      "observe_in_detail": {
+        "name": "Observer attentivement",
+        "hint": "Effectuez un test de Perception + Intuition ou d'Observation astrale + Intuition pour examiner quelque chose en détail. Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "pick_up_put_down_object": {
+        "name": "Ramasser/poser un objet",
+        "hint": "Ramassez ou posez un objet avec précaution. Si l’objet ramassé est une arme, elle est alors prête à être utilisée. Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "ready_weapon": {
+        "name": "Préparer une arme",
+        "hint": "Préparez une arme pour le combat. Vous pouvez préparer un nombre de petites armes égal à votre score d'Agilité. Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "reload_weapon": {
+        "name": "Recharger une arme",
+        "hint": "Rechargez une arme sans smartlink ou dont le smartlink est désactivé. Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "rigger_jump_in": {
+        "name": "Plonger (rigger)",
+        "hint": "Prenez le contrôle direct d'un véhicule ou d'un drone adapté au rigging à l'aide d'un câblage de contrôle (CCV). Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "sprint": {
+        "name": "Sprinter",
+        "hint": "Déplacez-vous de 15 mètres plus 1 mètre par succès à un test d’Athlétisme + Agilité. Une seule action parmi Éviter, Se déplacer ou Sprinter peut être utilisée par tour. Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "summon_spirit": {
+        "name": "Invoquer un esprit",
+        "hint": "Invoquez un esprit par un test de Conjuration + Magie opposé à (Puissance × 2). Action majeure (I). Voir p. 150, SR6 (VF)."
+      },
+      "use_simple_device": {
+        "name": "Utiliser un appareil simple",
+        "hint": "Actionnez un appareil simple qui n'est pas connecté via une interface neurale directe (IND). Action majeure (I). Voir p. 48, SR6 (VF)."
+      },
+      "use_skill": {
+        "name": "Utiliser une compétence",
+        "hint": "Utilisez n’importe quelle compétence appropriée. Action majeure (I). Voir l'onglet Compétences et p. 48, SR6 (VF)."
+      },
+      "thread_form": {
+        "name": "Tisser une forme complexe",
+        "hint": "Tissez une forme complexe dans la Matrice en utilisant la compétence Électronique. Action majeure (I). Voir l'onglet Matrice et p. 191, SR6 (VF)."
+      },
+      "compile_sprite": {
+        "name": "Compiler un sprite",
+        "hint": "Compilez un sprite dans la Matrice en utilisant la compétence Technomancie. Action majeure (I). Voir p. 193, SR6 (VF)."
+      }
+    },
+    "matrix": {"reference.title": "Section de référence",
+      "reference.tooltip": "<p>Cette section sert principalement à consulter quelles capacités matricielles sont possibles selon les différents niveaux d'accès, pour une utilisation en jeu de rôle libre.</p><p>Reportez-vous au bouton Opérations matricielles dans la section PAN des personnages cibles pour les actions matricielles effectuées sur des appareils.</p>",
+      "targetActor.title": "Cibler l'acteur",
+      "targetActor.macro": "Ouvrir le persona matriciel de la cible",
+      "targetActor.tooltip": "<p>Ouvre la fiche en vue limitée de votre cible. Cela affiche son persona matriciel si elle est présente dans la Matrice via la RA ou la RV.</p><p>Vous pouvez cibler ou décibler un jeton en le survolant avec votre souris et en appuyant sur la touche T de votre clavier.</p>",
+      "target_persona.title": "Ciblage du persona",
+      "target_persona.tooltip": "<p>Cette section présente les actions matricielles qui peuvent cibler directement le persona.</p><p>Reportez-vous au bouton Opérations matricielles dans la section PAN des personnages cibles pour les actions matricielles effectuées sur des appareils.</p>",
       "accessLevel": {
         "outsider": "INVITÉ",
         "user": "UTILISATEUR",
-        "admin": "ADMINISTRATEUR"
+        "admin": "ADMIN",
+        "tooltip_sheetOwner_true": "Niveau d'accès de {name} à l'appareil {device}",
+        "tooltip_sheetOwner_false": "Votre niveau d'accès à l'appareil cible {device}",
+        "switch": "Cliquer pour changer de niveau d'accès et voir quelles actions matricielles sont disponibles.",
+        "switch_persona": "<p>Ceci est votre niveau d'accès actuel à ce persona.</p>",
+        "access_level_device": "<p>Ceci est votre niveau d'accès actuel à cet appareil.</p><p>Vous pouvez obtenir un niveau d'accès différent après avoir utilisé <em>Utiliser une backdoor</em>, <em>Forcer l'accès</em> ou <em>Exploiter une backdoor connue</em>.</p>",
+        "access_level_device_admin": "<p>Ceci est votre niveau d'accès actuel à cet appareil.</p><p>"
       },
       "device": {
-        "enable": "Activer le périphérique matriciel",
-        "disable": "Désactiver le périphérique matriciel"
-      }
+        "enable": "Cliquez pour utiliser cet appareil pour accéder à la Matrice.",
+        "disable": "Cliquez pour ne pas utiliser cet appareil pour accéder à la Matrice.",
+        "isOffline": "L'appareil n'est pas en ligne sur la Matrice car il est brické ou désactivé.",
+        "unable": "<p>Impossible d'activer cet appareil car :</p><ul><li>Un autre appareil génère déjà ces attributs matriciels.</li><li>C'est un cyberdeck et vous avez déjà activé une CCR.</li><li>C'est une CCR et vous avez déjà activé un cyberdeck.</li></ul>",
+        "online": "EN LIGNE",
+        "offline": "HORS LIGNE",
+        "isAccessDevice": "<p>Ceci est un appareil d'accès à la Matrice.</p><p>Activez ou désactivez cet appareil sur votre fiche de personnage (onglet Matrice).</p>"
+    },
+    "open_operations": "Démarrer les opérations matricielles sur {item}.",
+    "icon": "Icône",
+    "persona.initiating": "Persona initiateur",
+    "persona.defending": "Persona défenseur",
+    "chat.initiating": "initialisation",
+    "chat.validating": "validation",
+    "chat.defend": "défense",
+    "roll.defended.success": "Vous vous êtes défendu avec succès contre l’événement matriciel.",
+    "roll.defended.failed": "Vous avez échoué à vous défendre contre l’événement matriciel.",
+    "linkedAttr.modifier.a": "Cette action matricielle est liée à l’Attaque et son score est inférieur à votre Corruption. Vous subissez un malus à votre réserve de dés.",
+    "linkedAttr.modifier.s": "Cette action matricielle est liée à la Corruption et son score est inférieur à votre Attaque. Vous subissez un malus à votre réserve de dés.",
+    "matrix_damage.short": "MATR",
+    "failedSoak": "L’icône subit des dommages",
+    "no_target": "Cette action matricielle dispose d’un flux de test automatisé si vous ciblez une icône matricielle spécifique au lieu de la lancer depuis votre section de référence."
     },
     "matrixaction": {
       "backdoor_entry": {
         "name": "Utiliser une backdoor",
-        "hint": "Obtenir un accès administrateur à un hôte ou à un appareil de manière sournoise. Tout d'abord, Sondez l'accès sur la cible et si vous réussissez, ajoutez les résultats nets comme bonus à ce dé."
+        "hint": "Utilisez une backdoor créée par une action de Sonder l'accès réussie pour obtenir un accès Administrateur à un serveur, un appareil ou une zone de la Matrice. Les succès nets de Sonder l'accès s'ajoutent à ce test ; la réussite n'est pas considérée comme un accès Administrateur illégal, tandis qu'un échec supprime la backdoor sans déclencher d'alarme, bien que votre Score de Surveillance augmente tout de même.",
+        "onSuccess.span": "vous vous infiltrez par la backdoor que vous avez trouvée.",
+        "onSuccess.button": "Encourager le decker",
+        "onFailure.span": "le piratage est trop difficile pour vous",
+        "onFailure.button": "Dire au decker de faire mieux",
+        "onSuccesfulDefense.span": "antivirus lancé",
+        "onSuccesfulDefense.button": "Féliciter le défenseur",
+        "onFailedDefense.span": "entré via la backdoor",
+        "onFailedDefense.button": "Appliquer le niveau d'accès ADMIN"
       },
       "brute_force": {
-        "name": "Forcer l'accès",
-        "hint": "Tenter d'obtenir un accès rapide en envoyant des spams à une cible. Lorsqu'il tente de passer directement du statut d'invité à celui d'admin, l'ennemi obtient deux dés de bonus et plus quatre points de défense - De quelque manière que ce soit, l'appareil sera alarmé."
+        "name": "Forcer l’accès",
+        "hint": "Attaquez directement un appareil pour obtenir un accès illicite rapide, mais la cible est toujours alertée et le score de DIEU s'accumule à chaque test. Aller directement à un accès Administrateur utilise la Volonté + (Firewall + 2) en défense et donne à la cible un bonus de +4 à son Score Défensif.",
+        "onClick": "<p>Voulez-vous obtenir un accès ADMINISTRATEUR sans obtenir d'abord un accès UTILISATEUR ?</p><p>Aller directement à un accès ADMINISTRATEUR utilise la Volonté + (Firewall + 2) en défense et donne à la cible un bonus de +4 à son Score Défensif.</p>",
+        "to_admin": "L'initiateur a choisi de Forcer l'accès directement vers le niveau d'accès ADMINISTRATEUR.",
+        "onFailedDefense.span": "forçage d'accès",
+        "onFailedDefense.button": "Appliquer le niveau d'accès"
       },
       "calibration": {
         "name": "Calibrage",
-        "hint": "Ajoutez 1 à l'initiative matricielle de vous et de vos coéquipiers (partageant un flux RA avec votre PAN) pour chaque 2 succès reçus. L'augmentation totale d'un Persona ne peut pas être supérieure à votre Traitement des données."
+        "hint": "Augmentez le score d’Initiative de vous-même et des membres de votre équipe partageant votre flux RA de 1 par tranche de 2 succès. Ce bonus ne peut pas dépasser votre Traitement de données, un seul Calibrage peut être actif à la fois, il diminue de 1 à chaque tour de combat, et vous pouvez le partager with un nombre d'utilisateurs allant jusqu'à votre indice d'appareil."
       },
       "change_icon": {
-        "name": "Changer son icône",
-        "hint": "Sélectionnez une icône et remplacez-la par une autre. Cela ne vous empêchera pas d'être retrouvé si quelqu'un tente de le faire."
+        "name": "Modifier une icône",
+        "hint": "Remplacez l’icône d’une cible par une icône que vous avez conçue ou copiée. Cela peut tromper les observateurs occasionnels, mais cela ne change pas ce que révèle la Perception matricielle."
       },
       "check_os": {
-        "name": "Vérifier son SS",
-        "hint": "Consultez votre score de surveillance. Ironiquement, cette action augmente également votre SS."
+        "name": "Vérifier son Score de Surveillance",
+        "hint": "Découvrez votre Score de Surveillance actuel en cas de test réussi."
       },
       "control_device": {
         "name": "Contrôler un appareil",
-        "hint": "Prenez le contrôle d'un appareil comme si vous en étiez le propriétaire, jusqu'à ce que vous quittiez l'appareil de votre plein gré, que vous l'éteigniez ou que quelqu'un d'autre vous fasse perdre le contrôle."
+        "hint": "Prenez le contrôle à distance prolongé d’un appareil et utilisez-le comme si vous en étiez le propriétaire, dans la limite de votre niveau d’accès actuel. Le contrôle dure jusqu’à ce que vous y renonziez ou que vous soyez éjecté, et échoue automatiquement contre un appareil dans lequel un rigger est actuellement plongé."
       },
       "crack_file": {
         "name": "Décrypter un fichier",
-        "hint": "Cette action permet de rendre lisible un fichier crypté."
+        "hint": "Supprimez la protection d'un fichier pour le rendre lisible."
       },
       "crash_program": {
         "name": "Planter un programme",
-        "hint": "Vérifiez quels sont les programmes exécutés par l'appareil de votre adversaire avec Percevoir de la Matrice, puis prenez cette action pour l'arrêter."
+        "hint": "Faites planter un programme en cours d’exécution sur l’appareil cible. Vous devez savoir quel programme cibler, généralement via la Perception matricielle ou en l’observant en action ; le programme ne peut pas être relancé tant que l’appareil n'a pas été rebooté."
       },
       "data_spike": {
         "name": "Pic de données",
-        "hint": "Il s'agit de l'attaque standard pour infliger des dégâts de matrice à un appareil ou à un personnage."
+        "hint": "Envoyez du code nuisible à un persona ou à un appareil afin de lui infliger des dommages matriciels égaux à la moitié de votre attribut d’Attaque (arrondie au supérieur) plus une case de dommages supplémentaire par succès net."
       },
       "disarm_data_bomb": {
         "name": "Désamorcer une bombe matricielle",
-        "hint": "Vous pouvez ainsi désarmer les bombes matricielles que vous avez détectées avec Perception Matricielle. Si vous ne réussissez pas à obtenir un résultat net, la bombe de matricielle explose."
+        "hint": "Désamorcez une bombe matricielle que vous avez détectée, généralement via l'action Percevoir la Matrice. Tout succès net permet de la neutraliser et de l'effacer ; sans succès net, la bombe matricielle s'active."
       },
       "device_lock": {
-        "name": "Verrouillage d'appareil",
-        "hint": "Empêche le propriétaire d'un appareil de couper la connexion d'un appareil à la matrice pendant succès nets rounds de combat. Peut être prolongé une fois en dépensant une action mineure."
+        "name": "Verrouillage d’appareil",
+        "hint": "Empêchez un appareil de se déconnecter ou de rebooter pendant un nombre de tours égal à vos succès nets. Une fois ce délai expiré, vous pouvez dépenser une action mineure pour prolonger le verrouillage d’un tour, mais une seule fois."
       },
       "denial_of_service": {
         "name": "Déni de service",
-        "hint": "Créez une pénalité pour tous les tests utilisant ce dispositif wifi en multipliant le nombre de succès net par deux."
+        "hint": "Polluez un appareil ou un persona actif sans fil avec du bruit, en appliquant un malus à la réserve de dés égal à vos succès nets x 2 à tous les tests effectués avec cet appareil jusqu'à la fin du prochain tour de combat."
       },
       "delayed_command": {
         "name": "Commande retardée",
-        "hint": "Envoyer une commande à un appareil avec un délai. En cas de succès, l'appareil reconnaîtra que la commande a été envoyée par son propriétaire. Une fois le délai écoulé, la commande sera exécutée, même si l'appareil a été coupé de la matrice. Un redémarrage avant l'exécution de la commande effacera celle-ci."
+        "hint": "Envoyez à un appareil une commande avec un délai d'exécution différé qu'il interprète comme provenant de son propriétaire. En cas de réussite, elle s'exécute après ce délai même si le mode sans fil est désactivé, mais un reboot avant l'exécution la supprime."
       },
       "edit_file": {
         "name": "Éditer un fichier",
-        "hint": "Cette action permet d'ajouter, d'éditer, de copier ou de supprimer un fichier. Lors d'un combat, l'ajout ou la modification d'un fichier nécessite une action pour chaque détail. Les fichiers cryptés ne peuvent pas être copiés."
+        "hint": "Créez, modifiez, copiez, supprimez ou protégez un fichier. Chaque action modifie un seul détail, les éditions en continu nécessitant une action par tour de combat. Les fichiers copiés deviennent les vôtres, les fichiers protégés ne peuvent pas être copiés, et une bombe matricielle se déclenche si elle n'est pas désamorcée en premier."
       },
       "encrypt_file": {
         "name": "Crypter un fichier",
-        "hint": "Cela rend un fichier illisible sans le décrypter au préalable. La valeur de cryptage est égale au résultat de ce jet."
+        "hint": "Protégez un fichier avec un indice de cryptage égal à vos succès à ce test, s'opposant aux futures tentatives de Décrypter un fichier."
       },
       "enter_host": {
-        "name": "Entrer/Sortir d'un serveur",
-        "hint": "Entrer dans un hôte ou le quitter."
+        "name": "Entrer/Sortir d’un serveur",
+        "hint": "Entrez dans un serveur ou quittez-le. Y entrer nécessite le niveau d'accès approprié ; en sortir ne requiert aucun accès particulier."
       },
       "erase_matrix_signature": {
         "name": "Effacer une signature matricielle",
-        "hint": "Si vous avez une valeur de Résonance, cette action vous permet de supprimer une signature matricielle laissée par un technomancien ou un sprite."
+        "hint": "Effacez une signature matricielle laissée par une entité de la Résonance, comme un technomancien ou un sprite. Vous devez posséder un attribut Résonance pour ce test, et cette action matricielle illégale peut augmenter votre Score de Surveillance."
       },
       "format_device": {
         "name": "Formater un appareil",
-        "hint": "Vous remplacez le secteur de démarrage de cet appareil par votre propre code, de sorte qu'il ne démarre plus lorsqu'on lui demande de redémarrer."
+        "hint": "Réécrivez le code de démarrage d'un appareil afin que son prochain reboot le désactive jusqu'à ce qu'il soit réparé. Il perd ses modificateurs sans fil et son accès à la Matrice, mais peut toujours fonctionner comme un mécanisme normal lorsque c'est possible."
       },
       "full_matrix_defense": {
-        "name": "Défense Mat. totale",
-        "hint": "Ajoutez votre pare-feu à tous les tests de défense liés à la matrice."
+        "name": "Défense matricielle totale",
+        "hint": "Jusqu'à la fin du tour de combat, ajoutez votre Firewall à tous les tests de défense matricielle. Il s'agit d'une action Libre."
       },
       "garbage_in_out": {
         "name": "Inversion des entrées/sorties",
-        "hint": "Jouer avec les signaux d'entrée et de sortie d'un appareil. Par exemple, chaque fois que le propriétaire veut lancer un programme, la dernière photo prise est effacée."
+        "hint": "Échangez les instructions d'un unique appareil pour détourner une commande et en exécuter une différente. Cela ne peut pas outrepasser les fonctions basiques de sécurité, et le maître de jeu décide de ce qui est possible."
       },
       "hash_check": {
-        "name": "Rech. une empreinte numérique",
-        "hint": "Recherche de fichiers cryptés avec un contenu spécifique dans un hôte ou un appareil. Les chances augmentent considérablement si l'on dispose d'une valeur de hachage."
+        "name": "Rechercher une empreinte numérique",
+        "hint": "Recherchez sur un serveur ou un appareil des fichiers cryptés correspondant à un contenu spécifique. Le seuil est de 1 avec l'empreinte numérique (hachage) ou de 4 si vous essayez de la deviner, et les succès nets réduisent le nombre de correspondances possibles."
       },
       "hide": {
         "name": "Se cacher",
-        "hint": "Essayez de faire en sorte qu'une cible vous perde de vue dans la Matrice. Ne fonctionne pas si l'icône a un accès utilisateur ou administrateur à un appareil de votre réseau."
+        "hint": "Faites en sorte qu'une cible perde votre trace dans la Matrice, l'obligeant à vous repérer à nouveau avec l'action Percevoir la Matrice. Vous ne pouvez pas vous cacher d’une icône qui dispose d'un accès Utilisateur ou Administrateur à n'importe quel élément de votre réseau."
       },
       "jack_out": {
         "name": "Se débrancher",
-        "hint": "Déconnectez-vous de la matrice en redémarrant votre appareil. Si vous êtes bloqué par le lien, l'adversaire effectuera un jet contre vous. Si vous n'êtes pas passé à l'AR en premier, vous subirez des dégâts dus à l'électrochoc."
+        "hint": "Débranchez-vous de la Matrice en rebootant votre appareil. Vous subissez un choc d'éjection si vous étiez en RV, et si votre connexion est verrouillée, vous devez vaincre chaque icône à l'origine du verrouillage pour vous échapper.",
+        "link_locked": "Si votre connexion est verrouillée, l'icône ou les icônes à l'origine du verrouillage doivent effectuer un jet de Défense lors du test opposé.",
+        "lock_link": "Vous avez verrouillé la connexion d'un persona. Le résultat de ce jet détermine si vous réussissez.",
+        "onSuccess.span": "sortie >> déconnexion..",
+        "onSuccess.button": "Appliquer la réinitialisation de la LCA et le choc d'éjection si le persona était en RV",
+        "onSuccesfulDefense.span": "verrouillage de connexion.. RÉUSSITE. déconnexion interrompue.",
+        "onFailedDefense.span": "verrouillage de connexion.. ÉCHEC. Déconnexion en cours."
       },
       "jam_signals": {
         "name": "Brouiller des signaux",
-        "hint": "Tant que vous n'utilisez pas cet appareil pour d'autres actions, cela augmentera l'indice de bruit de tous les coups que vous portez dans un rayon de 100 mètres."
+        "hint": "Transformez votre appareil sans fil en brouilleur local. Tant que vous n'effectuez aucune autre action matricielle avec lui, ajoutez vos succès à l'indice de Bruit pour les actions matricielles dans un rayon de 100 mètres."
       },
       "jump_rigged": {
-        "name": "Plonger dans un app.",
-        "hint": "Le véhicule ou le drone dans lequel vous voulez sauter nécessite une adaptation du rigger et vous avez besoin d'un rig de contrôle. Vous ne pouvez sauter que si personne d'autre ne le fait. Votre niveau de propriété et d'accès est également un facteur déterminant pour savoir si cela fonctionnera ou non et si vous avez besoin de faire un jet."
+        "name": "Plonger dans un appareil riggé",
+        "hint": "Plongez dans un véhicule ou un drone équipé d'une adaptation pour rigger tout en étant en RV et en utilisant un câblage de contrôle. Vous devez disposer du niveau d'accès ou de la permission appropriée, et vous ne pouvez pas plonger si quelqu'un d'autre y est déjà plongé."
       },
       "known_exploit": {
         "name": "Exploiter une backdoor connue",
-        "hint": "Essayez d'exploiter une backdoor connue pour obtenir un accès direct comme administrateur. Vos chances de réussite sont réduites sur les hôtes ou les appareils bien patchés. Cette action combine les actions de Sonder et d'Utiliser une backdoor en une seule. Vous ne pouvez pas obtenir ou utiliser d'Atout pour cette action alors que l'adversaire obtient gratuitement un Atout temporaire pour s'opposer à vous."
+        "hint": "Utilisez des exploits connus pour obtenir un accès Administrateur sans action préalable de Sonder l'accès ; les serveurs ou appareils mis à jour sont plus difficiles. Vous ne pouvez ni gagner ni dépenser d'Atout, la cible gagne 1 point d'Atout temporaire, la réussite n'est pas considérée comme un accès Administrateur illégal, et un échec n'alerte pas la cible, bien que votre Score de Surveillance augmente tout de même.",
+        "cannot_edge": "Vous ne pouvez ni gagner ni dépenser d'Atout lors de ce jet.",
+        "onFailedDefense.span": "entrée via exploit",
+        "onFailedDefense.button": "Appliquer le niveau d'accès ADMINISTRATEUR"
       },
       "masquerade": {
         "name": "Mascarade",
-        "hint": "Vous pouvez faire semblant d'être quelqu'un d'autre dans la Matrice pendant succès nets minutes. Cependant, il est difficile de tromper la Matrice et cela ne fonctionnera pas pour des choses telles que la prise de possession d'appareils ou les opérations bancaires."
+        "hint": "Imitez un persona dans la Matrice pendant 1 minute par succès net. Cela peut tromper les systèmes et observateurs occasionnels, mais ne permet pas de modifier la propriété d'un appareil, d'effectuer des transactions financières majeures, ou tout ce qui est lié au fait d'être le véritable propriétaire."
       },
       "matrix_perception": {
         "name": "Percevoir la Matrice",
-        "hint": "Trouvez une icône qui fonctionne en silence ou collectez des informations sur une cible, comme son icône et son classement de périphérique, les périphériques en cours d'exécution, les programmes et d'autres informations spécifiques."
+        "hint": "Repérez des icônes cachées ou obtenez des informations sur une cible. Plus de succès nets révèlent plus de détails, comme l'indice d'appareil, les attributs matriciels, les programmes en cours d'exécution, et d'autres informations fournies par le meneur de jeu."
       },
       "matrix_search": {
         "name": "Recherche matricielle",
-        "hint": "Rechercher dans la Matrice publique des informations sur un sujet donné."
+        "hint": "Recherchez des informations sur un sujet dans la Matrice publique. Plus de succès révèlent plus d'informations, en utilisant le tableau des résultats d'investigation comme guide."
       },
       "metahuman_middle": {
         "name": "Attaque par interception",
-        "hint": "Faites en sorte que toutes les communications et actions de Matrix passent par votre appareil pendant succès nets minutes."
+        "hint": "Insérez-vous entre un appareil et son trafic matriciel. En cas de réussite, tous les appels, communications et actions matricielles depuis ou vers la cible transitent par votre appareil pendant un nombre de minutes égal à vos succès nets."
       },
       "modify_icon": {
         "name": "Modifier une icône",
-        "hint": "Modifier une icône pour laquelle vous disposez d'un accès administrateur en quelque chose qu'elle ne représente pas, comme faire ressembler votre arme à des fleurs."
+        "hint": "Faites en sorte qu'une icône matricielle ressemble à une autre icône, comme donner à une arme l'air inoffensive. Chaque analyse peut révéler le déguisement lors d'un test opposé."
       },
       "probe": {
         "name": "Sonder l'accès",
-        "hint": "Essayez de trouver un exploit et utilisez ensuite l'action Utiliser une backdoor pour obtenir l'accès. Cela prend du temps, mais contrairement à la force brute, cela n'alarmera pas la cible."
+        "hint": "Cherchez des failles sans alerter automatiquement la cible, à moins d’obtenir une complication. Une action de Sonder l'accès réussie crée une backdoor pour l'action Utiliser une backdoor, ajoute les succès nets sous forme de dés bonus à ce test ultérieur, et dure généralement un nombre d'heures égal à 10 moins l'indice de serveur ou d'appareil, ou jusqu'à ce que vous passiez hors ligne.",
+        "defense_test": "Vous devez effectuer un jet de Défense pour chaque jet de Sonder l'accès de l'attaquant. L'attaquant effectuant le sondage doit soustraire manuellement les succès de son test de Sonder l'accès (jusqu'à un minimum de 0 succès net obtenu « cette » minute). Son SS augmente également par succès obtenu lors de ce test de Défense."
       },
       "pop_up": {
         "name": "Popup",
-        "hint": "Inondez votre adversaire avec des fenêtres RA, afin qu'il ne puisse pas dépenser de l'Atout pour succès nets rounds, car il est distrait."
+        "hint": "Inondez un appareil ou un persona ciblé d’ORA popup ou de fenêtres. En cas de réussite, la cible ne peut pas dépenser d'Atout pendant un nombre de tours de combat égal à vos succès nets."
       },
       "reboot_device": {
         "name": "Rebooter un appareil",
-        "hint": "Cela permet de couper un appareil de la matrice en le forçant à redémarrer. Il sera de nouveau en ligne à la fin du round de combat suivant."
+        "hint": "Forcez un appareil, un persona ou un PAN à passer hors ligne jusqu'à la fin du prochain tour de combat. Cela réinitialise son Score de Surveillance et ses accès, ne provoque aucun choc d'éjection et ne peut pas être effectué lorsque la connexion est verrouillée.",
+        "forced_to_reboot": "Faites un test de Défense si vous êtes forcé de Rebooter un appareil",
+        "onSuccess.span": "redémarrage..",
+        "onSuccess.button": "Appliquer la réinitialisation de la LCA à ce persona",
+        "onFailedDefense.span": "reboot_force..",
+        "onFailedDefense.button": "Appliquer la réinitialisation de la LCA à ce persona"
       },
       "reconfigure": {
-        "name": "Reconf. les attributs mat.",
-        "hint": "Changez deux indices de base de votre Persona matricielle qui sont supérieures à 0, quelle que soit la source (commlink, cyberjack, etc.) dont elles proviennent."
+        "name": "Reconfigurer les attributs matriciels",
+        "hint": "Échangez les valeurs de base de deux attributs matriciels non nuls de votre persona matriciel, même s’ils proviennent d’appareils différents."
+      },
+      "relinquish_access": {
+        "name": "Renoncer à l'accès",
+        "hint": "Vous renoncez à votre niveau d’accès à un serveur, PAN ou appareil spécifique. Si vous disposiez d’un accès illégal, vous ne générez plus de Score de Surveillance pour cette cible.",
+        "onSuccess.span": "sudoK..",
+        "onSuccess.button": "Réduire le niveau d'accès à cette icône à INVITÉ",
+        "onFailure.span": "sudoK..",
+        "onFailure.button": "Réduire le niveau d'accès à cette icône à INVITÉ"
       },
       "send_message": {
         "name": "Envoyer un message",
-        "hint": "Transmettez du son ou du texte à quelqu'un d'autre, ou créez un flux en direct."
+        "hint": "Envoyez un court message écrit ou audio, une image, un fichier ou un flux en direct via la Matrice. Avec une IND, vous pouvez envoyer des messages plus longs et plus complexes, même en RA."
       },
       "set_data_bomb": {
-        "name": "Poser une bombe mat.",
-        "hint": "Attachez une bombe matricielle pour faire exploser les pirates informatiques imprudents. L'indice peut aller jusqu'au nombre maximum de succès nets que vous avez obtenus. Choisissez ensuite si la bombe matricielle supprime le fichier ou non."
+        "name": "Poser une bombe matricielle",
+        "hint": "Fixez une bombe matricielle sur un fichier avec un indice allant jusqu'à vos succès nets, choisissez si elle doit détruire le fichier et configurez un mot de passe. Si elle se déclenche, elle inflige des dommages matriciels égaux à son indice x 4, peut supprimer le fichier, puis s'autodétruit."
       },
       "snoop": {
         "name": "Fureter",
-        "hint": "Mettez la main sur les données échangées entre votre cible et la matrice."
+        "hint": "Interceptez le trafic matriciel envoyé et reçu par votre cible tant que vous disposez d'un accès. Vous pouvez l’écouter, le visionner ou le lire en direct, ou le sauvegarder pour plus tard si vous disposez d’un espace de stockage."
       },
       "spoof_command": {
         "name": "Imiter un ordre",
-        "hint": "Envoyer une commande à un appareil en prétendant en être le propriétaire légitime. Comme d'habitude, l'appareil tente alors d'exécuter l'action en tant que prochaine action majeure disponible."
+        "hint": "Envoyez une commande à un appareil qu'il interprète comme provenant de son propriétaire. L'appareil tente alors de l'exécuter comme sa prochaine action majeure disponible."
       },
       "squelch": {
         "name": "En dérangement",
-        "hint": "Empêcher la cible d'envoyer des messages ou d'appeler quelqu'un pour succès nets rounds."
+        "hint": "Empêche l'appareil ciblé d'appeler ou d'envoyer des messages pendant un nombre de minutes égal à vos succès nets."
       },
       "subvert_infrastructure": {
-        "name": "Détournement d'infrastructure",
-        "hint": "Faites en sorte qu'un groupe de dispositifs simples et similaires d'un hôte fasse ce que vous voulez, comme éteindre l'éclairage public ou faire pivoter toutes les caméras de sécurité vers la gauche."
+        "name": "Détournement d’infrastructure",
+        "hint": "Altérez légèrement le fonctionnement de groupes d'appareils simples similaires asservis à un serveur, tels que des feux de circulation ou des caméras. Vous devez disposer au moins d'un accès Administrateur ; vous affectez un groupe par succès net, ne pouvez pas effectuer d'attaque par ce biais, et devez maintenir le contrôle en dépensant une action majeure à chaque tour de combat."
       },
       "switch_ifmode": {
-        "name": "Changer de mode d'interface",
-        "hint": "Basculez entre les modes AR et VR de votre interface."
+        "name": "Changer de mode d’interface",
+        "hint": "Passez votre interface du mode RA au mode RV ou inversement."
       },
       "tarpit": {
         "name": "Empêtrer",
-        "hint": "Ralentissez votre cible en lui infligeant des dégâts et en réduisant sa valeur de traitement des données."
+        "hint": "Infligez 1 + succès nets dommages matriciels et réduisez le Traitement de données de la cible du même montant. Le Traitement de données se régénère de 1 à chaque tour de combat, et à 0 la cible ne peut plus effectuer d'actions matricielles."
       },
       "threat_analysis": {
         "name": "Analyse des menaces",
-        "hint": "Marquez les entités nuisibles et partagez-les par flux RA avec vos coéquipiers, afin qu'ils bénéficient de vos succès en tant que dés bonus sur leur jet de défense. Cela fonctionne aussi bien dans le monde physique que dans la Matrice."
+        "hint": "Mettez en évidence les menaces pour vos alliés partageant votre flux RA, en leur accordant un bonus de dés aux tests de défense égal à vos succès jusqu'à votre prochain tour. Cela fonctionne dans le monde physique et dans la Matrice, et vous pouvez partager ce bonus avec un nombre d'utilisateurs inférieur ou égal à votre Traitement de données."
       },
       "trace_icon": {
         "name": "Traquer une icône",
-        "hint": "Retrouver l'emplacement physique d'un appareil ou d'une personne."
+        "hint": "Trouvez la localisation physique d'un appareil ou d'un persona tant que vous pouvez encore le détecter. Cela ne fonctionne pas contre les CI ou les serveurs dépourvus de localisation physique."
       },
       "virtual_aim": {
         "name": "Visée virtuelle",
-        "hint": "Vous donne un dé de bonus pour vos actions d'attaque comme Pic de donnée ou Empêtrer. Peut être activé une fois par round, mais s'additionne à chaque round à moins que vous ne fassiez pas d'autre action ou attaque de Visée Virtuelle. Le maximum est votre Volonté."
+        "hint": "Obtenez un bonus de +1 dé à votre réserve de dés pour une attaque matricielle telle que Pic de données, Empêtrer ou Pic de Résonance. Vous pouvez utiliser ce bonus une fois par tour de combat, il se cumule jusqu'à votre Volonté, et est perdu si vous attaquez ou n'effectuez pas de Visée virtuelle durant un tour."
       },
       "watchdog": {
         "name": "Sentinelle",
-        "hint": "Permet de suivre et d'anticiper les actions d'un personnage ou d'un dispositif de la Matrice pendant succès nets rounds, afin de pouvoir intervenir. Le fait que la sentinelle soit actif vous permet d'exécuter l'analyse de menace en tant qu'action mineure."
+        "hint": "Surveillez un persona ou un appareil pendant un nombre de tours de combat égal à vos succès nets. Vous voyez ses actions matricielles avant qu'il ne les utilise, pouvez tenter de vous interposer, et pouvez utiliser l'action Analyse des menaces en tant qu'action mineure contre les attaques de cette cible."
+      },
+
+      "acid": {
+        "name": "Acide",
+        "hint": "En cas d'attaque réussie en cybercombat, réduisez le Firewall de la cible de 1 par succès net. Les points perdus se régénèrent après avoir quitté le serveur à un rythme de 1 point par minute."
+      },
+      "binder": {
+        "name": "Fragmenteuse",
+        "hint": "En cas d'attaque réussie en cybercombat, réduisez le Traitement de données de la cible de 1 par succès net. À Traitement de données 0, la cible ne peut plus effectuer d’actions matricielles. Les points perdus se régénèrent après avoir quitté le serveur à un rythme de 1 point par minute."
+      },
+      "black": {
+        "name": "CI Noire",
+        "hint": "En cas d'attaque réussie en cybercombat, infligez des dommages matriciels et des dommages de biofeedback égaux à l'indice du serveur plus les succès nets.",
+        "onFailedDefense.span": "dommages matriciels et de biofeedback entrants",
+        "onFailedDefense.button": "Résister au biofeedback"
+      },
+      "blaster": {
+        "name": "Blaster",
+        "hint": "En cas d'attaque réussie en cybercombat, infligez des dommages matriciels égaux à l'indice du serveur et verrouillez la connexion de la cible.",
+        "onFailedDefense.span": "dommages matriciels entrants",
+        "onFailedDefense.button": "Encaisser les dommages"
+      },
+      "crash": {
+        "name": "Crash",
+        "hint": "En cas d'attaque réussie en cybercombat, n'infligez aucun dommage matriciel et faites planter un programme aléatoire de la cible. Le programme ne peut pas être relancé tant que son appareil n’a pas été rebooté."
+      },
+      "jammer": {
+        "name": "Bloqueuse",
+        "hint": "En cas d'attaque réussie en cybercombat, réduisez l’attribut d’Attaque de la cible de 1 par succès net. À Attaque 0, la cible ne peut plus effectuer d'actions utilisant l'Attaque. Les points perdus se régénèrent après avoir quitté le serveur à un rythme de 1 point par minute."
+      },
+      "killer": {
+        "name": "Tueuse",
+        "hint": "En cas d'attaque réussie en cybercombat, infligez des dommages matriciels égaux à l'indice du serveur plus les succès nets."
+      },
+      "marker": {
+        "name": "Rongeuse",
+        "hint": "En cas d'attaque réussie en cybercombat, réduisez l’attribut de Corruption de la cible de 1 par succès net. À Corruption 0, la cible ne peut plus effectuer d'actions utilisant la Corruption. Les points perdus se régénèrent après avoir quitté le serveur à un rythme de 1 point par minute."
+      },
+      "patrol": {
+        "name": "Patrouilleuse",
+        "hint": "Lorsqu'elle est activée, effectuez un test de Perception matricielle et utilisez ses succès pour les actions de Perception matricielle de la Patrouilleuse. La Patrouilleuse dépense une action mineure en Perception matricielle à chaque minute de temps de jeu et relance le test une fois par minute."
+      },
+      "scramble": {
+        "name": "Brouilleuse",
+        "hint": "En cas d'attaque réussie en cybercombat, la cible doit rebooter à son prochain tour, à moins que sa connexion soit verrouillée."
+      },
+      "sparky": {
+        "name": "Furie",
+        "hint": "En cas d'attaque réussie en cybercombat, infligez des dommages de biofeedback égaux à l'indice du serveur plus les succès nets.",
+        "onFailedDefense.span": "biofeedback entrant",
+        "onFailedDefense.button": "Résister au biofeedback"
+      },
+      "tarbaby": {
+        "name": "Pot de colle",
+        "hint": "En cas d'attaque réussie en cybercombat, verrouillez la connexion de la cible."
+      },
+      "track": {
+        "name": "Traqueuse",
+        "hint": "En cas d'attaque réussie en cybercombat, découvrez la localisation physique de la cible."
       }
     },
     "matrixini": {
@@ -985,6 +1299,7 @@
       "stun": "Étourdissant",
       "stun_monitor": "Moniteur étourdissant",
       "overflow": "Surplus",
+      "overflow_monitor": "Moniteur de surplus",
       "dead": "MORT",
       "broken": "CASSÉ"
     },
@@ -1001,11 +1316,12 @@
       "accessory": "Morceau verre brillant",
       "ammunition": "Munitions trop balèzes",
       "armor": "Un truc à la mode",
-      "armor_addition": "Votre armure  a besoin d'être mis à jour",
+      "armor_addition": "Votre armure a besoin d'être mise à jour",
       "biology": "Biohazard",
       "bodyware": "Une augmentation cool",
       "chemicals": "De la bonne",
       "complexform" : "C'est complexe à quel point ?",
+      "spritepower": "Cookie",
       "contact": "Il s'appelle Juste Leblanc.",
       "critterpower": "Qu'est-ce qu'il a de si particulier ?",
       "cyberware": "De l'amélioration cyber cool",
@@ -1060,64 +1376,64 @@
     },
     "programtype": {
       "basic": "Programmes courants",
-      "hacking": "Programmes de piratage"
+      "hacking": "Programmes de hacking"
     },
     "program": {
       "baby_monitor": {
         "name": "Surveillance",
-        "desc": "Indique le Score de Surveillance sans utiliser d'action."
+        "desc": "Vous indique votre Score de Surveillance actuel sans avoir besoin d’utiliser une action."
       },
       "browse": {
         "name": "Navigateur",
-        "desc": "Remise d'Atout de 1 pour les recherches matricielles."
+        "desc": "Bénéficiez d’une remise d’Atout de 1 pour effectuer des recherches matricielles."
       },
       "configurator": {
         "name": "Configurateur",
-        "desc": "Garde une configuration complète en mémoire."
+        "desc": "Garde en mémoire une autre configuration complète de votre persona matriciel que vous pouvez charger au lieu d’échanger deux attributs."
       },
       "edit": {
         "name": "Éditeur",
-        "desc": "Remise d'Atout de 1 pour éditer un fichier."
+        "desc": "Bénéficiez d’une remise d’Atout de 1 quand vous effectuez l’action Éditer un fichier."
       },
       "encryption": {
         "name": "Cryptage",
-        "desc": "Ajoute 2 dés pour crypter un fichier."
+        "desc": "+2 dés quand vous effectuez une action de Crypter un fichier."
       },
       "signal_scrubber": {
         "name": "Nettoyeur de signal",
-        "desc": "Réduit de 2 le niveau de Bruit."
+        "desc": "Réduit le niveau de Bruit de 2 points."
       },
       "toolbox": {
         "name": "Toolbox",
-        "desc": "Donne 1 au Traitement de données"
+        "desc": "+1 en Traitement de données."
       },
       "virtual_machine": {
         "name": "Machine virtuelle",
-        "desc": "Ajoute 2 emplacements de programmes. Subit 1 case de dégâts en cas d'attaque."
+        "desc": "Ajoute 2 emplacements de programmes. Subit 1 case de dommages en cas d'attaque."
       },
       "armor": {
         "name": "Armure",
-        "desc": "Ajoute 2 au Score Défensif."
+        "desc": "+2 au Score Défensif."
       },
       "biofeedback": {
         "name": "Biofeedback",
-        "desc": "Inflige des dégâts à la cible dont le type dépend de son mode d'accès."
+        "desc": "Inflige des dommages étourdissants (si la cible est en cold-sim) ou des dommages physiques (si la cible est en hot-sim) avec des attaques matricielles. Ce programme est lié à l’attribut Attaque."
       },
       "biofeedback_filter": {
         "name": "Filtre de biofeedback",
-        "desc": "Ajoute l'Indice d'Appareil ou la Constitution à la résistance aux dégâts de biofeedback."
+        "desc": "Permet d’utiliser l’Indice d’Appareil ou la Constitution pour encaisser les dommages de biofeedback."
       },
       "blackout": {
         "name": "Blackout",
-        "desc": "Inflige des dégâts étourdissants à la cible."
+        "desc": "Comme Biofeedback, mais uniquement des dommages étourdissants. Ce programme est lié à l’attribut Attaque."
       },
       "decryption": {
         "name": "Décryptage",
-        "desc": "ajoute 2 dés pour décrypter un fichier."
+        "desc": "+2 dés pour l’action Décrypter un fichier"
       },
       "defuse": {
         "name": "Désamorçage",
-        "desc": "Ajoute l'Indice d'Appareil ou la Constitution à la résistance aux dégâts d'une bombe matricielle."
+        "desc": "Permet d’utiliser l’Indice d’Appareil ou la Constitution pour encaisser les dommages d’une bombe matricielle."
       },
       "exploit": {
         "name": "Exploitation",
@@ -1125,23 +1441,23 @@
       },
       "fork": {
         "name": "Fork",
-        "desc": "Atteint 2 cibles en une seule action matricielle sans répartir les dés."
+        "desc": "Touche deux cibles avec une seule action matricielle sans avoir à répartir les réserves de dés."
       },
       "lockdown": {
         "name": "Verrouillage",
-        "desc": "Verrouille la connection de la cible en lui infligeant des dégâts matriciels."
+        "desc": "Provoque un verrouillage de connexion quand vous infligez des dommages matriciels."
       },
       "overclock": {
         "name": "Overclock",
-        "desc": "Ajoute 2 dés, dont un dé libre, à une action matricielle."
+        "desc": "Ajoute deux dés à une action matricielle. Un de ces dés doit être le dé libre."
       },
       "stealth": {
         "name": "Furtivité",
-        "desc": "Remise d'Atout de 1 pour l'action Se cacher."
+        "desc": "Bénéficiez d’une remise d’Atout de 1 quand vous effectuez une action Se cacher. Ce programme est lié à l’attribut Corruption."
       },
       "trace": {
-        "name": "Trace",
-        "desc": "Remise d'Atout de 1 pour traquer une icône."
+        "name": "Traceur",
+        "desc": "Bénéficiez d’une remise d’Atout de 1 quand vous effectuez une action Traquer une icône. Ce programme est lié à l’attribut Corruption."
       }
     },
     "qualityedit": {
@@ -1167,22 +1483,33 @@
         "cast_target_multiple": "Lance {name} sur des cibles multiples",
         "cast_target_none": "Lance {name}",
         "cast_target_one": "Lance {name} sur {target}",
+        "thread_target_none": "Tissage de {name}",
+        "thread_target_one": "Tissage de {name} sur {target}",
+        "thread_target_multiple": "Tissage de {name} sur des cibles multiples",
+        "using_target_none": "Utilise {name}",
+        "using_target_one": "Utilise {name} sur {target}",
+        "using_target_multiple": "Utilise {name} sur des cibles multiples",
         "skill": "Fait un test de compétence",
-        "thread": "Exécute {name}",
+        "thread": "Tissage de {name}",
+        "bio_feedback": "Dommages de biofeedback",
         "defense": {
           "physical": "Se défend contre une attaque physique",
           "spells_direct": "Défense contre un sort de combat direct",
-          "spells_indirect": "Défense contre un sort de combat indirect"
+          "spells_indirect": "Défense contre un sort de combat indirect",
+          "matrix": "Défense contre un évènement matriciel"
         },
         "soak": {
           "drain": "Résiste à {damage} de Drain",
           "fading":"Résiste à {damage} de Technodrain",
+          "damage_matrix": "Résister à {damage} dommages matriciels",
           "damage_phys":"Resiste à {damage} dommages physiques",
-          "damage_stun"    :"Resiste à {damage} dommages étourdissants"
+          "damage_stun"    :"Resiste à {damage} dommages étourdissants",
+          "bio_feedback": "Résister à {damage} dommages {monitor} de biofeedback"
         }
       },
       "apply_damage": "Appliquer les dommages",
       "create": "Créer votre propre réserve de dé de Shadowrun",
+      "click_chat": "Cliquez pour afficher les dés lancés et dépenser de l’Atout",
       "damage_applied": "Dommages appliqués",
       "damage_revert": "Annuler les dommages ?",
       "ar_0": "Proche",
@@ -1213,8 +1540,8 @@
       "criticalglitch": "Échec Critique",
       "hardenedArmor": "Armure renforcée appliqué",
       "heal_apply": "Soin",
-      "damage": "Dégâts : ",
-	    "damage_apply": "Appliquer dommages",
+      "damage": "dommages : ",
+	    "damage_apply": "Appliquer les dommages",
       "defRating": "Score défensif",
       "edge": {
         "add_manually_to_target": "(Ajouter manuellement) Cible",
@@ -1231,7 +1558,12 @@
         "opponent_edge_boost": "Boost d'Atout de l'adversaire",
         "spend": "Dépense !",
         "original_test": "Test original par :",
-        "boost": "Boost"
+        "boost": "Bonus d'Atout",
+        "noEdgeGain": "Vous ne pouvez gagner aucun Atout sur ce jet.",
+        "noEdgeSpend": "Vous ne pouvez dépenser aucun Atout sur ce jet.",
+        "noEdgeUse": "Vous ne pouvez ni gagner ni dépenser d’Atout sur ce jet.",
+        "situationalEdgeA": "Vous avez gagné un point d’Atout que vous devez dépenser sur ce jet. (Dans cette boîte de dialogue, ou dans le chat en relançant un dé.)",
+        "tempEdge": "Vous avez gagné un point d’Atout temporaire que vous devez dépenser sur ce jet."
       },
       "edge_perform": "Action !",
       "edgegain": "Atout-Gain (max) : ",
@@ -1244,7 +1576,10 @@
       "firemode": "Mode de tir",
       "failure": "Échec",
       "failedDefense": "Vous avez été frappé et vous allez avoir mal.",
+      "failedDefenseGeneral": "Vous avez échoué à vous défendre",
       "failedSoak": "Vous subissez des dommages",
+      "gettingHurt": "Votre corps doit résister",
+      "bio_feedback.description": "Vous êtes également désorienté et ne pouvez donc ni gagner ni dépenser d’Atout pour vos actions pendant (10 – Volonté) minutes, même si vous parvenez à encaisser la totalité des dommages.",
       "glitch": "Complication",
       "hits_bought": "Succès achetés",
       "hits": "succès",
@@ -1278,15 +1613,17 @@
       "subject": "Message dans le Chat",
       "success": "Succès",
       "successes": "Succès",
+      "manualResult": "Résultat",
       "netHits": "Succès nets",
       "successfulDefense": "Vous avez réussi à éviter d'être touché",
+      "successfulDefenseGeneral": "Vous vous êtes défendus avec succès",
       "successfulSoak"   : "Vous avez réussi à ignorer les dommages",
       "missedAttack"   : "Vous avez raté Chummer !",
       "succesfulHit"   : "Vous avez touché, chummer !",
       "target": "Cible : ",
       "threshold": "Seuil",
       "weapon":  "Définir votre attaque",
-      "wilddie": "Avec Dé Libre",
+      "wilddie": "Changer un dé en dé libre",
       "with": "avec"
     },
     "rollType": {
@@ -1323,11 +1660,24 @@
         "title": "Augmentations"
       },
       "chemicals": "Produits chimiques",
+      "combat_actions": {
+        "title": "Actions de combat",
+        "tooltip": "<p>Cette section sert principalement à consulter quelles actions vous pouvez effectuer.</p><p>Vous devez toujours rester attentif au nombre et au type d'actions que vous utilisez à chaque round.</p>",
+        "anytime.minor_one": "<p>Action mineure libre (L)</p><p>Cette action peut être entreprise à n'importe quel moment du round tant qu'il vous reste une action mineure, même en dehors de votre propre tour.</p>",
+        "anytime.major_one": "<p>Action majeure libre (L)</p><p>Cette action peut être entreprise à n'importe quel moment du round tant qu'il vous reste une action majeure, même en dehors de votre propre tour.</p>",
+        "minor_one": "Action mineure",
+        "minor_many": "Actions mineures",
+        "major_one": "Action majeure",
+        "major_many": "Actions majeures"
+      },
       "complexforms": {
         "add": "Ajouter une forme complexe",
         "column.duration": "Dur",
         "column.fade": "Drain",
         "title": "Formes complexes"
+      },
+      "spritepowers": {
+        "title": "Pouvoirs d'esprit"
       },
       "contacts": {
         "add": "Ajouter un contact",
@@ -1385,6 +1735,7 @@
         "title": "Combat matriciel"
       },
       "matrix_devices": {
+        "label": "Appareil matriciel",
         "add": "Ajouter un appareil",
         "add_rcc": "Ajouter une console de commande de rigger",
         "column": {
@@ -1392,8 +1743,48 @@
           "devRating": "Indice",
           "name": "Nom"
         },
-        "title": "Appareils matriciels",
+        "title": "Appareil d'accès à la Matrice",
         "title_rcc": "CCR"
+      },
+      "rigger": {
+        "title": "Rigging"
+      },
+      "persona": {
+        "title": "Persona",
+        "accessDevice": "Appareil d'accès à la Matrice",
+        "distribute": "Répartir",
+        "silent": "Mode silencieux",
+        "description": "Description de l'icône",
+        "description_toggle": "Afficher/Masquer la description",
+        "image.tooltip": "Clic gauche pour afficher l'image, ou Clic droit pour la modifier"
+      },
+      "pan": {
+        "title": "Réseau personnel (PAN)",
+        "administrator": "Persona de l'administrateur",
+        "name": "Nom du PAN",
+        "living_network_name": "Nom du réseau vivant",
+        "share": "Partagez votre PAN via un message de chat avec vos chummers.",
+        "share_flavor": "//MESSAGE CHIFFRÉ//",
+        "share_message1": "{name} souhaite partager son réseau personnel (PAN) avec vous.",
+        "share_message2": "Acceptez-vous ?",
+        "share_message3": "Glissez cet effet sur votre dossier de personnage ou votre jeton.",
+        "share_tooltip": "Glisser cet élément sur un dossier de personnage ou un jeton crée un effet pour rejoindre un PAN.",
+        "share_join_pan": "Rejoindre le PAN de {name}",
+        "share_pan_joined": "PAN de {name} rejoint",
+        "deviceLimit": "Limite d'appareils à distance",
+        "slavedTo": "Asservi à",
+        "column": {
+          "nodes": "Nœuds du PAN",
+          "access": "Accès"
+        },
+        "role": {
+          "external-master-pan": "PAN maître externe",
+          "master-pan": "PAN maître",
+          "slaved-pan": "PAN asservi",
+          "primary-access-device": "Appareil d'accès principal",
+          "secondary-access-device": "Appareil d'accès secondaire",
+          "slaved-device": "Appareil asservi"
+        }
       },
       "metamagic": {
         "add": "Ajouter une métamagie",
@@ -1402,9 +1793,8 @@
       "notes": {
         "title": "Notes"
       },
-      "persona": {
-        "distribute": "Distribuer",
-        "title": "Persona"
+      "description": {
+        "title": "Description physique"
       },
       "qualities": "Traits",
       "qualities_add": "Add",
@@ -1479,6 +1869,17 @@
       }
     },
     "settings": {
+      "shadowrunCursors": {
+        "hint": "Si cette option est activée, les icônes de votre curseur adoptent un style néon éclatant.",
+        "name": "Curseurs style Shadowrun",
+        "disabled": "Désactivé",
+        "black": "Néon noir",
+        "transparent": "Néon transparent"
+      },
+      "tokensLimitedOwnership": {
+        "hint": "Si cette option est activée, lorsque vous déposez sur le canevas un acteur dont l'option 'Lier les données de l'acteur' est désactivée dans son prototype, le jeton aura une propriété limitée (permettant aux joueurs de cliquer dessus pour voir les fiches en lecture seule contenant les informations du Persona matriciel et du PAN) si l'acteur était configuré sans propriété. Cela vous permet de masquer les acteurs dans l'onglet Acteurs tout en permettant aux joueurs de consulter leurs fiches en lecture seule.",
+        "name": "Jetons en lecture seule et fiches matricielles"
+      },
       "maxEdgePerRound": {
         "hint": "Définit le maximum d'Atout qu'un personnage peut gagner en un tour.",
         "name": "Atout max par tour"
@@ -1495,16 +1896,28 @@
         "hint": "Dans le jeu standard, il y a un maximum de 20 dés pour chaque test. Aucune combinaison de capacités, de compétences, d'effets ou d'améliorations ne peut dépasser cette limite lors d'un test. Exception : La préparation d'un test permet de dépasser le plafond de 20 dés grâce aux dés bonus accordés par les Atouts.",
         "name": "Maximum de Dés"
       },
-      "bleeding": {
-        "hint": "Cette règle est utilisée pour représenter les dommages permanents résultant de blessures graves. (SWC p.140)",
-        "name": "Hémorragie"
+      "matrixSoakByPanLeader": {
+        "hint": "Par défaut, on résiste aux dommages matriciels avec le Firewall de la cible (LdB p. 179). Si cette option est activée, le Firewall du leader du PAN sera utilisé pour encaisser les dommages matriciels de tous les membres du PAN à la place.",
+        "name": "Encaissement des dommages matriciels par le leader du PAN"
       },
       "hackSlashMatrix": {
         "hint": "Permet d'afficher les actions matricielles du livre de règles Hack & Slash sur les feuilles de personnage. (HS p.28)",
         "name": "Actions matricielles Hack & Slash"
       },
+      "dosPopupMatrix": {
+        "hint": "Change le niveau d'accès requis pour Déni de service et Popup en INVITÉ/UTILISATEUR/ADMINISTRATEUR au lieu de INVITÉ seulement, tout comme pour Pic de données et Empêtrer. Il s’agit probablement d’un oubli dans Hacker Vaillant (H&S). (Option recommandée sur FoundryVTT en raison de l'implémentation du lien PAN<>Persona.)",
+        "name": "Déni de service & Popup"
+      },
+      "controlRigPerception": {
+        "hint": "Utilisez cette règle si vous autorisez l’indice du câblage de contrôle à s’ajouter aux tests de Perception des véhicules en plongée.",
+        "name": "Perception du câblage de contrôle"
+      },
+      "bleeding": {
+        "hint": "Cette règle est utilisée pour représenter les dommages permanents résultant de blessures graves. (SWC p.140)",
+        "name": "Hémorragie"
+      },
       "armorLessensDmg": {
-        "hint": "Cette règle permet de réduire les dommages physiques subis. Après avoir résisté aux dégâts (autres que les toxines ou les statuts), convertissez une case de dégâts physiques en étourdissement pour chaque 8 points complets de SD que vous avez. (SWC p.143)",
+        "hint": "Cette règle permet de réduire les dommages physiques subis. Après avoir résisté aux dommages (autres que les toxines ou les statuts), convertissez une case de dommages physiques en étourdissement pour chaque 8 points complets de SD que vous avez. (SWC p.143)",
         "name": "Réduction des dommages physiques par l'armure"
       },
       "rollStrengthCombat": {
@@ -1650,6 +2063,7 @@
       "outdoors": {
         "navigation": "Orientation",
         "survival": "Survie",
+        "tracking": "Pistage",
         "tracking_desert": "Environnement (déserts)",
         "tracking_other": "Environnement (autres)",
         "tracking_urban": "Environnement (urbains)",
@@ -1696,7 +2110,7 @@
       "category_health": "Santé",
       "category_illusion": "Illusion",
       "category_manipulation": "Manipulation",
-      "damage": "Dégâts",
+      "damage": "dommages",
       "damage_physical": "Physique",
       "damage_physical_short": "P",
       "damage_physical_special": "Physique, spécial",
@@ -1752,25 +2166,51 @@
       "sense_single": "Unisensoriel"
     },
     "spirittype": {
+      "label": "Type d'esprit",
       "air": "Air",
       "beasts": "Bêtes",
       "earth": "Terre",
       "fire": "Feu",
-      "kin": "Aîné",
+      "kin": "Aînés",
       "water": "Eau",
-      "plant": "Plante",
-      "guardian": "Gardien",
-      "guidance": "Guide",
-      "task": "Ouvrier"
+      "plant": "Plantes",
+      "guardian": "Gardiens",
+      "guidance": "Guides",
+      "task": "Ouvriers",
+
+      "blood": "Sang",
+      "caretaker": "Nourricier d'insecte",
+      "nymph": "Nymphe d'insecte",
+      "scout": "Éclaireur d'insecte",
+      "soldier": "Soldat d'insecte",
+      "worker": "Ouvrier d'insecte",
+      "queen": "Reine d'insecte",
+      "alpha": "Alpha d'insecte",
+
+      "abomination": "Abomination toxique",
+      "barren": "Stérile toxique",
+      "noxious": "Nocif toxique",
+      "nuclear": "Radioactif toxique",
+      "plague": "Pathogène toxique",
+      "sludge": "Résidus toxiques",
+
+      "shadow": "Ombre",
+      "shedim": "Shedim",
+      "masterShedim": "Maître Shedim",
+      "zonbi": "Zonbi l'Astral"
     },
     "tradition": {
+      "label": "Tradition",
+      "placeholder": "Saisissez votre tradition",
       "attribute": "Attribut de tradition"
     },
     "vehicle": {
-      "action_label": "Pilotage / Attaque ou défense de véhicule",
+      "action_label": "Maniabilité / Attaque ou défense de véhicule",
       "has_no_owner": "Le véhicule / Drone n'a pas de propriétaire assigné",
       "initiative": "Initiative du véhicule",
       "mode_label": "Mode",
+      "perception_vr_norig": "<p>Le câblage de contrôle n’est pas ajouté aux réserves de Perception par défaut.</p><p>Votre MJ peut utiliser le paramètre « Perception du câblage de contrôle » pour activer cette règle.</p>",
+      "perception_vr_rig": "Votre indice de câblage de contrôle de {rating} est ajouté à la réserve de Perception.",
       "mode": {
         "manual": "Manuel",
         "riggedAR": "Plongé (RA)",
@@ -1804,36 +2244,39 @@
     },
     "ui": {
       "notifications": {
-        "You_are_not_owner_of_the_target": "Vous n'êtes pas propriétaire de la cible.",
-        "You_are_not_owner_of_the_token": "Vous n'êtes pas propriétaire du jeton.",
-        "You_can_only_choose_Wide_Burst_when_you_target_two_tokens": "Vous ne pouvez choisir que Rafale large lorsque vous ciblez deux jetons.",
-        "Target_or_select_a_token_before_rolling": "Ciblez ou sélectionnez un jeton avant de lancer.",
-        "Select_a_token_first": "Sélectionnez d'abord un jeton, ou configurez votre acteur Personnage Joueur dans votre Configuration Utilisateur.",
-        "Target_a_token_before_rolling": "Ciblez un jeton avant de lancer.",
-        "Dice_roll_evaluation_failed": "Évaluation du lancer de dés échouée",
-        "two_targets_but_wrong_fire_mode": "Vous avez deux cibles, donc vous ne pouvez tirer qu'en utilisant le mode Tir en Rafale : Rafale large, ou en utilisant le mode Tir Automatique.",
-        "many_targets_but_not_autofire_fire_mode": "Vous avez plus de deux cibles, donc vous ne pouvez tirer qu'en utilisant le mode Tir Automatique.",
-        "attack_with_no_AR": "Vous essayez d'attaquer alors que votre Score Off. est de 0, par exemple en raison de la distance.",
-        "apply_manually": "Appliquez les dégâts manuellement.",
+        "You_are_not_owner_of_the_target": "Vous ne pouvez pas utiliser ceci car vous n'êtes pas le propriétaire de la cible.",
+        "You_are_not_owner_of_the_token": "Vous n'êtes pas le propriétaire de ce jeton.",
+        "Select_a_single_token": "Vous avez sélectionné plusieurs jetons. Sélectionnez un unique jeton pour effectuer cette action.",
+        "You_can_only_choose_Wide_Burst_when_you_target_two_tokens": "Vous ne pouvez choisir Rafale large que lorsque vous ciblez (T) deux jetons.",
+        "Target_or_select_a_token_before_rolling": "Ciblez ou sélectionnez un jeton avant de lancer les dés. Vous pouvez cibler ou décibler un jeton en survolant celui-ci avec votre souris et en appuyant sur la touche T de votre clavier.",
+        "Select_a_token_first": "Sélectionnez d'abord un jeton ou configurez l'acteur de votre personnage dans votre configuration utilisateur.",
+        "Target_a_token_before_rolling": "Ciblez (T) un jeton avant de lancer les dés. Vous pouvez cibler ou décibler un jeton en survolant celui-ci avec votre souris et en appuyant sur la touche T de votre clavier.",
+        "Target_a_token_first": "Ciblez (T) d'abord un jeton avant d'utiliser ceci. Vous pouvez cibler ou décibler un jeton en survolant celui-ci avec votre souris et en appuyant sur la touche T de votre clavier.",
+        "defaulting_spell_to_self": "Aucun jeton ciblé, lancement du sort sur vous-même par défaut.",
+        "Dice_roll_evaluation_failed": "L'évaluation du jet de dés a échoué.",
+        "two_targets_but_wrong_fire_mode": "Vous avez deux cibles, vous ne pouvez donc tirer qu'en utilisant le Tir en rafale : Rafale large, ou en utilisant le mode Tir Automatique.",
+        "many_targets_but_not_autofire_fire_mode": "Vous avez plus de deux cibles, vous ne pouvez donc tirer qu'en utilisant le mode Tir Automatique.",
+        "attack_with_no_AR": "Vous essayez d'attaquer alors que votre Score Offensif est de 0, par exemple en raison de la distance.",
+        "apply_manually": "Appliquez les dommages manuellement.",
         "Target_is_not_a_life_form": "La cible n'est pas une forme de vie.",
-        "do_not_revert_damage": "Débordement du le moniteur Physique. N'annulez pas ce dégât via le bouton de chat, car cela ne sera pas calculé correctement.",
-        "No_actor_or_tokens_selected": "Attribuez-vous un Personnage Joueur, ou sélectionnez des jetons avant de lancer.",
-        "You_are_not_owner_of_the_tokens": "Vous n'êtes pas propriétaire des jetons sélectionnés.",
-        "no_weapon_skill_set": "Veuillez éditer l'arme pour assigner une compétence liée avant de lancer.",
-        "vehicle_has_no_owner": "Le véhicule n'a pas de propriétaire assigné.",
-        "only_owner_is_allowed_to_spend_edge": "Seul le propriétaire du personnage est autorisé à dépenser des Atouts sur ce boost d'Atout.",
-        "owner_not_logged_in": "Le boost d'Atout n'est pas possible, par exemple parce que la personne qui a jeter le test n'est pas en ligne.",
-        "edge_boost_is_not_post_edge": "'{boostTitle}' n'est pas un boost d'Atout post-lancé",
-        "you_require_more_edge": "Il n'y a pas suffisamment d'Atout disponible. Vous avez besoin de {edge} atouts de plus pour effectuer ce boost.",
-        "no_die_with_a_1_or_4": "Votre lancer ne contient pas de 1 ou de 4, donc ce boost d'Atout n'est pas utile.",
-        "cant_increase_die": "Vous ne pouvez pas augmenter ce dé avec ce boost d'Atout, car cela serait inutile.",
+        "do_not_revert_damage": "Surplus de dommages dans le moniteur de dommages physiques. N'annulez pas ces dommages via le bouton du chat, car le calcul ne se ferait pas correctement.",
+        "No_actor_or_tokens_selected": "Assignez-vous un personnage ou sélectionnez des jetons avant de lancer les dés.",
+        "You_are_not_owner_of_the_tokens": "Vous n'êtes pas le propriétaire des jetons sélectionnés.",
+        "no_weapon_skill_set": "Veuillez éditer l'arme pour lui assigner une compétence liée avant de lancer les dés.",
+        "vehicle_has_no_owner": "Aucun propriétaire n'est assigné à ce véhicule.",
+        "only_owner_is_allowed_to_spend_edge": "Seul le propriétaire du personnage est autorisé à dépenser de l'Atout pour ce bonus d'Atout.",
+        "owner_not_logged_in": "Le bonus d'Atout n'est pas possible, par exemple parce que la personne qui a effectué le test n'est pas connectée.",
+        "edge_boost_is_not_post_edge": "'{boostTitle}' n'est pas un bonus d'Atout utilisable après le jet.",
+        "you_require_more_edge": "Atout insuffisant. Il vous faut {edge} point(s) d'Atout supplémentaire(s) pour effectuer ce bonus.",
+        "no_die_with_a_1_or_4": "Votre jet ne comporte aucun 1 ou 4, ce bonus d'Atout n'est donc pas utile.",
+        "cant_increase_die": "Vous ne pouvez pas augmenter ce dé avec ce bonus d'Atout, car ce serait inutile.",
         "all_dice_are_successes": "Tous les dés sont déjà des succès.",
-        "character_has_spent_edge": "{actor} a dépensé {edge} d'Atout sur le boost d'Atout <b>{edgeBoost}</b>.",
+        "character_has_spent_edge": "{actor} a dépensé {edge} point(s) d'Atout pour le bonus d'Atout <b>{edgeBoost}</b>.",
         "reduce_edge_from_actor": "Veuillez réduire l'Atout du personnage de {edge}.",
         "reroll_failed_requires_index": "Sélectionnez un ou plusieurs dés avant de cliquer sur le bouton `Dépenser`.",
-        "edge_boost_cannot_be_used_glitch": "Ce boost d'Atout ne peut pas être utilisé si un glitch ou un glitch critique est jeté.",
-        "reopen_dice_tooltip": "Vous avez basculé les jetons sélectionnés. Réouvrez la section des dés dans le chat pour effectuer un boost d'Atout.",
-        "extended_test_validation": "Lors d'un test étendu, le seuil et l'intervalle doivent être de 0 ou plus.",
+        "edge_boost_cannot_be_used_glitch": "Ce bonus d'Atout ne peut pas être utilisé si une complication ou un échec critique a été obtenu.",
+        "reopen_dice_tooltip": "Vous avez changé de jeton sélectionné. Rouvrez la section des dés dans le chat pour effectuer un bonus d'Atout.",
+        "extended_test_validation": "Lors de la réalisation d'un test étendu, le Seuil et l'Intervalle doivent être supérieurs ou égaux à 0.",
         "migration": {
           "start": "Migration du système en cours. Ne fermez pas ou ne rafraichissez pas la fenêtre !",
           "in_progress": "Migration des documents du système...",
@@ -1856,7 +2299,18 @@
         "form_grunt_group": "Vous avez formé un groupe Figurant avec les tokens sélectionnés.",
         "dismantle_grunt_group": "Vous avez démantelé le groupe Figurant des tokens sélectionnés.",
         "form_grunt_group_failed": "Les tokens sélectionnés n'étaient pas valides pour un groupe de Figurant. L'option « Lier les données d'acteur » ne doit pas être activée dans leur configuration de token.",
-        "grunt_group_takes_two": "Vous devez sélectionner plusieurs tokens pour former un groupe de Figurant."
+        "grunt_group_takes_two": "Vous devez sélectionner plusieurs tokens pour former un groupe de Figurant.",
+        "edge_has_been_reset": "Tous les points d’Atout ont été réinitialisés par le MJ.",
+        "accessLevels_have_been_reset": "Tous les niveaux d’accès ont été réinitialisés par le DIEU.",
+        "one_accessLevel_has_been_reset": "Les niveaux d’accès d’un personnage ont été réinitialisés par le DIEU.",
+        "effect_migration_to_v2": "Migration des clés d’effet actif pour être utilisables par l’ActeurV2.",
+        "deviceRatingMigration": "<p>Migration de tout l’équipement vers l’Indice d’Appareil par défaut de 2, et du cyberware vers la gamme standard.</p><p>Tout l’équipement électronique a sa fonction sans fil activée.</p><p>Informez tous les joueurs qu’ils doivent ajuster leur équipement et leur cyberware au bon indice.</p><p>Chacun doit également vérifier si certains équipements (ex : certaines armures) doivent être édités en tant qu'« Appareil matriciel » s’ils possèdent des fonctionnalités interactives en jeu comme la fonctionnalité électrochrome.</p>",
+        "tokensLimitedOwnership": "Les jetons non liés déposés reçoivent un minimum de propriété limitée. Si vous souhaitez changer cela, vous devrez supprimer le jeton et le déposer à nouveau sur le canevas.",
+        "notificationOnce": "Ce message ne s’affichera qu’une seule fois durant cette session de navigation.",
+        "importStatblock": "Vous pouvez coller des blocs de caractéristiques PDF entiers dans ce champ pour les importer dans FoundryVTT.",
+        "item_not_allowed_to_be_dropped": "Cet objet n'a pas pu être ajouté à cet acteur car ils ne sont pas compatibles.",
+        "needs_token_on_canvas": "Cette action nécessite qu'un jeton soit déjà présent sur la scène pour pouvoir être utilisée.",
+        "docName_docType": "{name} {type}"
       }
     },
     "EFFECT": {
@@ -1999,17 +2453,18 @@
       "CantDelete": "Vous pouvez uniquement supprimer cet effet depuis l'objet propriétaire."
     },
     "active_effect": {
-      "explanation": "Les effets actifs peuvent modifier les modificateurs d'attributs et les réserves de votre personnage ou de votre objet. Veuillez ouvrir un ticket de demande de fonctionnalité si vous ne trouvez pas l'automatisation nécessaire pour un objet Shadowrun.",
+      "explanation": "Les effets actifs peuvent modifier les modificateurs d’attribut et les réserves de votre personnage ou de votre objet. Veuillez ouvrir un ticket de demande de fonctionnalité (Feature Request) s’il vous manque une automatisation nécessaire pour un objet ou un trait de Shadowrun.",
       "usage_tips": {
-        "1": "En général, utilisez une clé pour ajuster un Attribut, une Réserve ou un Indice.",
-        "2": "N'utilisez une clé Réserve que si vous devez <em>remplacer</em> un attribut complet, comme avec les cyber-membres ou les câblages de compétence.",
-        "3": "Comme dans le Shadowrun 6E standard, les modificateurs d'Attribut sont limités à +4."
+        "1": "En général, utilisez une clé Modificateur pour ajuster un attribut, une réserve ou un indice.",
+        "2": "Utilisez uniquement une clé Réserve si vous devez <em>remplacer</em> un attribut complet, comme c’est le cas pour les cybermembres ou un câblage de compétences.",
+        "3": "Comme d’habitude dans Shadowrun 6E, les modificateurs d’attributs et de compétences sont automatiquement plafonnés à +4.",
+        "4": "Vous pouvez utiliser '<strong>@actor</strong>' et `<strong>@item</strong>` dans le champ Valeur pour faire référence à un attribut de l’Acteur ou de l’Objet auquel cet effet est lié. Par exemple, vous pouvez ajouter une clé <em>Modificateur de Réaction</em> avec la valeur `@item.system.rating`, en activant l’option <em>Appliquer l'effet à l'Acteur</em> dans l’onglet <em>Détails</em>, afin que le modificateur de Réaction du personnage soit augmenté de l’indice de cet objet."
       },
-      "item_tip": "Si vous souhaitez modifier les statistiques d'un objet, vous <strong>devez</strong> désactiver la case <em>Appliquer l'effet à l'acteur</em> dans l'onglet Détails. Un effet actif ne peut s'appliquer qu'à un acteur <em>ou</em> un objet.",
-      "gear_mod_tip": "Il s'agit d'un effet actif d'un <strong>mod d'équipement</strong>. Tous les effets s'appliquent à l'objet sur lequel il est installé.",
-      "more_info": "Pour plus d'informations, consultez le lien suivant :",
+      "item_tip": "Si vous souhaitez ajuster une statistique de l’Objet lui-même, vous <strong>devez</strong> décocher la case <em>Appliquer l'effet à l'Acteur</em> dans l’onglet Détails. Un Effet actif ne peut s’appliquer qu’à <em>soit</em> un Acteur, <em>soit</em> un Objet. N’utilisez <strong>PAS</strong> de Clés d’attribut destinées aux Mods d’équipement sur des Acteurs, et vice-versa.",
+      "gear_mod_tip": "Ceci est un Effet actif d’un <strong>Mod d’équipement</strong>. Tous les effets sont appliqués à l’Objet dans lequel il est installé. N’utilisez <strong>PAS</strong> de Clés d’attribut destinées aux Acteurs sur des Mods d’équipement, et vice-versa.",
+      "more_info": "Pour plus d’informations, consultez le lien suivant :",
       "advanced": "Avancé ?",
-      "advanced_hint": "Si cette option est cochée, vous pouvez saisir des clés d'attributs système personnalisées au lieu de vous limiter à la liste recommandée par le système Shadowrun 6E.",
+      "advanced_hint": "Si cette case est cochée, vous pouvez saisir des Clés d’attribut système personnalisées au lieu d’utiliser uniquement la liste conseillée du système Shadowrun 6E.",
       "Modifier": "Modificateur : {attribute} ",
       "Skill": "Compétence : {skill}",
       "Pool": "Réserve : {pool} (Remplacer uniquement)",
@@ -2036,78 +2491,21 @@
       "movementSprintBase": "Vitesse de sprint de base",
       "movementSprintMultiplier": "Multiplicateur de vitesse de Sprint",
       "hardenedArmor": "Armure renforcée",
-      "immunityNormalWeapons": "Immunité aux armes normales (Surcharge true)"
+      "immunityNormalWeapons": "Immunité aux armes normales (Surcharge true)",
+      "importedModifier": "Modificateur importé."
     },
     "KEYBINDINGS": {
       "bindTokenControlGroup": "Lier les tokens sélectionnés au groupe de contrôle",
       "selectTokenControlGroup": "Sélectionner les tokens du groupe de contrôle",
       "formGruntGroup": "Créer un groupe de Figurant avec les tokens sélectionnés"
-    }
+    },
+    "resetEdge": "Réinitialiser l'Atout",
+    "resetEdgeDescription": "Voulez-vous réinitialiser l'Atout pour tous les Acteurs et les Jetons sélectionnés ?",
+    "resetAccessLevels": "Réinitialiser les niveaux d'accès",
+    "resetAccessLevelsDescription": "Voulez-vous réinitialiser les niveaux d'accès pour tous les Acteurs et Jetons de la partie ?",
+    "resetOneAccessLevelDescription": "Voulez-vous réinitialiser les niveaux d'accès pour cet Acteur ?"
   },
   "SR6": {
-    "Actor": {
-      "base": {
-        "FIELDS": {
-          "notes": {
-            "label": "Notes"
-          }
-        }
-      },
-      "sprite": {
-        "FIELDS": {
-          "xxx": {
-            "label": "xxx"
-          }
-        },
-        "TYPES": {
-          "courier": "//COURSIER//",
-          "crack": "//CRACKER//",
-          "data": "//DONNÉES//",
-          "fault": "//ERREUR//",
-          "machine": "//MACHINE//",
-          "assassin": "//ASSASSIN//",
-          "defender": "//PROTECTEUR//",
-          "modular": "//POLYVALENT//",
-          "music": "//MUSICAL//",
-          "primal": "//PRIMAL//"
-        }
-      }
-    },
-    "Item": {
-      "base": {
-        "FIELDS": {
-          "genesisID": {
-            "label": "IDGenesis"
-          },
-          "availDef": {
-            "label": "Disp."
-          },
-          "price": {
-            "label": "Prix"
-          }
-        }
-      },
-      "mod": {
-        "FIELDS": {
-          "embeddedInUuid": {
-            "label": "Item Moddé"
-          }
-        },
-        "TYPES": {
-          "accessory_weapon": "Accessoire d'arme",
-          "weapon_mod": "Mod. d'arme",
-          "armor_mod": "Mod. d'armure",
-          "accessory_electronics": "Accessoire électronique",
-          "visual_enhancement": "Amélioration visuel",
-          "audio_enhancement": "Amélioration auditive"
-        },
-        "label": {
-          "section": "Mods d'équipements",
-          "not_installed": "(pas installé)",
-          "uninstall": "Désinstaller ce mode d'équipement"
-        }
-      }
-    },
     "Common": {
       "FIELDS": {
         "name": {
@@ -2124,11 +2522,444 @@
         },
         "type": {
           "label": "Type"
+        },
+        "subtype": {
+          "label": "Sous-type"
         }
       }
     },
+    "Actor": {
+      "Tabs": {
+        "Summary": "Résumé",
+        "Features": "Caractéristiques",
+        "network": "Réseau",
+        "Description": "Description",
+        "Effects": "Effets",
+        "matrixTarget": "Matrice"
+      },
+      "base": {
+        "FIELDS": {
+          "notes": {
+            "label": "Notes"
+        },
+          "attributes": {
+            "body": {
+              "label": "Constitution"
+            },
+            "agility": {
+              "label": "Agilité"
+            },
+            "reaction": {
+              "label": "Réaction"
+            },
+            "strength": {
+              "label": "Force"
+            },
+            "willpower": {
+              "label": "Volonté"
+            },
+            "logic": {
+              "label": "Logique"
+            },
+            "intuition": {
+              "label": "Intuition"
+            },
+            "charisma": {
+              "label": "Charisme"
+            },
+            "edge": {
+              "label": "Atout"
+            },
+            "magic": {
+              "label": "Magie"
+            },
+            "resonance": {
+              "label": "Résonnance"
+            },
+            "essence": {
+              "label": "Essence"
+            }
+          },
+          "matrix": {
+            "attributes": {
+              "attack": {
+                "label": "Attaque"
+              },
+              "sleaze": {
+                "label": "Corruption"
+              },
+              "dataProcessing": {
+                "label": "Traitement de données"
+              },
+              "firewall": {
+                "label": "Firewall"
+              }
+            },
+            "overwatchScore": {
+              "label": "Score de Surveillance",
+              "label_short": "SS"
+            }
+          },
+          "initiative": {
+            "label": "Initiative",
+            "astral": {
+              "label": "Initiative astrale"
+            },
+            "physical": {
+              "label": "Initiative physique"
+            },
+            "matrix": {
+              "label": "Initiative matricielle"
+            }
+          },
+          "skills": {
+            "astral": {
+              "label": "Astral"
+            },
+            "athletics": {
+              "label": "Athlétisme"
+            },
+            "biotech": {
+              "label": "Biotech"
+            },
+            "close_combat": {
+              "label": "Combat rapproché"
+            },
+            "con": {
+              "label": "Escroquerie"
+            },
+            "conjuring": {
+              "label": "Conjuration"
+            },
+            "cracking": {
+              "label": "Piratage"
+            },
+            "electronics": {
+              "label": "Électronique"
+            },
+            "engineering": {
+              "label": "Ingénierie"
+            },
+            "exotic_weapons": {
+              "label": "Armes exotiques"
+            },
+            "firearms": {
+              "label": "Armes à feu"
+            },
+            "influence": {
+              "label": "Influence"
+            },
+            "outdoors": {
+              "label": "Plein air"
+            },
+            "perception": {
+              "label": "Perception"
+            },
+            "piloting": {
+              "label": "Pilotage"
+            },
+            "sorcery": {
+              "label": "Sorcellerie"
+            },
+            "stealth": {
+              "label": "Furtivité"
+            },
+            "tasking": {
+              "label": "Technomancie"
+            }
+          }
+        }
+      },
+      "matrixBase": {
+        "FIELDS": {
+          "description": {
+            "label": "Description de l'icône"
+          }
+        }
+      },
+      "sprite": {
+        "TYPES": {
+          "courier": "//COURSIER//",
+          "crack": "//CRACKER//",
+          "data": "//DONNÉES//",
+          "fault": "//ERREUR//",
+          "machine": "//MACHINE//",
+          "assassin": "//ASSASSIN//",
+          "defender": "//PROTECTEUR//",
+          "modular": "//POLYVALENT//",
+          "music": "//MUSICAL//",
+          "primal": "//PRIMAL//"
+        },
+        "FIELDS": {
+          "level": {
+            "label": "Niveau"
+          },
+          "tasksOwned": {
+            "label": "Tâches dues"
+          },
+          "compiledBy": {
+            "label": "Compilé par"
+          },
+          "registered": {
+            "label": "Inscrit"
+          }
+        },
+        "notes": {
+          "music": "Compétence Escroquerie : Représentation uniquement"
+        }
+      },
+      "host": {
+        "TYPES": {
+          "foundation": "Fondation",
+          "framework": "Physique"
+        },
+        "FIELDS": {
+          "rating": {
+            "label": "Indice de serveur",
+            "error.foundation": "Les attributs d’un serveur basé sur les Fondations doivent utiliser l'Indice, l'Indice +1, l'Indice +2 et l'Indice +3 exactement une fois chacun.",
+            "error.framework": "<div>Un serveur physique dispose de 6 points au total pour améliorer ses attributs, un seul attribut étant autorisé à atteindre l’Indice +4 et tous les autres jusqu’à l’Indice +3.</div><div>Optionnellement, un attribut peut être configuré à l’Indice −1, augmentant le nombre de points disponibles à 7.</div>",
+            "error.undefined": "Sélectionnez un type de serveur. Configurez ensuite les attributs matriciels du serveur."
+          },
+          "resolutionGrade": {
+            "label": "Grade de résolution",
+            "choices": {
+              "1": "Grade 1 Minimal",
+              "2": "Grade 2 Par défaut",
+              "3": "Grade 3 Standard",
+              "4": "Grade 4 Sur mesure",
+              "5": "Grade 5 Sculpté",
+              "6": "Grade 6 Ultraviolet"
+            }
+          },
+          "scale": {
+            "label": "Couverture",
+            "choices": {
+              "1": "Couverture 1 Micro (Personnel)",
+              "2": "Couverture 2 Base (Établissement)",
+              "3": "Couverture 3 Maillée (Local)",
+              "4": "Couverture 4 Macro (Métroplexe)",
+              "5": "Couverture 5 Méga (National)",
+              "6": "Couverture 6 Exa (Global)"
+            }
+          },
+          "convergenceThreshold": {
+            "label": "Seuil de convergence"
+          },
+          "sculpting": {
+            "label": "Sculpture"
+          },
+          "outsiderAccess": {
+            "label": "Accès invité"
+          },
+          "notes": {
+            "label": "Réponse de sécurité"
+          }
+        },
+        "ic": {
+          "label": "CI installées",
+          "icAction": "Contremesure d'intrusion"
+        },
+        "matrixItems": {
+          "label": "Icônes en réseau",
+          "editTitle": "Modifier cette icône en réseau",
+          "deployTitle": "Déployer cette icône matricielle",
+          "retrieveTitle": "Retirer cette icône matricielle",
+          "rollTitle": "Lancer {name} en utilisant les attributs du serveur",
+          "deployed": "Déployée",
+          "installedIn": "Installé dans",
+          "deviceAction": "Contrôler un appareil",
+          "tipTitle": "<p>Vous pouvez ajouter des appareils matriciels à ce serveur.</p><p>Exemples :</p><ul><li>Ajoutez une <strong>Arme</strong> si vous souhaitez créer des tourelles contrôlées par le serveur.</li><li>Ajoutez des appareils <em>électroniques</em> comme le sous-type <strong>Optique</strong> pour un capteur de caméra.</li><li>Ajoutez un <strong>Stockage de fichiers</strong> <em>électronique</em> pour créer des systèmes de fichiers piratables.</li></ul>"
+        },
+        "spider": {
+          "assigned": "Spiders assignés",
+          "assign": "Assigner au service de spider",
+          "assign_tooltip": "Glisser ceci sur une fiche de personnage ou un jeton crée un effet pour assigner ce personnage en tant que spider à ce serveur.",
+          "assigned_to_host": "Assigné au service de spider de {host}",
+          "open_sheet": "Cliquez pour ouvrir la fiche du spider {name}",
+          "unassign_tooltip": "Retirer du service de spider"
+        }
+      }
+    },
+
+    "Item": {
+      "base": {
+        "FIELDS": {
+          "genesisID": {
+            "label": "IDGenesis"
+          },
+          "availDef": {
+            "label": "Disp."
+          },
+          "price": {
+            "label": "Prix"
+          },
+          "isElectronicMatrixDevice": {
+            "label": "Appareil matriciel",
+            "hint": "Si activé, cet équipement est considéré comme un appareil matriciel électronique, possède un indice d'appareil et peut être utilisé via une IND, la RA ou la RV."
+          },
+          "hasWirelessInterface": {
+            "label": "Interface sans fil",
+            "hint": "Si activé, cet équipement est un appareil matriciel électronique doté d'une interface sans fil. Quand le sans-fil est actif, il peut être utilisé en RA ou en RV. Il possède généralement un bonus sans fil."
+          },
+          "hasDataCableInterface": {
+            "label": "Interface par câble de données",
+            "hint": "Si activé, cet équipement possède une interface par câble de données et peut être utilisé via une IND. Le cyberware possède toujours une interface par câble de données."
+          },
+          "deviceRating": {
+            "label": "Indice d’appareil",
+            "tooltip":
+              "<p>L’indice de l’appareil matriciel électronique. L’indice d’appareil détermine le moniteur d’état matriciel de l’appareil.</p><p>La plupart des appareils concernés se voient attribuer un indice d’appareil dans leur livre de règles. Si ce n’est pas le cas, utilisez les indications suivantes comme guide :</p><p><strong>1 : Appareils simples</strong>, comme les applications générales, les terminaux publics, les systèmes de divertissement.</p><p><strong>2 : Appareils moyens</strong>, comme les dispositifs électroniques individuels standards, le cyberware basique, les armes, les appareils de sécurité résidentiels, les véhicules de base.</p><p><strong>3 : Appareils intelligents</strong>, comme les véhicules de sécurité, l’alphaware, les dispositifs de sécurité corporatistes.</p><p><strong>4 : Appareils avancés</strong>, comme les appareils haut de gamme, le betaware, les véhicules et dispositifs de sécurité militaires.</p><p><strong>5 : Appareils d’avant-garde</strong>, comme les créditubes, les véhicules et dispositifs de sécurité d’agents spéciaux.</p><p><strong>6+ : Appareils extraordinaires</strong>, comme le deltaware, le gammaware, les dispositifs expérimentaux à plusieurs milliards de nuyens, les navettes spatiales.</p>"
+          },
+          "wirelessActive": {
+            "label": "Sans fil",
+            "hint": "Si activé, cet équipement est actuellement utilisé via une interface sans fil. Certains objets, comme les créditubes, ne peuvent être utilisés que si leur interface sans fil est active. Le bonus sans fil de l'équipement peut être utilisé s'il est actif."
+          },
+          "cyberwareGrade": {
+            "label": "Gamme de cyberware",
+            "hint": "<p>La gamme de votre cyberware ne détermine pas seulement son coût en essence et en nuyens, mais aussi son indice d'appareil.<p>L'indice d'appareil détermine son moniteur de condition matriciel.</p>"
+          },
+          "ammoLoaded": {
+            "label": "Munitions chargées",
+            "hint": "Sélectionnez le type de munitions actuellement chargé dans votre arme à distance."
+          }
+        },
+        "label": {
+          "encryption_rating": "Indice de cryptage"
+        }
+      },
+      "mod": {
+        "FIELDS": {
+          "embeddedInUuid": {
+            "label": "Item Moddé"
+          },
+          "rating": {
+            "label": "Indice",
+            "tooltip": "<p>L’Indice d’une modification d’équipement (0 si aucun Indice).</p><p>Dans certains cas, cela correspond également à son coût en Capacité.</p><p>Cela peut être marqué par [Indice] dans le chapitre Équipement du Livre de base.</p>"
+          }
+        },
+        "TYPES": {
+          "accessory_weapon": "Accessoire d'arme",
+          "weapon_mod": "Mod. d'arme",
+          "armor_mod": "Mod. d'armure",
+          "accessory_electronics": "Accessoire électronique",
+          "visual_enhancement": "Amélioration visuel",
+          "audio_enhancement": "Amélioration auditive"
+        },
+        "label": {
+          "section": "Mods d’équipement",
+          "not_installed": "(non installé)",
+          "uninstall": "Désinstaller ce mod d’équipement"
+        }
+      },
+      "software": {
+        "FIELDS": {
+          "price": {
+            "label": "Prix de base"
+          },
+          "installedCost": {
+            "label": "Coût installé"
+          },
+          "embeddedInUuid": {
+            "label": "Installé dans"
+          },
+          "multiTypes": {
+            "label": "Programme de CI"
+          }
+        },
+        "TYPES": {
+          "IC": "CI"
+        },
+        "MULTITYPES": {
+          "acid": "Acide",
+          "binder": "Bloqueuse",
+          "black": "CI Noire",
+          "blaster": "Blaster",
+          "crash": "Crash",
+          "jammer": "Brouilleuse",
+          "killer": "Tueuse",
+          "marker": "Marqueuse",
+          "patrol": "Patrouilleuse",
+          "scramble": "Fragmenteuse",
+          "sparky": "Furie",
+          "tarbaby": "Pot de colle",
+          "track": "Traqueuse"
+        }
+      }
+    },
+
     "label": {
-      "name": "Nom"
+      "name": "Nom",
+      "template": "MODÈLE",
+      "unique": "UNIQUE",
+      "token": "JETON",
+      "CM.phys.short": "PHYS",
+      "CM.stun.short": "ÉTOUR",
+      "CM.matrix.short": "MATR",
+      "RIP": "R.I.P.",
+      "viewTemplateActor": "Voir le modèle de personnage",
+      "activeSkills": "Compétences actives",
+      "knowledgeSkills": "Connaissances",
+      "languages": "Langues",
+      "qualities": "Traits",
+      "powers": "Pouvoirs",
+      "untrained": "Inexpérimenté",
+      "deviceRating": "Indice d'appareil",
+      "lifespan": "Espérance de vie",
+      "lifespan_hours": "{number} {hourScale}",
+      "yes": "Oui",
+      "no": "Non",
+      "unknown": "<inconnu>",
+      "matrixCM": "Moniteur d’état matriciel",
+      "matrixCmPenalty": "Malus de dommages matriciels",
+      "system_message": "//MESSAGE SYSTÈME//",
+      "programSlots": "Emplacements de programme",
+      "gm_do_something": "MJ : "
+    },
+    "title": {
+      "editButton": "Modifier le personnage",
+      "editImage": "Cliquer pour changer l'image",
+      "showImage": "Cliquer pour afficher l'image",
+      "increaseOS": "Cliquer pour augmenter le Score de Surveillance",
+      "decreaseOS": "Cliquer pour diminuer le Score de Surveillance",
+      "showOS": "Cliquer pour afficher le Score de Surveillance",
+      "CM.phys.dmg": "Dommages sur le moniteur de condition physique",
+      "CM.stun.dmg": "Dommages sur le moniteur de condition étourdissante",
+      "CM.matrix.dmg": "Dommages sur le moniteur de condition matricielle",
+      "personaModeToggle": "Basculer le mode de persona (Public/Silencieux)",
+      "changeEdge": "Cliquer pour augmenter (gauche) ou diminuer (droite) l'Atout",
+      "onlyGmCanRevive": "Seul votre MJ peut réanimer un personnage mort.",
+      "attributeHint": "Base {rank} + Mod {mod} = Réserve {pool}",
+      "skillHint": "Base {rank} + Mod {mod} + {attr} {attrPool}{untrained} = Réserve {pool}",
+      "clickItemName": "Afficher la description (clic gauche) ou l'envoyer dans le chat (clic droit)",
+      "showDescription": "Afficher la description",
+      "sendToChat": "Envoyer la description dans le Chat",
+      "useItem": "Utiliser {name}",
+      "noRollNeeded": "Aucun jet requis",
+      "rollSomething": "Lancer {typeOfRoll}",
+      "matrixCmPenalty": "Votre appareil matriciel électronique a subi des dommages via la Matrice.",
+      "createsPersona": "Votre persona est généré par l'appareil principal que vous utilisez pour accéder à la Matrice.",
+      "running_silent": "Activer/Désactiver le mode silencieux",
+      "pan": "Un réseau personnel (PAN) est un réseau regroupant un nombre quelconque d'appareils matriciels appartenant à la même personne et qui sont portés, implantés, transportés ou autrement présents sur vous.",
+      "living_network": "<p>Votre persona incarné peut créer un PAN et y participer.</p><p>Un réseau personnel (PAN) est un réseau regroupant un nombre quelconque d'appareils matriciels appartenant à la même personne et qui sont portés, implantés, transportés ou autrement présents sur vous.</p><p>Dans SR6e FoundryVTT, tous les technomanciens sont considérés comme ayant déjà acquis l’écho Réseau vivant.</p>",
+      "pan_admin": "Le leader du PAN, son administrateur, sert de contrôleur pour l'ensemble du réseau. Les attributs matriciels et mentaux de ce persona forment la réserve de défense pour les actions matricielles ciblant l'ensemble du réseau de l'équipe.",
+      "deviceLimit": "<p>Un PAN peut intégrer un nombre limité d'appareils contrôlés à distance ; cette règle est appelée la limite d'appareils.</p><p>Les appareils tels que les véhicules, drones, dérivateurs de données, plateformes de tir intelligentes et marqueurs de senseurs sont des exemples courants d'appareils qui consomment la limite d'appareils du PAN s'ils sont utilisés à une distance significative de l'utilisateur.</p><p>Cette limite d'appareils reste réservée à votre propre sous-PAN.</p>",
+      "notGM": "Seul le MJ peut utiliser ceci.",
+      "ownerOnlySection": "Cette section n'est visible que par le propriétaire et le MJ de ce personnage."
+    },
+    "statblock": {
+      "system.rating": "INDICE",
+      "system.matrix.attributes.attack": "ATTAQUE",
+      "system.matrix.attributes.sleaze": "CORRUPTION",
+      "system.matrix.attributes.dataProcessing": "TRAITEMENT",
+      "system.matrix.attributes.firewall": "FIREWALL",
+      "system.initiative.astral": "INIT",
+      "system.initiative.physical": "INIT",
+      "system.initiative.matrix": "INIT",
+      "system.attributes.willpower": "V",
+      "system.attributes.logic": "L",
+      "system.attributes.intuition": "I",
+      "system.attributes.charisma": "C",
+      "system.attributes.resonance": "RÉS"
     }
   }
 }

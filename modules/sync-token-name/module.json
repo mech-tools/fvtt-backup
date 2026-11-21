@@ -1,17 +1,17 @@
 {
     "id": "sync-token-name",
+    "type": "module",
     "title": "Sync Token Names",
     "description": "Simple module to synchronize actor names with token names. Works automatically, disable it if you dont want to sync.",
     "authors": [
         {
-            "name": "Felipe Figueiredo",
-            "flags": {}
+            "name": "Felipe Figueiredo"
         }
     ],
-    "version": "2.0.0",
+    "version": "2.0.1",
     "compatibility": {
-        "minimum": "0.6.6",
-        "verified": "13"
+        "minimum": "13",
+        "verified": "14"
     },
     "url": "https://github.com/lipefl/sync-token-name",
     "manifest": "https://raw.githubusercontent.com/lipefl/sync-token-name/main/module.json",

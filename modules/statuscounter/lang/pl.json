@@ -1,0 +1,77 @@
+{
+    "statuscounter": {
+        "rebindNumberKeys": {
+            "name": "Przypisz klawisze numeryczne",
+            "hint": "Nadpisuje domyślne działanie klawiszy numerycznych podczas najechania na ikonę statusu, aby ustawić liczbę nałożonych efektów."
+        },
+        "rebindMouseButtons": {
+            "name": "Przypisz działanie przycisków myszy",
+            "hint": "Nadpisuje domyślne działanie przycisków myszy. Lewy przycisk zwiększa liczbę nałożonych efektów, a prawy ją zmniejsza. Nakładkę statusu można ustawić kombinacją Shift + lewy przycisk myszy. Licznik można skonfigurować kombinacją Ctrl + lewy przycisk myszy."
+        },
+        "multiSelect": {
+            "name": "Modyfikuj wszystkie zaznaczone tokeny",
+            "hint": "Dostosowuje efekty i liczniki dla wszystkich zaznaczonych tokenów."
+        },
+        "displayOne": {
+            "name": "Wyświetlaj '1'",
+            "hint": "Określa, kiedy (lub czy) licznik ma być wyświetlany dla pojedynczego nałożonego efektu.",
+            "always": "Zawsze",
+            "countdown": "Podczas odliczania",
+            "never": "Nigdy"
+        },
+        "counterFontSize": {
+            "name": "Rozmiar czcionki licznika",
+            "hint": "Rozmiar czcionki licznika statusu."
+        },
+        "counterColor": {
+            "name": "Kolor licznika",
+            "hint": "Kolor licznika statusu w formacie RRGGBB."
+        },
+        "countdownColor": {
+            "name": "Kolor odliczania",
+            "hint": "Kolor odliczania w formacie RRGGBB."
+        },
+        "defaultDurationUnit": {
+            "name": "Domyślna jednostka czasu trwania",
+            "hint": "Domyślna jednostka czasu trwania dla nowych statusów, które nie mają własnych domyślnych ustawień."
+        },
+        "defaultModifyDuration": {
+            "name": "Domyślnie modyfikuj czas trwania",
+            "hint": "Dla nowych statusów, które nie mają własnych ustawień, kliknięcia myszy i skróty klawiaturowe zmieniają czas trwania zamiast liczby nałożonych efektów. Przytrzymanie klawisza Alt tymczasowo odwraca to ustawienie."
+        },
+        "counterDefaults": {
+            "name": "Resetuj domyślne",
+            "hint": "Otwiera okno do resetowania domyślnych konfiguracji dla jednego lub wielu efektów statusu.",
+            "reset": "Resetuj wybrane efekty",
+            "none": "Brak zapisanych domyślnych konfiguracji."
+        },
+        "config": {
+            "title": "Konfiguracja licznika",
+            "value": "Ilość nałożonych efektów",
+            "type": {
+                "name": "Typ",
+                "default": "Prosty"
+            },
+            "durationUnit": {
+                "name": "Czas trwania",
+                "hint": "Określa, jak wyświetlać pozostały czas trwania efektu.",
+                "none": "Brak"
+            },
+            "localEffect": "Nie można skonfigurować lokalnego efektu {name}.",
+            "hideDuration": {
+                "name": "Ukryj czas trwania",
+                "hint": "Nie wyświetla czasu trwania, nawet jeśli efekt jest tymczasowy."
+            },
+            "modifyDuration": {
+                "name": "Modyfikuj czas trwania",
+                "hint": "Kliknięcia myszy i klawisze numeryczne zmieniają czas trwania (zamiast ilości)."
+            },
+            "multiplyEffect": {
+                "name": "Wzmocnij efekt",
+                "hint": "Mnoży modyfikacje efektu przez liczbę nałożonych efektów. Dotyczy tylko modyfikatorów addytywnych i multiplikatywnych."
+            },
+            "save": "Zapisz",
+            "saveDefault": "Zapisz jako domyślne dla {status}"
+        }
+    }
+}

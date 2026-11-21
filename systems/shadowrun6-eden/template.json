@@ -70,12 +70,14 @@
 						"base": 0,
 						"mod": 0,
 						"pool": 0,
-						"min": 0
+						"min": 0,
+						"initiation": 0
 					},
 					"res": {
 						"base": 0,
 						"mod": 0,
-						"pool": 0
+						"pool": 0,
+						"submersion": 0
 					},
 					"edg": {
 						"current": 0,
@@ -87,7 +89,6 @@
 						"pool": 6
 					}
 				},
-				"metatype": "human",
 				"type": "mundane",
 				"gender": ""
 			},
@@ -447,7 +448,10 @@
 						"s": 0,
 						"d": 0,
 						"f": 0
-					}
+					},
+					"runningSilent": false,
+					"description": "",
+					"img": ""
 				}
 			}
 		},
@@ -467,12 +471,13 @@
 				"movement-template",
 				"persona-template"
 			],
-			"metatype": "",
+			"metatype": "human",
 			"mortype": "mundane",
 			"matrixIni": "vrcold",
 			"gender": "",
 			"nuyen": 0,
 			"overwatch": 0,
+			"description": "",
 			"notes": "",
 			"karma": 0,
 			"karma_total": 0,
@@ -495,10 +500,13 @@
 				"magic-template",
 				"persona-template"
 			],
+			"metatype": "NPC",
 			"mortype": "mundane",
 			"matrixIni": "vrcold",
 			"rating" : 1,
 			"gruntmeta": "",
+			"description": "",
+			"notes": "",
 			"editmode": false
 		},
 		"Critter": {
@@ -510,6 +518,9 @@
 				"skill-template",
 				"knowledge-template"
 			],
+			"metatype": "Critter",
+			"description": "",
+			"notes": "",
 			"editmode": false
 		},
 		"Spirit": {
@@ -521,8 +532,11 @@
 				"skill-template",
 				"knowledge-template"
 			],
+			"metatype": "Spirit",
 			"rating" : 1,
 			"spiritType": "air",
+			"description": "",
+			"notes": "",
 			"editmode": false
 		},
 		"Vehicle": {
@@ -549,6 +563,7 @@
 				"offRoad": false,
 				"speed": 0
 			},
+			"description": "",
 			"notes": ""
 		}
 	},
@@ -557,6 +572,7 @@
 			"complexform",
 			"contact",
 			"critterpower",
+			"spritepower",
 			"echo",
 			"gear",
 			"lifestyle",
@@ -569,8 +585,7 @@
 			"adeptpower",
 			"spell",
 			"ritual",
-			"focus",
-			"software"
+			"focus"
 		],
 		"templates": {
 			"genesis": {
@@ -592,11 +607,23 @@
 				"value": 0,
 				"explain": "",
 				"modifier": []
+			},
+			"matrix-device": {
+				"isElectronicMatrixDevice": false,
+				"matrix": {
+					"deviceRating": 2,
+					"hasWirelessInterface": true,
+					"hasDataCableInterface": false,
+					"wirelessActive": true,
+					"matrixCM": {
+						"value": null
+					}
+				}
 			}
 		},
 		"adeptpower": {
 			"hasLevel": false,
-			"level": 0,
+			"level": 1,
 			"choice": "",
 			"cost": 0.0,
 			"activation": "",
@@ -616,6 +643,18 @@
 			"threshold": 0,
 			"oppAttr1": "",
 			"oppAttr2": ""
+		},
+		"spritepower": {
+			"templates": [
+				"genesis"
+			],
+			"duration": "sustained",
+			"isSustained": false,
+			"skill": "",
+			"skillSpec": "",
+			"oppAttr1": "",
+			"oppAttr2": "",
+			"dmg": 0
 		},
 		"contact": {
 			"name": "Someone",
@@ -681,7 +720,6 @@
 			"essence": 0,
 			"capacity": 0,
 			"natural" : false,
-			"devRating": 0,
 			"a": 0,
 			"s": 0,
 			"d": 0,
@@ -707,7 +745,8 @@
 			"dualHand": false,
 			"templates": [
 				"genesis",
-				"dice-pool"
+				"dice-pool",
+				"matrix-device"
 			]
 		},
 		"lifestyle": {
@@ -742,7 +781,8 @@
 			"templates": [
 				"genesis"
 			],
-			"level": false,
+			"hasLevel": false,
+			"level": 1,
 			"adepts": false,
 			"mages": false
 		},
@@ -777,15 +817,6 @@
 				"genesis",
 				"skill-value"
 			]
-		},
-		"software": {
-			"templates": [
-				"genesis"
-			],
-			"type": "SOFTWARE",
-			"subtype": "AUTOSOFT",
-			"category": "", 
-			"rating": 1
 		},
 		"spell": {
 			"templates": [

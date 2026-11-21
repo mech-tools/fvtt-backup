@@ -184,6 +184,12 @@ class CharacterDataModel extends foundry.abstract.TypeDataModel {
         choices: ["disconnected", "offline", "ar", "cold-sim", "hot-sim"],
         label: "SRA2.FEATS.CYBERDECK.CONNECTION_MODE.LABEL"
       }),
+      astralState: new fields.StringField({
+        required: true,
+        initial: "physical",
+        choices: ["physical", "perception", "projection"],
+        label: "SRA2.CHARACTER.ASTRAL_STATE.LABEL"
+      }),
       damage: new fields.SchemaField({
         light: new fields.ArrayField(new fields.BooleanField({
           required: true,
@@ -2003,6 +2009,44 @@ class VehicleDataModel extends foundry.abstract.TypeDataModel {
         },
         label: "SRA2.VEHICLE.CONTROL_MODE.LABEL"
       }),
+      // Risk Reduction entries carried by the vehicle itself. Targeted entries
+      // (skill/spec/attribute) benefit the owner's rolls; untargeted entries
+      // apply to the vehicle's own rolls (autopilot).
+      rrList: new fields.ArrayField(new fields.SchemaField({
+        rrType: new fields.StringField({
+          required: true,
+          initial: "skill",
+          choices: {
+            "attribute": "SRA2.FEATS.RR_TYPE.ATTRIBUTE",
+            "skill": "SRA2.FEATS.RR_TYPE.SKILL",
+            "specialization": "SRA2.FEATS.RR_TYPE.SPECIALIZATION"
+          },
+          label: "SRA2.FEATS.RR_TYPE.LABEL"
+        }),
+        rrValue: new fields.NumberField({
+          required: true,
+          initial: 1,
+          min: 0,
+          max: 3,
+          integer: true,
+          label: "SRA2.FEATS.RR_VALUE"
+        }),
+        rrTarget: new fields.StringField({
+          required: false,
+          initial: "",
+          nullable: false,
+          label: "SRA2.FEATS.RR_TARGET"
+        }),
+        rrLabel: new fields.StringField({
+          required: false,
+          initial: "",
+          nullable: false,
+          label: "SRA2.FEATS.RR_LABEL"
+        })
+      }), {
+        initial: [],
+        label: "SRA2.VEHICLE.RR_LIST"
+      }),
       // Custom vehicle base stats (only used when vehicleType is "custom-vehicle")
       customAutopilot: new fields.NumberField({
         required: true,
@@ -2896,6 +2940,47 @@ const ItemSearch = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.definePr
   searchItemsOnActor,
   toggleSearchResults
 }, Symbol.toStringTag, { value: "Module" }));
+const SKILL_ATTRIBUTE_MAP = {
+  // Slugs (canonical)
+  [SKILL_SLUGS.CLOSE_COMBAT]: "agility",
+  [SKILL_SLUGS.RANGED_WEAPONS]: "agility",
+  [SKILL_SLUGS.ATHLETICS]: "strength",
+  [SKILL_SLUGS.STEALTH]: "agility",
+  [SKILL_SLUGS.CRACKING]: "logic",
+  [SKILL_SLUGS.ENGINEERING]: "logic",
+  [SKILL_SLUGS.ELECTRONICS]: "logic",
+  [SKILL_SLUGS.PILOTING]: "agility",
+  [SKILL_SLUGS.SORCERY]: "willpower",
+  [SKILL_SLUGS.CONJURATION]: "willpower",
+  [SKILL_SLUGS.TECHNOMANCER]: "logic",
+  [SKILL_SLUGS.INFLUENCE]: "charisma",
+  [SKILL_SLUGS.PERCEPTION]: "logic",
+  [SKILL_SLUGS.SURVIVAL]: "willpower",
+  [SKILL_SLUGS.NETWORKING]: "charisma",
+  [SKILL_SLUGS.ASTRAL_COMBAT]: "willpower",
+  // FR names (normalized, for backward compat)
+  "athletisme": "strength",
+  "combat rapproche": "agility",
+  "armes a distance": "agility",
+  "furtivite": "agility",
+  "piratage": "logic",
+  "ingenierie": "logic",
+  "pilotage": "agility",
+  "sorcellerie": "willpower",
+  "technomancie": "logic",
+  "survie": "willpower",
+  "reseau": "charisma",
+  "combat astral": "willpower"
+};
+function getDefaultAttributeForSkill(skillSlugOrName) {
+  if (!skillSlugOrName) return void 0;
+  const metaCache = globalThis.SRA2_SLUG_METADATA_CACHE;
+  const cachedAttribute = metaCache?.[skillSlugOrName]?.linkedAttribute;
+  if (cachedAttribute) return cachedAttribute;
+  if (SKILL_ATTRIBUTE_MAP[skillSlugOrName]) return SKILL_ATTRIBUTE_MAP[skillSlugOrName];
+  const normalized = normalizeSearchText(skillSlugOrName);
+  return SKILL_ATTRIBUTE_MAP[normalized];
+}
 function handleSheetUpdate(actor, formData) {
   console.log("handleSheetUpdate - DEBUG:", {
     "actor.id": actor?.id,
@@ -3136,6 +3221,43 @@ async function handleVehicleActorDrop(event, actor) {
   }
   return false;
 }
+function getLinkedVehicleActors(actor) {
+  const linkedVehicleUuids = actor?.system?.linkedVehicles || [];
+  if (!Array.isArray(linkedVehicleUuids) || linkedVehicleUuids.length === 0) return [];
+  const vehicles = [];
+  for (const vehicleUuid of linkedVehicleUuids) {
+    try {
+      let vehicleActor = null;
+      if (typeof foundry !== "undefined" && foundry.utils?.fromUuidSync) {
+        try {
+          vehicleActor = foundry.utils.fromUuidSync(vehicleUuid);
+        } catch (_e) {
+        }
+      }
+      if (!vehicleActor && typeof game !== "undefined" && game.actors) {
+        vehicleActor = game.actors.find((a) => a.uuid === vehicleUuid);
+        if (!vehicleActor) {
+          const parts = vehicleUuid.split(".");
+          if (parts.length >= 2) vehicleActor = game.actors.get(parts[parts.length - 1]);
+        }
+      }
+      if (vehicleActor?.type === "vehicle") vehicles.push(vehicleActor);
+    } catch (error) {
+      console.warn(`SRA2 | Failed to resolve linked vehicle ${vehicleUuid}:`, error);
+    }
+  }
+  return vehicles;
+}
+function getLinkedVehicleRREntries(actor) {
+  const entries = [];
+  for (const vehicle of getLinkedVehicleActors(actor)) {
+    const rrList = vehicle.system?.rrList || [];
+    for (const rrEntry of rrList) {
+      entries.push({ rrEntry, vehicleName: vehicle.name });
+    }
+  }
+  return entries;
+}
 function getRRSources$1(actor, itemType, itemName) {
   const sources = [];
   const feats = actor.items.filter(
@@ -3150,25 +3272,39 @@ function getRRSources$1(actor, itemType, itemName) {
     const specItem = actor.items.find((i) => i.type === "specialization" && normalizeSearchText(i.name) === normalizedItemName);
     itemSlug = specItem?.system?.slug || "";
   }
+  const entryMatches = (rrEntry) => {
+    const rrType = rrEntry.rrType;
+    const rrValue = rrEntry.rrValue || 0;
+    const rrTarget = rrEntry.rrTarget || "";
+    if (rrType !== itemType || rrValue <= 0) return false;
+    const normalizedRRTarget = normalizeSearchText(rrTarget);
+    const matchByName = normalizedRRTarget === normalizedItemName;
+    const matchBySlug = itemSlug && rrTarget === itemSlug;
+    const matchByDirectSlug = !itemSlug && rrTarget === itemName;
+    return !!(matchByName || matchBySlug || matchByDirectSlug);
+  };
   for (const feat2 of feats) {
     const featSystem = feat2.system;
     const rrList = featSystem.rrList || [];
     for (const rrEntry of rrList) {
-      const rrType = rrEntry.rrType;
-      const rrValue = rrEntry.rrValue || 0;
-      const rrTarget = rrEntry.rrTarget || "";
-      if (rrType !== itemType || rrValue <= 0) continue;
-      const normalizedRRTarget = normalizeSearchText(rrTarget);
-      const matchByName = normalizedRRTarget === normalizedItemName;
-      const matchBySlug = itemSlug && rrTarget === itemSlug;
-      const matchByDirectSlug = !itemSlug && rrTarget === itemName;
-      if (matchByName || matchBySlug || matchByDirectSlug) {
+      if (entryMatches(rrEntry)) {
         sources.push({
           featName: feat2.name,
-          rrValue,
+          rrValue: rrEntry.rrValue || 0,
           rrLabel: rrEntry.rrLabel || void 0
         });
       }
+    }
+  }
+  for (const { rrEntry, vehicleName } of getLinkedVehicleRREntries(actor)) {
+    if (entryMatches(rrEntry)) {
+      sources.push({
+        featName: vehicleName,
+        rrValue: rrEntry.rrValue || 0,
+        rrLabel: rrEntry.rrLabel || void 0,
+        // Raw source name, used by double-count exclusions
+        sourceFeatName: vehicleName
+      });
     }
   }
   return sources;
@@ -3193,9 +3329,14 @@ function getPhantomRRs(actor) {
   const feats = actor.items.filter(
     (item) => item.type === "feat" && item.system.active === true
   );
-  for (const feat2 of feats) {
-    const featSystem = feat2.system;
-    const rrList = featSystem.rrList || [];
+  const rrCarriers = feats.map((feat2) => ({
+    rrList: feat2.system.rrList || [],
+    label: feat2.name
+  }));
+  for (const vehicle of getLinkedVehicleActors(actor)) {
+    rrCarriers.push({ rrList: vehicle.system?.rrList || [], label: vehicle.name });
+  }
+  for (const { rrList, label } of rrCarriers) {
     for (const rrEntry of rrList) {
       const rrType = rrEntry.rrType;
       const rrValue = rrEntry.rrValue || 0;
@@ -3221,7 +3362,7 @@ function getPhantomRRs(actor) {
         }
         const phantom = phantomRRs.find((p) => p.type === "skill" && (p.name === rrTarget || normalizeSearchText(p.name) === normalizedTarget));
         if (phantom) {
-          phantom.sources.push({ featName: feat2.name, rrValue });
+          phantom.sources.push({ featName: label, rrValue });
         }
       } else if (rrType === "specialization" && !isExistingSpec) {
         if (!seenTargets.has(targetKey)) {
@@ -3239,7 +3380,7 @@ function getPhantomRRs(actor) {
         }
         const phantom = phantomRRs.find((p) => p.type === "specialization" && (p.name === rrTarget || normalizeSearchText(p.name) === normalizedTarget));
         if (phantom) {
-          phantom.sources.push({ featName: feat2.name, rrValue });
+          phantom.sources.push({ featName: label, rrValue });
         }
       }
     }
@@ -3272,38 +3413,7 @@ function getPhantomRRs(actor) {
       }
     }
   }
-  const skillAttributeMap = {
-    // Slugs (canonical)
-    [SKILL_SLUGS.CLOSE_COMBAT]: "strength",
-    [SKILL_SLUGS.RANGED_WEAPONS]: "agility",
-    [SKILL_SLUGS.ATHLETICS]: "strength",
-    [SKILL_SLUGS.STEALTH]: "agility",
-    [SKILL_SLUGS.CRACKING]: "logic",
-    [SKILL_SLUGS.ENGINEERING]: "logic",
-    [SKILL_SLUGS.ELECTRONICS]: "logic",
-    [SKILL_SLUGS.PILOTING]: "agility",
-    [SKILL_SLUGS.SORCERY]: "willpower",
-    [SKILL_SLUGS.CONJURATION]: "willpower",
-    [SKILL_SLUGS.TECHNOMANCER]: "logic",
-    [SKILL_SLUGS.INFLUENCE]: "charisma",
-    [SKILL_SLUGS.PERCEPTION]: "willpower",
-    [SKILL_SLUGS.SURVIVAL]: "willpower",
-    [SKILL_SLUGS.NETWORKING]: "charisma",
-    [SKILL_SLUGS.ASTRAL_COMBAT]: "willpower",
-    // FR names (normalized, for backward compat)
-    "athletisme": "strength",
-    "combat rapproche": "strength",
-    "armes a distance": "agility",
-    "furtivite": "agility",
-    "piratage": "logic",
-    "ingenierie": "logic",
-    "pilotage": "agility",
-    "sorcellerie": "willpower",
-    "technomancie": "logic",
-    "survie": "willpower",
-    "reseau": "charisma",
-    "combat astral": "willpower"
-  };
+  const skillAttributeMap = SKILL_ATTRIBUTE_MAP;
   function resolveSpecMetadata(originalSlug, displayName) {
     const specTemplate = findItemInGame("specialization", displayName);
     if (specTemplate) {
@@ -3740,7 +3850,7 @@ function findAttackSkillAndSpec(actor, targetSpec, targetSkill, options = {}) {
       (i) => i.type === "skill" && (i.system?.slug === targetSkill || normalizeSearchText(i.name) === normalizeSearchText(targetSkill))
     );
     if (foundSkill) {
-      const foundLinkedAttribute = foundSkill.system.linkedAttribute || defaultAttribute;
+      const foundLinkedAttribute = foundSkill.system.linkedAttribute || getDefaultAttributeForSkill(targetSkill) || defaultAttribute;
       result.skillName = foundSkill.name;
       result.linkedAttribute = result.linkedAttribute || foundLinkedAttribute;
       const skillRating = foundSkill.system.rating || 0;
@@ -3749,9 +3859,10 @@ function findAttackSkillAndSpec(actor, targetSpec, targetSkill, options = {}) {
     } else if (isSpell && game.items) {
       _searchGameItemsForSorcellerie(actor, result);
     } else if (!isSpell) {
+      const resolvedAttribute = getDefaultAttributeForSkill(targetSkill) || defaultAttribute;
       result.skillName = lookupBySlug ? _resolveSkillNameFromSlug(targetSkill) : targetSkill;
-      result.linkedAttribute = result.linkedAttribute || defaultAttribute;
-      const attributeValue = actor.system.attributes?.[defaultAttribute] || 0;
+      result.linkedAttribute = result.linkedAttribute || resolvedAttribute;
+      const attributeValue = actor.system.attributes?.[resolvedAttribute] || 0;
       result.skillLevel = 0 + attributeValue;
     }
   }
@@ -3872,6 +3983,15 @@ function _searchGameItemsForSorcellerie(actor, result) {
     result.skillLevel = willpower;
   }
 }
+function filterItemRRForRoll(itemRRList, rollTargets) {
+  const targets = rollTargets.filter((t) => !!t);
+  const normalizedTargets = targets.map((t) => normalizeSearchText(t));
+  return itemRRList.filter((rrEntry) => {
+    const rrTarget = rrEntry.rrTarget || "";
+    if (!rrTarget) return true;
+    return targets.includes(rrTarget) || normalizedTargets.includes(normalizeSearchText(rrTarget));
+  });
+}
 function calculateAttackPool(actor, skillSpecResult, itemRRList = [], itemName = "") {
   const totalDicePool = skillSpecResult.specLevel || skillSpecResult.skillLevel || 0;
   let skillRRSources = [];
@@ -3884,7 +4004,7 @@ function calculateAttackPool(actor, skillSpecResult, itemRRList = [], itemName =
     );
     if (specExists) {
       specRRSources = getRRSources$1(actor, "specialization", skillSpecResult.specName).filter((source) => {
-        return normalizedItemName === "" || normalizeSearchText(source.featName) !== normalizedItemName;
+        return normalizedItemName === "" || normalizeSearchText(source.sourceFeatName || source.featName) !== normalizedItemName;
       });
     }
   }
@@ -3894,17 +4014,32 @@ function calculateAttackPool(actor, skillSpecResult, itemRRList = [], itemName =
     );
     if (skillExists) {
       skillRRSources = getRRSources$1(actor, "skill", skillSpecResult.skillName).filter((source) => {
-        return normalizedItemName === "" || normalizeSearchText(source.featName) !== normalizedItemName;
+        return normalizedItemName === "" || normalizeSearchText(source.sourceFeatName || source.featName) !== normalizedItemName;
       });
     }
   }
   if (skillSpecResult.linkedAttribute) {
     attributeRRSources = getRRSources$1(actor, "attribute", skillSpecResult.linkedAttribute).filter((source) => {
-      return normalizedItemName === "" || normalizeSearchText(source.featName) !== normalizedItemName;
+      return normalizedItemName === "" || normalizeSearchText(source.sourceFeatName || source.featName) !== normalizedItemName;
     });
   }
-  const itemRRSources = itemRRList.map((rrEntry) => ({
-    featName: itemName,
+  const findSlugByName = (type, name) => {
+    if (!name) return void 0;
+    const normalized = normalizeSearchText(name);
+    const found = actor.items.find((i) => i.type === type && normalizeSearchText(i.name) === normalized);
+    return found?.system?.slug || void 0;
+  };
+  const specInUse = skillSpecResult.specName && skillSpecResult.specLevel !== void 0 ? skillSpecResult.specName : void 0;
+  const skillInUse = skillSpecResult.skillName && skillSpecResult.skillLevel !== void 0 ? skillSpecResult.skillName : void 0;
+  const applicableItemRRList = filterItemRRForRoll(itemRRList, [
+    skillInUse,
+    findSlugByName("skill", skillInUse),
+    specInUse,
+    findSlugByName("specialization", specInUse),
+    skillSpecResult.linkedAttribute
+  ]);
+  const itemRRSources = applicableItemRRList.map((rrEntry) => ({
+    featName: rrEntry.featName || itemName,
     rrValue: rrEntry.rrValue || 0,
     rrLabel: rrEntry.rrLabel || void 0
   }));
@@ -4145,6 +4280,7 @@ function formatNarrativeEffectsTooltip(narrativeEffects, description, rrEntries,
 }
 const SheetHelpers = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
+  SKILL_ATTRIBUTE_MAP,
   calculateAttackPool,
   calculateFinalDamageValue,
   calculateFinalNumericDamageValue,
@@ -4153,6 +4289,7 @@ const SheetHelpers = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.define
   calculateSkillDicePool,
   calculateSpecDicePool,
   enrichFeats,
+  filterItemRRForRoll,
   findAttackSkillAndSpec,
   findDefenseSelection,
   findItemInGame,
@@ -4161,7 +4298,9 @@ const SheetHelpers = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.define
   formatNarrativeEffectsTooltip,
   getCurrentActiveSection,
   getDamagePathFromInputName,
+  getDefaultAttributeForSkill,
   getLinkedAttribute,
+  getLinkedVehicleActors,
   getPhantomRRs,
   getRRSources: getRRSources$1,
   getSpecializationsForSkill,
@@ -4495,7 +4634,14 @@ class RollDialog extends Application {
       skillLevel = attributeValue + skillRating;
     }
     let rrList = [];
-    const weaponRRList = weaponSystem?.rrList || [];
+    const weaponRRList = filterItemRRForRoll(weaponSystem?.rrList || [], [
+      skillName,
+      linkedSkillItem?.name,
+      linkedSkillItem?.system?.slug || baseSkillName,
+      preferredSpecName,
+      preferredSpecName ? weaponLinkedSpecialization : void 0,
+      linkedAttribute
+    ]);
     const itemRRList = weaponRRList.map((rrEntry) => ({
       ...rrEntry,
       featName: selectedWeapon.name
@@ -4518,6 +4664,7 @@ class RollDialog extends Application {
         skillSpecRRList = [...skillRRSources, ...attributeRRSources];
       }
     }
+    skillSpecRRList = skillSpecRRList.filter((source) => (source.sourceFeatName || source.featName) !== selectedWeapon.name);
     rrList = [...itemRRList, ...skillSpecRRList];
     const meleeRange = selectedWeapon.meleeRange || weaponSystem?.meleeRange || wepTypeData?.melee || "none";
     const shortRange = selectedWeapon.shortRange || weaponSystem?.shortRange || wepTypeData?.short || "none";
@@ -4836,23 +4983,20 @@ class RollDialog extends Application {
       };
     };
     const riskProbabilities = getRiskProbabilities(this.riskDiceCount, context.totalRR);
-    const criticalGlitch = riskProbabilities.criticalGlitch;
-    const disaster = riskProbabilities.disaster;
-    let riskColorClass = "probability-extreme";
-    let riskLevelTextKey = "SRA2.ROLL_DIALOG.RISK_LEVEL.EXTREME";
-    if (criticalGlitch < 2 && disaster < 0.2) {
-      riskColorClass = "probability-low";
-      riskLevelTextKey = "SRA2.ROLL_DIALOG.RISK_LEVEL.LOW_TO_NO";
-    } else if (criticalGlitch < 7.5 && disaster < 1) {
-      riskColorClass = "probability-normal";
-      riskLevelTextKey = "SRA2.ROLL_DIALOG.RISK_LEVEL.NORMAL";
-    } else if (criticalGlitch < 20 && disaster < 5) {
-      riskColorClass = "probability-high";
-      riskLevelTextKey = "SRA2.ROLL_DIALOG.RISK_LEVEL.HIGH";
-    } else {
-      riskColorClass = "probability-extreme";
-      riskLevelTextKey = "SRA2.ROLL_DIALOG.RISK_LEVEL.EXTREME";
-    }
+    const getRiskClassFromProbs = (probs) => {
+      if (probs.criticalGlitch < 2 && probs.disaster < 0.2) return "probability-low";
+      if (probs.criticalGlitch < 7.5 && probs.disaster < 1) return "probability-normal";
+      if (probs.criticalGlitch < 20 && probs.disaster < 5) return "probability-high";
+      return "probability-extreme";
+    };
+    const riskLevelTextKeys = {
+      "probability-low": "SRA2.ROLL_DIALOG.RISK_LEVEL.LOW_TO_NO",
+      "probability-normal": "SRA2.ROLL_DIALOG.RISK_LEVEL.NORMAL",
+      "probability-high": "SRA2.ROLL_DIALOG.RISK_LEVEL.HIGH",
+      "probability-extreme": "SRA2.ROLL_DIALOG.RISK_LEVEL.EXTREME"
+    };
+    const riskColorClass = getRiskClassFromProbs(riskProbabilities);
+    const riskLevelTextKey = riskLevelTextKeys[riskColorClass] ?? "SRA2.ROLL_DIALOG.RISK_LEVEL.EXTREME";
     const riskLevelText = game.i18n?.localize(riskLevelTextKey) || riskLevelTextKey;
     context.riskProbabilities = {
       allGood: riskProbabilities.allGood.toFixed(1).replace(".", ","),
@@ -4878,18 +5022,17 @@ class RollDialog extends Application {
           return "green";
       }
     };
-    const diceColor = getDiceColorFromRiskClass(riskColorClass);
     context.diceList = [];
     context.riskDiceCount = this.riskDiceCount;
     context.riskLevelText = riskLevelText;
     context.riskColorClass = riskColorClass;
     for (let i = 0; i < dicePool; i++) {
+      const dieRiskClass = getRiskClassFromProbs(getRiskProbabilities(i + 1, context.totalRR));
       context.diceList.push({
         index: i,
         isRiskDice: i < this.riskDiceCount,
         // First N dice are risk dice
-        riskColor: diceColor
-        // Color based on risk level
+        riskColor: getDiceColorFromRiskClass(dieRiskClass)
       });
     }
     if (this.actor) {
@@ -5094,11 +5237,7 @@ class RollDialog extends Application {
       }
       if (!selectedAttribute && !hasSkillRating) {
         const linkedAttackSkill = this.rollData.linkedAttackSkill || this.rollData.skillName;
-        if (linkedAttackSkill === SKILL_SLUGS.CLOSE_COMBAT) {
-          selectedAttribute = "strength";
-        } else {
-          selectedAttribute = "agility";
-        }
+        selectedAttribute = getDefaultAttributeForSkill(linkedAttackSkill) || "agility";
       } else if (!selectedAttribute && attributeOptions.length > 0) {
         selectedAttribute = attributeOptions[0].value;
       }
@@ -5174,7 +5313,14 @@ class RollDialog extends Application {
         skillLevel = attributeValue + skillRating;
       }
       const { getRRSources: getRRSources2 } = SheetHelpers;
-      const weaponRRList = weaponSystem?.rrList || [];
+      const weaponRRList = filterItemRRForRoll(weaponSystem?.rrList || [], [
+        skillName,
+        linkedSkillItem?.name,
+        linkedSkillItem?.system?.slug || baseSkillName,
+        preferredSpecName,
+        preferredSpecName ? weaponLinkedSpecialization : void 0,
+        linkedAttribute
+      ]);
       const itemRRList = weaponRRList.map((rrEntry) => ({
         ...rrEntry,
         featName: selectedWeapon.name
@@ -5197,6 +5343,7 @@ class RollDialog extends Application {
           skillSpecRRList = [...skillRRSources, ...attributeRRSources];
         }
       }
+      skillSpecRRList = skillSpecRRList.filter((source) => source.featName !== selectedWeapon.name);
       const rrList = [...itemRRList, ...skillSpecRRList];
       const meleeRange = selectedWeapon.meleeRange || weaponSystem?.meleeRange || wepTypeData?.melee || "none";
       const shortRange = selectedWeapon.shortRange || weaponSystem?.shortRange || wepTypeData?.short || "none";
@@ -6577,8 +6724,11 @@ function prepareVehicleWeaponAttack(vehicleActor, weapon) {
   const rrList = [];
   activeFeats.forEach((feat2) => {
     const featRRList = feat2.system.rrList || [];
+    const isOwnWeapon = (feat2.id || feat2._id) === (weapon.id || weapon._id);
     featRRList.forEach((rrEntry) => {
-      if (rrEntry.rrType === "attribute" && rrEntry.rrTarget === "autopilot") {
+      const rrTarget = rrEntry.rrTarget || "";
+      const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
+      if (targetsAutopilot || !rrTarget && isOwnWeapon) {
         rrList.push({
           featName: feat2.name,
           rrValue: rrEntry.rrValue || 0
@@ -6586,15 +6736,32 @@ function prepareVehicleWeaponAttack(vehicleActor, weapon) {
       }
     });
   });
-  const weaponRRList = weaponSystem.rrList || [];
-  weaponRRList.forEach((rrEntry) => {
-    if (rrEntry.rrType === "attribute" && rrEntry.rrTarget === "autopilot") {
+  const vehicleRRList = vehicleSystem.rrList || [];
+  vehicleRRList.forEach((rrEntry) => {
+    const rrTarget = rrEntry.rrTarget || "";
+    const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
+    if ((targetsAutopilot || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
       rrList.push({
-        featName: weapon.name,
+        featName: vehicleActor.name || "Vehicle",
         rrValue: rrEntry.rrValue || 0
       });
     }
   });
+  const weaponAlreadyScanned = activeFeats.some(
+    (feat2) => (feat2.id || feat2._id) === (weapon.id || weapon._id)
+  );
+  if (!weaponAlreadyScanned) {
+    const weaponRRList = weaponSystem.rrList || [];
+    weaponRRList.forEach((rrEntry) => {
+      const rrTarget = rrEntry.rrTarget || "";
+      if (rrEntry.rrType === "attribute" && rrTarget === "autopilot" || !rrTarget) {
+        rrList.push({
+          featName: weapon.name,
+          rrValue: rrEntry.rrValue || 0
+        });
+      }
+    });
+  }
   const baseDamageValue = parseInt(weaponSystem.damageValue || "0") || 0;
   let damageValueBonus = parseInt(weaponSystem.damageValueBonus || "0") || 0;
   const weaponType = weaponSystem.weaponType || "";
@@ -7585,6 +7752,16 @@ class CharacterSheet extends ActorSheet {
         if (menu) menu.classList.toggle("visible");
       });
     });
+    bindClick('[data-action="set-character-astral-state"]', this._onSetAstralState.bind(this));
+    el.querySelectorAll('[data-action="show-astral-state-menu"], [data-action="show-astral-state-menu-header"]').forEach((elem) => {
+      elem.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const target = event.currentTarget;
+        const menu = target.closest(".astral-state-selector")?.querySelector(".astral-state-menu") || target.closest(".astral-state-badge")?.querySelector(".astral-state-menu");
+        if (menu) menu.classList.toggle("visible");
+      });
+    });
     bindClick('[data-action="edit-skill"]', this._onEditSkill.bind(this));
     bindClick('[data-action="delete-skill"]', this._onDeleteSkill.bind(this));
     bindClick('[data-action="edit-specialization"]', this._onEditSpecialization.bind(this));
@@ -7759,6 +7936,13 @@ class CharacterSheet extends ActorSheet {
     const connectionMode = element.dataset.connectionMode;
     if (!connectionMode) return;
     await this.actor.update({ "system.connectionMode": connectionMode });
+  }
+  async _onSetAstralState(event) {
+    event.preventDefault();
+    const element = event.currentTarget;
+    const astralState = element.dataset.astralState;
+    if (!astralState) return;
+    await this.actor.update({ "system.astralState": astralState });
   }
   async _onSetVehicleControlMode(event) {
     event.preventDefault();
@@ -8786,6 +8970,14 @@ class CharacterSheet extends ActorSheet {
       const vehicleName = vehicleActor.name || "Vehicle";
       const autopilotLabel = game.i18n.localize("SRA2.FEATS.VEHICLE.AUTOPILOT_SHORT");
       const rrSources = [];
+      const vehicleRRList = vehicleActor.system.rrList || [];
+      vehicleRRList.forEach((rrEntry) => {
+        const rrTarget = rrEntry.rrTarget || "";
+        const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
+        if ((targetsAutopilot || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
+          rrSources.push({ featName: vehicleActor.name || "Vehicle", rrValue: rrEntry.rrValue || 0 });
+        }
+      });
       handleRollRequest({
         itemType: "attribute",
         itemName: `${autopilotLabel} (${vehicleName})`,
@@ -8824,6 +9016,15 @@ class CharacterSheet extends ActorSheet {
         ...rrEntry,
         featName: weapon.name
       }));
+      const vehicleOwnRRList = vehicleActor.system.rrList || [];
+      vehicleOwnRRList.forEach((rrEntry) => {
+        if (!(rrEntry.rrTarget || "") && (rrEntry.rrValue || 0) > 0) {
+          itemRRList.push({
+            ...rrEntry,
+            featName: vehicleActor.name
+          });
+        }
+      });
       const finalAttackSkill = SKILL_SLUGS.ENGINEERING;
       const finalAttackSpec = "spec_remote-controlled-weapons";
       const finalDefenseSkill = SKILL_SLUGS.ATHLETICS;
@@ -9127,18 +9328,7 @@ class CharacterSheet extends ActorSheet {
     } else if (isSpell) {
       defaultAttribute = "willpower";
     } else {
-      const skillExists = this.actor.items.some(
-        (i) => i.type === "skill" && (i.system.slug === finalAttackSkill || normalizeSearchText(i.name) === normalizeSearchText(finalAttackSkill))
-      );
-      if (!skillExists && finalAttackSkill) {
-        if (finalAttackSkill === SKILL_SLUGS.CLOSE_COMBAT) {
-          defaultAttribute = "strength";
-        } else {
-          defaultAttribute = "agility";
-        }
-      } else {
-        defaultAttribute = "strength";
-      }
+      defaultAttribute = getDefaultAttributeForSkill(finalAttackSkill) || "strength";
     }
     const skillSpecResult = findAttackSkillAndSpec(
       this.actor,
@@ -9260,7 +9450,7 @@ class CharacterSheet extends ActorSheet {
       ...rrEntry,
       featName: power.name
     }));
-    const defaultAttribute = "strength";
+    const defaultAttribute = getDefaultAttributeForSkill(linkedAttackSkill) || "strength";
     const attackSkillSpecResult = findAttackSkillAndSpec(
       this.actor,
       linkedAttackSpec,
@@ -9890,6 +10080,17 @@ const characterSheetV2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   __proto__: null,
   CharacterSheetV2
 }, Symbol.toStringTag, { value: "Module" }));
+function isPackForActiveLanguage$1(pack) {
+  const lang = game.i18n?.lang || "en";
+  const collection = pack.collection || "";
+  if (collection.endsWith(`-${lang}`)) return true;
+  return false;
+}
+function getLanguagePacks$2() {
+  const allPacks = [...game.packs].filter((p) => p.documentName === "Item");
+  const langPacks = allPacks.filter(isPackForActiveLanguage$1);
+  return langPacks.length > 0 ? langPacks : allPacks;
+}
 class VehicleSheet extends ActorSheet {
   _activeSection = null;
   static get defaultOptions() {
@@ -10008,11 +10209,22 @@ class VehicleSheet extends ActorSheet {
       let totalRR = 0;
       activeFeats.forEach((feat2) => {
         const rrList = feat2.system.rrList || [];
+        const isOwnWeapon = (feat2.id || feat2._id) === (item.id || item._id);
         rrList.forEach((rrEntry) => {
-          if (rrEntry.rrType === "attribute" && rrEntry.rrTarget === "autopilot") {
+          const rrTarget = rrEntry.rrTarget || "";
+          const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
+          if (targetsAutopilot || !rrTarget && isOwnWeapon) {
             totalRR += rrEntry.rrValue || 0;
           }
         });
+      });
+      const vehicleRRList2 = this.actor.system.rrList || [];
+      vehicleRRList2.forEach((rrEntry) => {
+        const rrTarget = rrEntry.rrTarget || "";
+        const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
+        if (targetsAutopilot || !rrTarget) {
+          totalRR += rrEntry.rrValue || 0;
+        }
       });
       itemData.totalDicePool = totalDicePool;
       itemData.totalRR = totalRR;
@@ -10026,6 +10238,29 @@ class VehicleSheet extends ActorSheet {
     );
     const weapons = rawWeapons.map((weapon) => calculateWeaponStats(weapon));
     context.weapons = weapons;
+    const slugCache = globalThis.SRA2_SKILL_SLUG_CACHE || {};
+    context.rrEntries = [];
+    const vehicleRRList = this.actor.system.rrList || [];
+    for (let i = 0; i < vehicleRRList.length; i++) {
+      const rrEntry = vehicleRRList[i];
+      const rrType = rrEntry.rrType;
+      const rrTarget = rrEntry.rrTarget || "";
+      const entry = {
+        index: i,
+        rrType,
+        rrValue: rrEntry.rrValue || 0,
+        rrTarget,
+        rrTargetName: rrTarget,
+        rrLabel: rrEntry.rrLabel || ""
+      };
+      if (rrType === "skill" || rrType === "specialization") {
+        entry.rrTargetType = rrType === "skill" ? game.i18n.localize("SRA2.FEATS.RR_TYPE.SKILL") : game.i18n.localize("SRA2.FEATS.RR_TYPE.SPECIALIZATION");
+        if (rrTarget && slugCache[rrTarget]) {
+          entry.rrTargetName = slugCache[rrTarget];
+        }
+      }
+      context.rrEntries.push(entry);
+    }
     return context;
   }
   activateListeners(html) {
@@ -10083,6 +10318,14 @@ class VehicleSheet extends ActorSheet {
       this._activeSection = activeNavItem ? activeNavItem.dataset.section || null : null;
       this._showItemBrowser("feat", true);
     }));
+    el.querySelectorAll('[data-action="add-rr-entry"]').forEach((elem) => elem.addEventListener("click", this._onAddRREntry.bind(this)));
+    el.querySelectorAll('[data-action="remove-rr-entry"]').forEach((elem) => elem.addEventListener("click", this._onRemoveRREntry.bind(this)));
+    el.querySelectorAll('[data-action="clear-rr-target"]').forEach((elem) => elem.addEventListener("click", this._onClearRRTarget.bind(this)));
+    el.querySelectorAll(".rr-target-search-input").forEach((elem) => {
+      elem.addEventListener("input", this._onRRTargetSearch.bind(this));
+      elem.addEventListener("blur", this._onRRTargetSearchBlur.bind(this));
+    });
+    el.querySelectorAll('[name^="system.rrList."]').forEach((elem) => elem.addEventListener("change", this._onRRFieldChange.bind(this)));
     el.querySelectorAll(".weapon-dice-pool").forEach((elem) => elem.addEventListener("click", async (event) => {
       event.preventDefault();
       const itemId = event.currentTarget.dataset.itemId || "";
@@ -10347,6 +10590,189 @@ class VehicleSheet extends ActorSheet {
     if (form) {
       restoreActiveSection(form, activeSection);
     }
+  }
+  /** Timeout for RR target search debouncing */
+  rrTargetSearchTimeout = null;
+  /** Remember the RR section as active before a re-render */
+  _saveRRSection() {
+    this._activeSection = "rr";
+  }
+  /**
+   * Persist a change to one RR entry field (the sheet has submitOnChange: false)
+   */
+  async _onRRFieldChange(event) {
+    const input = event.currentTarget;
+    const match = (input.name || "").match(/^system\.rrList\.(\d+)\.(rrType|rrValue|rrTarget|rrLabel)$/);
+    if (!match) return;
+    this._saveRRSection();
+    const index = parseInt(match[1] || "0");
+    const field = match[2];
+    const rrList = [...this.actor.system.rrList || []];
+    if (!rrList[index]) return;
+    let value = input.value;
+    if (field === "rrValue") value = parseInt(input.value) || 0;
+    const entry = { ...rrList[index], [field]: value };
+    if (field === "rrType") entry.rrTarget = "";
+    rrList[index] = entry;
+    await this.actor.update({ "system.rrList": rrList });
+    this.render(false);
+  }
+  async _onAddRREntry(event) {
+    event.preventDefault();
+    this._saveRRSection();
+    const rrList = [...this.actor.system.rrList || []];
+    rrList.push({ rrType: "skill", rrValue: 1, rrTarget: "" });
+    await this.actor.update({ "system.rrList": rrList });
+    this.render(false);
+  }
+  async _onRemoveRREntry(event) {
+    event.preventDefault();
+    this._saveRRSection();
+    const index = parseInt(event.currentTarget.dataset.index || "0");
+    const rrList = [...this.actor.system.rrList || []];
+    rrList.splice(index, 1);
+    await this.actor.update({ "system.rrList": rrList });
+    this.render(false);
+  }
+  async _onClearRRTarget(event) {
+    event.preventDefault();
+    this._saveRRSection();
+    const index = parseInt(event.currentTarget.dataset.index || "0");
+    const rrList = [...this.actor.system.rrList || []];
+    if (rrList[index]) {
+      rrList[index] = { ...rrList[index], rrTarget: "" };
+    }
+    await this.actor.update({ "system.rrList": rrList });
+    this.render(false);
+  }
+  /**
+   * Handle RR target search input (debounced)
+   */
+  async _onRRTargetSearch(event) {
+    const input = event.currentTarget;
+    const searchTerm = normalizeSearchText(input.value.trim());
+    const rrIndex = parseInt(input.dataset.rrIndex || "0");
+    const resultsDiv = input.parentElement?.querySelector(".rr-target-search-results");
+    if (!resultsDiv) return;
+    if (this.rrTargetSearchTimeout) {
+      clearTimeout(this.rrTargetSearchTimeout);
+    }
+    if (searchTerm.length === 0) {
+      resultsDiv.style.display = "none";
+      return;
+    }
+    this.rrTargetSearchTimeout = setTimeout(async () => {
+      await this._performRRTargetSearch(searchTerm, rrIndex, resultsDiv);
+    }, DELAYS.SEARCH_DEBOUNCE);
+  }
+  /**
+   * Search skills/specializations in world items and compendiums
+   * (the targets live on the owner's sheet, not on the vehicle)
+   */
+  async _performRRTargetSearch(searchTerm, rrIndex, resultsDiv) {
+    const results = [];
+    const rrList = this.actor.system.rrList || [];
+    const rrType = rrList[rrIndex]?.rrType;
+    if (!rrType || rrType === "attribute") {
+      resultsDiv.style.display = "none";
+      return;
+    }
+    if (game.items) {
+      for (const item of game.items) {
+        if (item.type === rrType && normalizeSearchText(item.name).includes(searchTerm)) {
+          results.push({
+            name: item.name,
+            slug: item.system?.slug || "",
+            source: game.i18n.localize("SRA2.SKILLS.WORLD_ITEMS"),
+            type: rrType
+          });
+        }
+      }
+    }
+    for (const pack of getLanguagePacks$2()) {
+      const documents2 = await pack.getDocuments();
+      for (const doc of documents2) {
+        if (doc.type === rrType && normalizeSearchText(doc.name).includes(searchTerm)) {
+          const exists = results.some((r) => r.name === doc.name);
+          if (!exists) {
+            results.push({
+              name: doc.name,
+              slug: doc.system?.slug || "",
+              source: pack.title,
+              type: rrType
+            });
+          }
+        }
+      }
+    }
+    this._displayRRTargetSearchResults(results, rrIndex, resultsDiv);
+  }
+  _displayRRTargetSearchResults(results, rrIndex, resultsDiv) {
+    let html = "";
+    if (results.length === 0) {
+      html = `
+        <div class="search-result-item no-results">
+          <div class="no-results-text">
+            ${game.i18n.localize("SRA2.SKILLS.SEARCH_NO_RESULTS")}
+          </div>
+        </div>
+      `;
+    } else {
+      for (const result of results) {
+        const typeLabel = result.type === "skill" ? game.i18n.localize("SRA2.FEATS.RR_TYPE.SKILL") : game.i18n.localize("SRA2.FEATS.RR_TYPE.SPECIALIZATION");
+        html += `
+          <div class="search-result-item" data-result-name="${result.name}" data-rr-index="${rrIndex}">
+            <div class="result-info">
+              <span class="result-name">${result.name}</span>
+              <span class="result-pack">${result.source} - ${typeLabel}</span>
+            </div>
+            <button class="add-rr-target-btn" data-target-name="${result.name}" data-target-slug="${result.slug}" data-rr-index="${rrIndex}">
+              ${game.i18n.localize("SRA2.FEATS.SELECT")}
+            </button>
+          </div>
+        `;
+      }
+    }
+    resultsDiv.innerHTML = html;
+    resultsDiv.style.display = "block";
+    resultsDiv.querySelectorAll(".add-rr-target-btn").forEach((elem) => elem.addEventListener("click", this._onSelectRRTarget.bind(this)));
+    resultsDiv.querySelectorAll(".search-result-item:not(.no-results)").forEach((elem) => elem.addEventListener("click", (event) => {
+      if (event.target.closest(".add-rr-target-btn")) return;
+      const button = elem.querySelector(".add-rr-target-btn");
+      if (button) button.click();
+    }));
+  }
+  async _onSelectRRTarget(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    this._saveRRSection();
+    const button = event.currentTarget;
+    const targetName = button.dataset.targetName;
+    const targetSlug = button.dataset.targetSlug;
+    const rrIndex = parseInt(button.dataset.rrIndex || "0");
+    if (!targetName) return;
+    const rrTarget = targetSlug || targetName;
+    const rrList = [...this.actor.system.rrList || []];
+    if (rrList[rrIndex]) {
+      rrList[rrIndex] = { ...rrList[rrIndex], rrTarget };
+    }
+    await this.actor.update({ "system.rrList": rrList });
+    this.render(false);
+    ui.notifications?.info(game.i18n.format("SRA2.FEATS.LINKED_TO_TARGET", { name: targetName }));
+  }
+  _onRRTargetSearchBlur(event) {
+    const input = event.currentTarget;
+    const blurEvent = event;
+    setTimeout(() => {
+      const resultsDiv = input.parentElement?.querySelector(".rr-target-search-results");
+      if (resultsDiv) {
+        const relatedTarget = blurEvent.relatedTarget;
+        if (relatedTarget && resultsDiv.contains(relatedTarget)) return;
+        const activeElement = document.activeElement;
+        if (activeElement && resultsDiv.contains(activeElement)) return;
+        resultsDiv.style.display = "none";
+      }
+    }, DELAYS.SEARCH_HIDE);
   }
   /**
    * Show item browser dialog
@@ -23473,6 +23899,18 @@ class SRA2System {
         "hot-sim": "fa-fire"
       };
       return icons[value || "offline"] || "fa-power-off";
+    });
+    Handlebars.registerHelper("astralStateLabel", function(value) {
+      const key = `SRA2.CHARACTER.ASTRAL_STATE.${(value || "physical").toUpperCase()}`;
+      return game.i18n?.localize(key) || value;
+    });
+    Handlebars.registerHelper("astralStateIcon", function(value) {
+      const icons = {
+        "physical": "fa-person",
+        "perception": "fa-eye",
+        "projection": "fa-ghost"
+      };
+      return icons[value || "physical"] || "fa-person";
     });
     Handlebars.registerHelper("rangeLabel", function(value) {
       if (!value || value === "none") return "-";

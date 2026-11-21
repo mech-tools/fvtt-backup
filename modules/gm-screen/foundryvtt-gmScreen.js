@@ -138,7 +138,7 @@ function h(e) {
 	};
 }
 function g() {
-	return this;
+	return Promise.resolve(this);
 }
 function _(e) {
 	return s.includes(e);
@@ -149,9 +149,9 @@ async function v() {
 	if (!c().user?.isGM) return;
 	let t = "2.0.1", n = c().settings.get(e, i.migrated);
 	if (n.status && (foundry.utils.isNewerVersion(c().modules.get("gm-screen")?.version ?? "0", t) || n.version === t)) return;
-	ui.notifications?.notify("GM Screen | Beginning Migration to updated schema.", "info");
 	let r = c().settings.get(e, i.gmScreenConfig);
 	if (r?.grid?.entries && Array.isArray(r.grid.entries)) {
+		ui.notifications?.notify("GM Screen | Beginning Migration to updated schema.", "info");
 		let t = r.grid.entries.reduce((e, t) => {
 			let n = `${t.x}-${t.y}`;
 			return e[n] = {
@@ -169,16 +169,297 @@ async function v() {
 				cssClass: "active"
 			} }
 		};
-		u(!0, "migration output", { output: n }), await c().settings.set(e, i.gmScreenConfig, n);
+		u(!0, "migration output", { output: n }), await c().settings.set(e, i.gmScreenConfig, n), ui.notifications?.notify("GM Screen | Migration Complete.", "info");
 	}
-	ui.notifications?.notify("GM Screen | Migration Complete.", "info"), await c().settings.set(e, i.migrated, {
+	await c().settings.set(e, i.migrated, {
 		status: !0,
 		version: t
 	});
 }
 //#endregion
-//#region src/module/classes/GmScreenSettings.ts
-var y = {
+//#region src/module/screenConfigTransfer.ts
+var y = /* @__PURE__ */ new Set([
+	"Actor",
+	"Item",
+	"JournalEntry",
+	"RollTable"
+]);
+function b(e) {
+	return l().localize(`${t}.${e}`);
+}
+function x(e) {
+	return typeof e == "object" && !!e && !Array.isArray(e);
+}
+function S(e) {
+	return e == null || e === "" || typeof e == "number" && Number.isFinite(e);
+}
+function C(e) {
+	return !x(e) || typeof e.entryId != "string" || typeof e.x != "number" || !Number.isFinite(e.x) || typeof e.y != "number" || !Number.isFinite(e.y) || e.entityUuid !== void 0 && typeof e.entityUuid != "string" || e.imagePath !== void 0 && typeof e.imagePath != "string" || e.isDndNpc !== void 0 && typeof e.isDndNpc != "boolean" || e.isDndNpcStatBlock !== void 0 && typeof e.isDndNpcStatBlock != "boolean" || !S(e.spanRows) || !S(e.spanCols) ? !1 : e.type === void 0 || [
+		"JournalEntry",
+		"JournalEntryPage",
+		"RollTable",
+		"Item",
+		"Actor",
+		"Image"
+	].includes(e.type);
+}
+function w(e) {
+	return !x(e) || typeof e.activeGridId != "string" || !x(e.grids) ? !1 : Object.hasOwn(e.grids, e.activeGridId) && Object.values(e.grids).every((e) => x(e) && typeof e.id == "string" && typeof e.name == "string" && typeof e.isShared == "boolean" && typeof e.cssClass == "string" && S(e.rowOverride) && S(e.columnOverride) && x(e.entries) && Object.values(e.entries).every(C));
+}
+function T(e) {
+	return typeof e == "string" && y.has(e);
+}
+function E(e, t) {
+	let n = e, r = /* @__PURE__ */ new Set();
+	for (; !r.has(n);) {
+		r.add(n);
+		let e = t.get(n);
+		if (e) n = e;
+		else {
+			let e = n, r = [...t.keys()].filter((t) => e.startsWith(`${t}.`)).sort((e, t) => t.length - e.length)[0];
+			if (!r) break;
+			n = `${t.get(r)}${n.slice(r.length)}`;
+		}
+	}
+	return n;
+}
+function D(e) {
+	if (!x(e) || e.format !== "gm-screen-export" || e.moduleId !== "gm-screen" || typeof e.moduleVersion != "string" || typeof e.systemId != "string" || e.systemId.length === 0 || e.worldName !== void 0 && typeof e.worldName != "string" || !x(e.settings) || !w(e.settings.gmScreenConfig) || typeof e.settings.rows != "number" || !Number.isFinite(e.settings.rows) || e.settings.rows <= 0 || typeof e.settings.columns != "number" || !Number.isFinite(e.settings.columns) || e.settings.columns <= 0 || !Array.isArray(e.documents) || !e.documents.every((e) => x(e) && T(e.documentName) && x(e.data) && typeof e.data._id == "string" && Array.isArray(e.sourceUuids) && e.sourceUuids.length > 0 && e.sourceUuids.some((e) => x(e) && e.pageId === void 0) && e.sourceUuids.every((e) => x(e) && typeof e.uuid == "string" && (e.pageId === void 0 || typeof e.pageId == "string"))) || !Array.isArray(e.unresolvedReferences) || !e.unresolvedReferences.every((e) => typeof e == "string")) throw Error(b("settings.transfer.InvalidFile"));
+	return e;
+}
+function O() {
+	return new Promise((e) => {
+		let t = document.createElement("input");
+		t.type = "file", t.accept = ".json,application/json", t.hidden = !0, document.body.append(t);
+		let n = (n) => {
+			t.remove(), e(n);
+		};
+		t.addEventListener("change", () => n(t.files?.[0] ?? null), { once: !0 }), t.addEventListener("cancel", () => n(null), { once: !0 }), t.click();
+	});
+}
+function k(e) {
+	let t = e.uuid ? [{ uuid: e.uuid }] : [];
+	return e instanceof JournalEntry && t.push(...e.pages.contents.flatMap((e) => e.id ? [{
+		uuid: e.uuid,
+		pageId: e.id
+	}] : [])), t;
+}
+async function A(e) {
+	let t;
+	try {
+		t = await fromUuid(e);
+	} catch (t) {
+		return u(!1, "Could not resolve exported document reference", {
+			uuid: e,
+			error: t
+		}), null;
+	}
+	let n = t instanceof JournalEntryPage ? t.parent : t;
+	if (!n || !(n instanceof Actor || n instanceof Item || n instanceof JournalEntry || n instanceof RollTable)) return null;
+	let { documentName: r, uuid: i } = n;
+	return !T(r) || !i ? null : {
+		uuid: i,
+		documentName: r,
+		data: n.toObject(),
+		sourceUuids: k(n)
+	};
+}
+function j(e) {
+	return Object.values(e.grids).flatMap((e) => Object.values(e.entries));
+}
+function M(e, t, n) {
+	return typeof e == "string" ? n?.toLowerCase().includes("uuid") ? E(e, t) : e.replace(/(@(?:UUID|Embed)\[)([^\]\s]+)([^\]]*\])/g, (e, n, r, i) => {
+		let a = E(r, t);
+		return a === r ? e : `${n}${a}${i}`;
+	}).replace(/(data-uuid=(['"])([^'"]+)\2)/g, (e, n, r, i) => {
+		let a = E(i, t);
+		return a === i ? e : e.replace(i, a);
+	}) : Array.isArray(e) ? e.map((e) => M(e, t, n)) : x(e) ? Object.fromEntries(Object.entries(e).map(([e, n]) => [e, M(n, t, e)])) : e;
+}
+function N(e, t) {
+	let n = foundry.utils.deepClone(e);
+	return {
+		...n,
+		grids: Object.fromEntries(Object.entries(n.grids).map(([e, n]) => [e, {
+			...n,
+			entries: Object.fromEntries(Object.entries(n.entries).map(([e, n]) => [e, n.entityUuid ? {
+				...n,
+				entityUuid: E(n.entityUuid, t)
+			} : n]))
+		}]))
+	};
+}
+function P(e, t) {
+	ui.notifications?.[e](t);
+}
+function F(e) {
+	return e.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "world";
+}
+var I = class {
+	static async exportSettings() {
+		if (c().user?.isGM) try {
+			let t = {
+				gmScreenConfig: foundry.utils.deepClone(c().settings.get(e, i.gmScreenConfig)),
+				rows: c().settings.get(e, i.rows),
+				columns: c().settings.get(e, i.columns)
+			}, n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Set(), a = j(t.gmScreenConfig).filter((e) => e.entityUuid && e.type !== "Image");
+			(await Promise.all(a.map(async (e) => {
+				let t = e.entityUuid;
+				return {
+					entry: e,
+					document: t ? await A(t) : null
+				};
+			}))).forEach(({ entry: e, document: t }) => {
+				if (!t) {
+					e.entityUuid && r.add(e.entityUuid);
+					return;
+				}
+				n.set(t.uuid, t);
+			});
+			let o = {
+				format: "gm-screen-export",
+				moduleId: e,
+				moduleVersion: c().modules.get("gm-screen")?.version ?? "unknown",
+				systemId: c().system.id,
+				worldName: c().world?.title ?? "World",
+				settings: t,
+				documents: [...n.values()].map((e) => ({
+					documentName: e.documentName,
+					data: e.data,
+					sourceUuids: e.sourceUuids
+				})),
+				unresolvedReferences: [...r]
+			}, s = /* @__PURE__ */ new Date(), l = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
+			foundry.utils.saveDataToFile(JSON.stringify(o, null, 2), "application/json", `gm-screen-${F(o.worldName ?? "World")}-settings-${l}.json`), r.size > 0 ? P("warn", b("settings.transfer.MissingDocumentsExported")) : P("info", b("settings.transfer.ExportComplete"));
+		} catch (e) {
+			u(!1, "Failed to export screen configuration", e), P("error", b("settings.transfer.ExportFailed"));
+		}
+	}
+	static async importSettings() {
+		if (!c().user?.isGM) return;
+		let t = await O();
+		if (!t) return;
+		let n;
+		try {
+			n = D(JSON.parse(await foundry.utils.readTextFromFile(t)));
+		} catch (e) {
+			u(!1, "Invalid screen configuration file", e), P("error", b("settings.transfer.InvalidFile"));
+			return;
+		}
+		if (n.systemId !== c().system.id) {
+			P("error", b("settings.transfer.SystemMismatch"));
+			return;
+		}
+		let r = await foundry.applications.api.DialogV2.input({
+			window: { title: b("settings.transfer.ConfirmTitle") },
+			content: `
+        <p>${b("settings.transfer.ConfirmContent")}</p>
+        <p>${b("settings.transfer.ExternalFilesHint")}</p>
+        <label class="checkbox">
+          <input type="checkbox" name="importDocuments" checked>
+          ${b("settings.transfer.ImportDocuments")}
+        </label>
+      `,
+			ok: { label: b("settings.transfer.ConfirmImport") },
+			rejectClose: !1
+		});
+		if (!r || typeof r != "object") return;
+		let a = !!r.importDocuments, o = [], s = !1, l = {
+			gmScreenConfig: foundry.utils.deepClone(c().settings.get(e, i.gmScreenConfig)),
+			rows: c().settings.get(e, i.rows),
+			columns: c().settings.get(e, i.columns)
+		};
+		try {
+			let t = a ? await Promise.all(n.documents.map(async (e) => {
+				let t = await getDocumentClass(e.documentName).fromImport(foundry.utils.deepClone(e.data));
+				return {
+					...e,
+					data: t.toObject()
+				};
+			})) : [], r = a ? this.#e(t) : /* @__PURE__ */ new Map();
+			if (a) {
+				let e = this.#t(t, r), n = await Promise.allSettled(e.map(async (e) => ({
+					prepared: e,
+					created: await getDocumentClass(e.documentName).create(e.data, {
+						keepId: !0,
+						keepEmbeddedIds: !0
+					})
+				}))), i = n.flatMap((e) => e.status === "fulfilled" ? [e.value] : []);
+				o.push(...i.map(({ created: e }) => e)), i.forEach(({ prepared: e, created: t }) => {
+					let n = t.uuid, i = `${e.documentName}.${e.createdId}`;
+					n !== i && r.set(i, n);
+				});
+				let a = n.find((e) => e.status === "rejected");
+				if (a?.status === "rejected") throw a.reason;
+			}
+			s = !0, await c().settings.set(e, i.rows, n.settings.rows), await c().settings.set(e, i.columns, n.settings.columns), await c().settings.set(e, i.gmScreenConfig, N(n.settings.gmScreenConfig, r)), n.unresolvedReferences.length > 0 ? P("warn", b("settings.transfer.MissingDocumentsImported")) : P("info", b("settings.transfer.ImportComplete"));
+		} catch (e) {
+			u(!1, "Failed to import screen configuration", e);
+			let t = await this.#n(o), n = !s || await this.#r(l);
+			P("error", b(t && n ? "settings.transfer.ImportFailed" : "settings.transfer.ImportRollbackFailed"));
+		}
+	}
+	static #e(e) {
+		let t = /* @__PURE__ */ new Map();
+		return e.forEach((e) => {
+			let n = foundry.utils.randomID(), r = `${e.documentName}.${n}`;
+			e.sourceUuids.forEach((e) => {
+				if (e.pageId) {
+					let n = foundry.utils.randomID();
+					t.set(e.uuid, `${r}.JournalEntryPage.${n}`);
+				} else t.set(e.uuid, r);
+			});
+		}), t;
+	}
+	static #t(e, t) {
+		return e.map((e) => {
+			let n = foundry.utils.deepClone(e.data), r = e.sourceUuids.find((e) => !e.pageId)?.uuid, i = r ? t.get(r) : void 0;
+			if (!i) throw Error(b("settings.transfer.InvalidFile"));
+			let a = i.split(".").at(-1);
+			if (!a) throw Error(b("settings.transfer.InvalidFile"));
+			return n._id = a, n.folder = null, e.documentName === "JournalEntry" && Array.isArray(n.pages) && (n.pages = n.pages.map((n) => {
+				if (!x(n) || typeof n._id != "string") return n;
+				let r = e.sourceUuids.find((e) => e.pageId === n._id), i = (r ? t.get(r.uuid) : void 0)?.split(".").at(-1);
+				return i ? {
+					...n,
+					_id: i
+				} : n;
+			})), {
+				...e,
+				data: M(n, t),
+				createdId: a
+			};
+		});
+	}
+	static async #n(e) {
+		return [...e].reverse().reduce(async (e, t) => {
+			let n = await e;
+			try {
+				await t.delete();
+			} catch (e) {
+				u(!1, "Failed to roll back an imported document", e), n = !1;
+			}
+			return n;
+		}, Promise.resolve(!0));
+	}
+	static async #r(t) {
+		try {
+			return await c().settings.set(e, i.rows, t.rows), await c().settings.set(e, i.columns, t.columns), await c().settings.set(e, i.gmScreenConfig, t.gmScreenConfig), !0;
+		} catch (e) {
+			return u(!1, "Failed to restore screen settings after an import error", e), !1;
+		}
+	}
+}, L = class extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+	static PARTS = {};
+	async render(e, t) {
+		return await I.importSettings(), this;
+	}
+}, R = class extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+	static PARTS = {};
+	async render(e, t) {
+		return await I.exportSettings(), this;
+	}
+}, z = {
 	activeGridId: "default",
 	grids: { default: {
 		name: "Main",
@@ -187,7 +468,7 @@ var y = {
 		entries: {},
 		cssClass: "active"
 	} }
-}, b = class r extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+}, B = class r extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
 	draggedRow;
 	static init() {
 		c().settings.registerMenu(e, "menu", {
@@ -198,7 +479,7 @@ var y = {
 			restricted: !0,
 			hint: `${t}.settings.${i.gmScreenConfig}.Hint`
 		}), c().settings.register(e, i.gmScreenConfig, {
-			default: y,
+			default: z,
 			scope: "world",
 			config: !1,
 			onChange(...t) {
@@ -300,8 +581,22 @@ var y = {
 			config: !0,
 			hint: `${t}.settings.${i.reset}.Hint`,
 			onChange: (t) => {
-				t && c().settings.set(e, i.gmScreenConfig, y);
+				t && c().settings.set(e, i.gmScreenConfig, z);
 			}
+		}), c().settings.registerMenu(e, "export-settings", {
+			name: `${t}.settings.transfer.Export`,
+			label: `${t}.settings.transfer.Export`,
+			hint: `${t}.settings.transfer.Hint`,
+			icon: "fas fa-file-export",
+			type: R,
+			restricted: !0
+		}), c().settings.registerMenu(e, "import-settings", {
+			name: `${t}.settings.transfer.Import`,
+			label: `${t}.settings.transfer.Import`,
+			hint: `${t}.settings.transfer.Hint`,
+			icon: "fas fa-file-import",
+			type: L,
+			restricted: !0
 		}), c().keybindings?.register(e, a.openCloseScreen, {
 			name: l().localize(`${t}.keybindings.openCloseScreen`),
 			editable: [{ key: "KeyO" }],
@@ -442,9 +737,9 @@ var y = {
 			grids: f,
 			activeGridId: p
 		};
-		u(!1, "setting settings", { newGmScreenConfig: m }), await c().settings.set(e, i.gmScreenConfig, m), c().modules.get("gm-screen")?.api?.refreshGmScreen();
+		u(!1, "setting settings", { newGmScreenConfig: m }), await c().settings.set(e, i.gmScreenConfig, m);
 	}
-}, x = class extends foundry.applications.sheets.RollTableSheet {
+}, V = class extends foundry.applications.sheets.RollTableSheet {
 	cellId;
 	constructor(e) {
 		super(e), u(!1, "CompactRollTableDisplay constructor", { options: e }), this.cellId = e.cellId;
@@ -475,9 +770,9 @@ var y = {
 		return `gmscreen-rolltable-${this.document.id}`;
 	}
 	async close(...e) {
-		return e.length === 0 ? super.close(...e) : this;
+		return e.length === 0 ? super.close(...e) : Promise.resolve(this);
 	}
-}, S = class extends foundry.applications.sheets.journal.JournalEntryPageHandlebarsSheet {
+}, H = class extends foundry.applications.sheets.journal.JournalEntryPageHandlebarsSheet {
 	cellId;
 	constructor(e) {
 		super(e), this.cellId = e.cellId;
@@ -513,10 +808,11 @@ var y = {
 		return `gmscreen-journal-page-${this.document.id}`;
 	}
 	async close(...e) {
-		return e.length === 0 ? super.close(...e) : this;
+		return e.length === 0 ? super.close(...e) : Promise.resolve(this);
 	}
-}, C = class extends foundry.applications.sheets.journal.JournalEntrySheet {
+}, U = class extends foundry.applications.sheets.journal.JournalEntrySheet {
 	cellId;
+	_initialRenderDone;
 	constructor(e) {
 		super(e), this.cellId = e.cellId;
 	}
@@ -535,22 +831,21 @@ var y = {
 			let e = a.querySelector(".window-header");
 			e && e.remove(), a.classList.remove(...a.classList), a.classList.add("gm-screen-grid-cell-content");
 		}
-		this.toggleSidebar();
+		this._initialRenderDone || (this._initialRenderDone = !0, this.toggleSidebar());
 	}
 	get id() {
 		return `gmscreen-journal-${this.document.id}`;
 	}
 	async close(...e) {
-		return e.length === 0 ? super.close(...e) : this;
+		return e.length === 0 ? super.close(...e) : Promise.resolve(this);
 	}
-}, w = /* @__PURE__ */ function(e) {
-	return e.clearGrid = "clearGrid", e.refresh = "refresh", e.clearCell = "clearCell", e.configureCell = "configureCell", e.open = "open", e.statBlock = "statBlock", e.toggleGmScreen = "toggle-gm-screen", e.tab = "tab", e.chooseImage = "chooseImage", e;
-}(w || {}), T = class a extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+}, W = class a extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
 	expanded;
 	data;
 	apps;
 	currentTab;
 	draggedTab;
+	pendingCellRefresh;
 	constructor(n = {}) {
 		super(n), this.expanded = !1, this.data = c().settings.get(e, i.gmScreenConfig), this.apps = {}, this.currentTab = this.data.activeGridId;
 		let r = c().settings.get(e, i.columns), a = c().settings.get(e, i.rows), o = c().settings.get(e, i.displayDrawer), s = { window: {
@@ -558,7 +853,7 @@ var y = {
 			resizable: !1,
 			frame: !1
 		} }, d = [{
-			action: w.clearGrid,
+			action: "clearGrid",
 			label: l().localize(`${t}.gmScreen.Reset`),
 			class: "clear",
 			icon: "fas fa-ban",
@@ -574,7 +869,7 @@ var y = {
 				controls: [
 					...this.options.window.controls,
 					{
-						action: w.refresh,
+						action: "refresh",
 						label: l().localize(`${t}.gmScreen.Refresh`),
 						class: "refresh",
 						icon: "fas fa-sync",
@@ -621,34 +916,62 @@ var y = {
 	static getNumOccupiedCells(e) {
 		return Object.values(e.entries).reduce((e, t) => e + (t.spanCols || 1) * (t.spanRows || 1), 0);
 	}
-	async setGridData(t) {
-		let n = foundry.utils.deepClone(this.data);
-		if (!foundry.utils.setProperty(n, `grids.${t.id}`, t)) {
+	getUpdatedGridData(e) {
+		let t = foundry.utils.deepClone(this.data);
+		if (!foundry.utils.setProperty(t, `grids.${e.id}`, e)) {
 			u(!0, "error occurred trying to set a grid data");
 			return;
 		}
-		await c().settings.set(e, i.gmScreenConfig, n);
+		return t;
 	}
-	async addEntryToActiveGrid(e) {
-		let t = { ...this.activeGrid.entries };
-		t[e.entryId] = {
-			...t[e.entryId],
+	async setGridData(t) {
+		let n = this.getUpdatedGridData(t);
+		n && await c().settings.set(e, i.gmScreenConfig, n);
+	}
+	async setGridDataWithPendingCellRefresh(t, n) {
+		if (!n) {
+			await this.setGridData(t);
+			return;
+		}
+		let r = this.getUpdatedGridData(t);
+		if (r) {
+			this.pendingCellRefresh = {
+				...n,
+				expectedData: foundry.utils.deepClone(r)
+			};
+			try {
+				await c().settings.set(e, i.gmScreenConfig, r);
+			} catch (e) {
+				throw this.pendingCellRefresh = void 0, e;
+			}
+		}
+	}
+	async addEntryToActiveGrid(e, t) {
+		let n = { ...this.activeGrid.entries };
+		n[e.entryId] = {
+			...n[e.entryId],
 			...e
 		};
-		let n = {
+		let r = {
 			...this.activeGrid,
-			entries: t
+			entries: n
 		};
 		u(!1, "addEntryToActiveGrid", {
 			activeGridData: this.activeGrid,
-			newEntries: t,
+			newEntries: n,
 			newEntry: e,
-			newGridData: n
-		}), this.setGridData(n);
+			newGridData: r
+		}), await this.setGridDataWithPendingCellRefresh(r, t ? {
+			gridId: r.id,
+			entryId: e.entryId,
+			cellId: t
+		} : void 0);
 	}
 	async removeEntryFromActiveGrid(e, t) {
-		let n = foundry.utils.deepClone(this.activeGrid.entries[e]), r = n.spanCols || n.spanRows, i = { ...this.activeGrid.entries };
-		if (r ? (delete n.entityUuid, delete n.type, delete n.isDndNpc, delete n.isDndNpcStatBlock, delete n.imagePath, i[e] = n) : delete i[e], t) {
+		let n = foundry.utils.deepClone(this.activeGrid.entries[e]), r = n.spanCols || n.spanRows;
+		delete n.entityUuid, delete n.type, delete n.isDndNpc, delete n.isDndNpcStatBlock, delete n.imagePath;
+		let i = { ...this.activeGrid.entries };
+		if (r ? i[e] = n : delete i[e], t) {
 			let e = `#${t}`;
 			await this.apps[e]?.close(), delete this.apps[e];
 		}
@@ -656,7 +979,15 @@ var y = {
 			...this.activeGrid,
 			entries: i
 		};
-		this.setGridData(a);
+		await this.setGridDataWithPendingCellRefresh(a, t ? {
+			gridId: a.id,
+			entryId: e,
+			cellId: t,
+			entry: r ? n : {
+				x: n.x,
+				y: n.y
+			}
+		} : void 0);
 	}
 	bringToFront() {
 		if (!this.displayDrawer) {
@@ -666,13 +997,14 @@ var y = {
 		this.position.zIndex !== foundry.applications.api.ApplicationV2._maxZ && (foundry.applications.api.ApplicationV2._maxZ += 1, this.setPosition({ zIndex: foundry.applications.api.ApplicationV2._maxZ }));
 	}
 	toggleGmScreenVisibility(e = !this.expanded) {
-		this.expanded = e, this.expanded ? (this.bringToFront(), this.element.classList.add("expanded"), this.element.style.setProperty("z-index", this.position.zIndex.toString())) : this.element.classList.remove("expanded");
+		let t = this.element;
+		t instanceof HTMLElement && (this.expanded = e, this.expanded ? (this.bringToFront(), t.classList.add("expanded"), t.style.setProperty("z-index", this.position.zIndex.toString())) : t.classList.remove("expanded"));
 	}
 	async handleClear() {
 		u(!1, "handleClear"), await foundry.applications.api.DialogV2.confirm({
 			title: l().localize("GMSCR.warnings.clearConfirm.Title"),
 			content: l().localize("GMSCR.warnings.clearConfirm.Content")
-		}) && (this.apps = {}, this.setGridData({
+		}) && (this.apps = {}, await this.setGridData({
 			...this.activeGrid,
 			entries: {}
 		}));
@@ -705,14 +1037,14 @@ var y = {
 			e: t,
 			action: n
 		}), n) {
-			case w.clearCell:
+			case "clearCell":
 				if (!s) return;
-				this.removeEntryFromActiveGrid(s, l);
+				await this.removeEntryFromActiveGrid(s, l);
 				break;
-			case w.clearGrid:
-				this.handleClear();
+			case "clearGrid":
+				await this.handleClear();
 				break;
-			case w.configureCell:
+			case "configureCell":
 				try {
 					if (!(t.target instanceof HTMLElement) || !(t.target.parentElement instanceof HTMLElement)) return;
 					let { x: e, y: n } = f(t.target.parentElement), r = s ? this.activeGrid.entries[s] : {
@@ -738,7 +1070,10 @@ var y = {
 						[o.entryId]: o
 					}, l = [...Array(o.spanCols).keys()].map((e, t) => {
 						let n = o.x + t;
-						return [...Array(o.spanRows).keys()].map((e, t) => `${n}-${o.y + t}`);
+						return [...Array(o.spanRows).keys()].map((e, t) => {
+							let r = o.y + t;
+							return `${n}-${r}`;
+						});
 					}).flat();
 					u(!1, { problemCoordinates: l }), Object.values(c).forEach((e) => {
 						l.includes(e.entryId) && e.entryId !== o.entryId && delete c[e.entryId];
@@ -747,12 +1082,12 @@ var y = {
 						...this.activeGrid,
 						entries: c
 					};
-					this.setGridData(p);
+					await this.setGridData(p);
 				} catch (e) {
 					u(!1, "User exited configure cell Dialog.", e);
 				}
 				break;
-			case w.open: {
+			case "open": {
 				if (!a || !s) return;
 				let e = this.activeGrid.entries[s];
 				if (e.type === "Image") {
@@ -768,7 +1103,7 @@ var y = {
 					let e = await this.getRelevantGmScreenDocument(a), t = e?.sheet;
 					if (u(!1, "trying to edit entity", { relevantEntitySheet: t }), !t) return;
 					if (t.rendered) {
-						t.maximize(), t.bringToTop();
+						t.maximize(), t.bringToFront();
 						return;
 					}
 					if (e instanceof JournalEntryPage && e.type === "image" && t instanceof foundry.applications.sheets.journal.JournalEntryPageImageSheet) {
@@ -785,10 +1120,10 @@ var y = {
 				}
 				break;
 			}
-			case w.refresh:
+			case "refresh":
 				this.refresh();
 				break;
-			case w.tab: {
+			case "tab": {
 				let n = t.currentTarget.dataset.tab;
 				if (this.currentTab = n ?? this.currentTab, !c().user?.isGM || n === this.data.activeGridId || !n) return;
 				u(!1, "trying to set active grid", { newActiveGridId: n });
@@ -803,14 +1138,14 @@ var y = {
 				}
 				break;
 			}
-			case w.toggleGmScreen:
+			case "toggle-gm-screen":
 				try {
 					this.toggleGmScreenVisibility();
 				} catch (e) {
 					u(!0, "error toggling GM Screen", e);
 				}
 				break;
-			case w.statBlock: {
+			case "statBlock": {
 				if (!l || !s) return;
 				let e = { ...this.activeGrid.entries };
 				e[s].isDndNpcStatBlock = !e[s].isDndNpcStatBlock;
@@ -821,23 +1156,23 @@ var y = {
 				await this.setGridData(t);
 				break;
 			}
-			case w.chooseImage: {
+			case "chooseImage": {
 				let e = t.currentTarget.closest(".gm-screen-grid-cell");
 				if (!(e instanceof HTMLElement)) return;
 				let n = f(e), r = `${n.x}-${n.y}`;
 				new foundry.applications.apps.FilePicker({
 					type: "image",
-					callback: (e) => {
-						let t = {
+					callback: async (t) => {
+						let i = {
 							...n,
 							entryId: r,
 							entityUuid: `Image.${foundry.utils.randomID()}`,
 							type: "Image",
 							isDndNpc: !1,
 							isDndNpcStatBlock: !1,
-							imagePath: e
+							imagePath: t
 						};
-						this.addEntryToActiveGrid(t);
+						await this.addEntryToActiveGrid(i, e.id);
 					}
 				}).render({ force: !0 });
 				break;
@@ -878,13 +1213,62 @@ var y = {
 	render(...e) {
 		return !this.hasUserViewableGrids && this.rendered && this.close(), super.render(...e);
 	}
+	async refreshGrid(e) {
+		let t = Array.from(this.element.querySelectorAll(".gm-screen-container")).find((t) => t instanceof HTMLElement && t.dataset.tab === e), r = this.getHydratedGrids()[e];
+		if (!(t instanceof HTMLElement) || !r) return !1;
+		let i = await this._prepareContext(this.options), a = await foundry.applications.handlebars.renderTemplate(n.screenGrid, {
+			...i,
+			...r
+		}), o = document.createElement("div");
+		o.innerHTML = a;
+		let s = o.firstElementChild;
+		return s instanceof HTMLElement ? (t.replaceWith(s), this.bindGridDragDrop(s), this.addListeners(s), this.injectCellContents(s), this.updateGridCellWidths(s), !0) : !1;
+	}
+	async refreshGridCell(e, t, r, i) {
+		let a = document.getElementById(r), o = this.data.grids[e]?.entries[t] ?? i;
+		if (!(a instanceof HTMLElement) || !o) return !1;
+		let s = await this._prepareContext(this.options), c = await foundry.applications.handlebars.renderTemplate(n.screenCell, {
+			...s,
+			...o,
+			gridId: e
+		}), l = document.createElement("div");
+		l.innerHTML = c;
+		let u = l.firstElementChild;
+		return u instanceof HTMLElement ? (u.id = r, a.replaceWith(u), this.bindDropToCell(u), this.addListeners(u), this.injectCellContents(u), u.style.setProperty("--this-cell-width", getComputedStyle(u).width), !0) : !1;
+	}
+	bindDropToCell(e) {
+		e.addEventListener("dragover", (e) => {
+			c().user?.isGM && e.preventDefault();
+		}), e.addEventListener("drop", this._onDrop.bind(this));
+	}
+	bindGridDragDrop(e) {
+		new foundry.applications.ux.DragDrop({
+			dragSelector: ".gm-screen-grid-cell",
+			dropSelector: ".gm-screen-grid-cell",
+			permissions: {
+				dragstart: () => !!c().user?.isGM,
+				drop: () => !!c().user?.isGM
+			},
+			callbacks: { drop: this._onDrop.bind(this) }
+		}).bind(e);
+	}
+	isExpectedPendingUpdate(e, t) {
+		let { expectedData: n } = t;
+		return n ? Object.keys(foundry.utils.diffObject(n, e)).length === 0 && Object.keys(foundry.utils.diffObject(e, n)).length === 0 : !1;
+	}
 	async refresh() {
 		let t = c().settings.get(e, i.gmScreenConfig), n = foundry.utils.deepClone(this.data), r = foundry.utils.diffObject(n, t);
-		if (u(!1, "refreshing gm screen", {
+		u(!1, "refreshing gm screen", {
 			newData: foundry.utils.deepClone(t),
 			data: n,
 			diffData: r
-		}), this.data = t, Object.keys(r).length) {
+		}), this.data = t;
+		let { pendingCellRefresh: a } = this;
+		if (this.pendingCellRefresh = void 0, a && this.isExpectedPendingUpdate(t, a) && await this.refreshGridCell(a.gridId, a.entryId, a.cellId, a.entry)) {
+			u(!1, "refreshed only the changed cell", a);
+			return;
+		}
+		if (Object.keys(r).length) {
 			if (Object.keys(r).every((e) => e === "activeGridId") || Object.values(r.grids || {}).every((e) => Object.keys(e).every((e) => e === "cssClass"))) {
 				u(!1, "not rerendering because only activeGridId changed or cssClass changed");
 				return;
@@ -901,19 +1285,15 @@ var y = {
 				u(!1, "not rerendering because none of my visible grids changed");
 				return;
 			}
+			if (e.length === 1 && Object.keys(r.grids?.[e[0]] ?? {}).every((e) => e === "entries" || e === "cssClass") && o && await this.refreshGrid(e[0])) {
+				u(!1, "refreshed only the grid with changed entries", { gridId: e[0] });
+				return;
+			}
 		}
 		this.displayDrawer || await this.close(), this.render(!0);
 	}
 	async _onRender() {
-		if (new foundry.applications.ux.DragDrop({
-			dragSelector: ".gm-screen-grid-cell",
-			dropSelector: ".gm-screen-grid-cell",
-			permissions: {
-				dragstart: () => !!c().user?.isGM,
-				drop: () => !!c().user?.isGM
-			},
-			callbacks: { drop: this._onDrop.bind(this) }
-		}).bind(this.element), new foundry.applications.ux.DragDrop({
+		this.bindGridDragDrop(this.element), new foundry.applications.ux.DragDrop({
 			dragSelector: ".gm-screen-tabs button",
 			dropSelector: ".gm-screen-tabs button",
 			permissions: {
@@ -931,20 +1311,21 @@ var y = {
 		}) : this.setPosition({
 			width: Number(this.columns) * 400,
 			height: Number(this.rows) * 300
-		}), !this.hasUserViewableGrids) return;
-		this.injectCellContents(), this.updateClassesAndFixButtons();
-		let e = document.querySelector(".gm-screen-grid");
-		if (!e) return;
-		let t = getComputedStyle(e)["grid-template-columns"].split(" ")[0];
-		this.element.querySelectorAll(".gm-screen-grid").forEach((e) => {
-			e instanceof HTMLElement && e.style.setProperty("--grid-cell-width", t);
+		}), this.hasUserViewableGrids && (this.injectCellContents(), this.updateClassesAndFixButtons(), this.updateGridCellWidths());
+	}
+	updateGridCellWidths(e = this.element) {
+		let t = this.element.querySelector(".gm-screen-grid");
+		if (!t) return;
+		let n = getComputedStyle(t)["grid-template-columns"].split(" ")[0];
+		e.querySelectorAll(".gm-screen-grid").forEach((e) => {
+			e instanceof HTMLElement && e.style.setProperty("--grid-cell-width", n);
 		});
 	}
-	addListeners() {
-		this.element.querySelectorAll(".gm-screen-actions button, .gm-screen-grid-cell-header a").forEach((e) => {
+	addListeners(e = this.element) {
+		e.querySelectorAll(".gm-screen-actions button, .gm-screen-grid-cell-header a").forEach((e) => {
 			e.addEventListener("click", this.handleClickEvent.bind(this));
-		}), this.element.querySelector(".gm-screen-button")?.addEventListener("contextmenu", async () => {
-			c().user?.isGM && await new b({}).render({ force: !0 });
+		}), e.querySelector(".gm-screen-button")?.addEventListener("contextmenu", async () => {
+			c().user?.isGM && await new B({}).render({ force: !0 });
 		});
 	}
 	async getRelevantGmScreenDocument(e) {
@@ -975,7 +1356,7 @@ var y = {
 		}
 		switch (!0) {
 			case i instanceof JournalEntry:
-				if (u(!1, `creating compact journal entry for "${i.name}"`, { cellId: t }), a instanceof foundry.applications.sheets.journal.JournalEntrySheet) return this.apps[t] = new C({
+				if (u(!1, `creating compact journal entry for "${i.name}"`, { cellId: t }), a instanceof foundry.applications.sheets.journal.JournalEntrySheet) return this.apps[t] = new U({
 					document: i,
 					editable: !1,
 					cellId: t,
@@ -986,7 +1367,7 @@ var y = {
 						resizable: !1
 					}
 				}), this.apps[t];
-				this.apps[t] = new C({
+				this.apps[t] = new U({
 					document: i,
 					editable: !1,
 					cellId: t,
@@ -1032,14 +1413,14 @@ var y = {
 				}, e.close = g, this.apps[t] = e;
 				break;
 			case i instanceof JournalEntryPage:
-				u(!1, `creating compact JournalEntryPage for "${i.name}"`, { cellId: t }), this.apps[t] = new S({
+				u(!1, `creating compact JournalEntryPage for "${i.name}"`, { cellId: t }), this.apps[t] = new H({
 					document: i,
 					id: `gmscreen-journalentrypage-${i.id}`,
 					cellId: t
 				});
 				break;
 			case i instanceof RollTable:
-				u(!1, `creating compact rollTableDisplay for "${i.name}"`, { cellId: t }), this.apps[t] = new x({
+				u(!1, `creating compact rollTableDisplay for "${i.name}"`, { cellId: t }), this.apps[t] = new V({
 					document: i,
 					id: `gmscreen-rolltable-${i.id}`,
 					cellId: t
@@ -1140,8 +1521,8 @@ var y = {
 		}
 		return this.apps[t];
 	}
-	injectCellContents() {
-		this.element.querySelectorAll("[data-entity-uuid]").forEach((e) => {
+	injectCellContents(e = this.element) {
+		(e.matches("[data-entity-uuid]") ? [e, ...e.querySelectorAll("[data-entity-uuid]")] : e.querySelectorAll("[data-entity-uuid]")).forEach((e) => {
 			try {
 				if (!(e instanceof HTMLElement)) return;
 				let t = e.dataset.entityUuid;
@@ -1168,7 +1549,7 @@ var y = {
 			} catch (t) {
 				u(!1, "erroring", t, { gridEntry: e });
 			}
-		}), m(this.element, ".gm-screen-grid-cell", "width", "--this-cell-width");
+		}), m(e, ".gm-screen-grid-cell", "width", "--this-cell-width");
 	}
 	getHydratedGrids() {
 		return u(!1, "getHydratedGrids", { userViewableGrids: this.userViewableGrids }), Object.values(this.userViewableGrids).reduce((e, t) => {
@@ -1237,58 +1618,58 @@ var y = {
 			isDndNpc: o instanceof Actor && c().system.id === "dnd5e" && o?.sheet?.constructor.name === "NPCActorSheet",
 			isDndNpcStatBlock: !1
 		};
-		this.addEntryToActiveGrid(s);
+		await this.addEntryToActiveGrid(s, r.id);
 	}
-}, E;
-async function D(n) {
+}, G;
+async function K(n) {
 	let r = p(c().settings.get(e, i.gmScreenConfig));
 	if (!Object.keys(r).length) {
 		ui.notifications?.notify(l().localize(`${t}.warnings.noGrids`), "error");
 		return;
 	}
-	if (c().settings.get("gm-screen", i.displayDrawer) && E) {
-		E.toggleGmScreenVisibility(n);
+	if (c().settings.get("gm-screen", i.displayDrawer) && G) {
+		G.toggleGmScreenVisibility(n);
 		return;
 	}
-	E ||= new T();
-	let a = n ?? E.state < 1, o = E.state < 1;
+	G ||= new W();
+	let a = n ?? G.state < 1, o = G.state < 1;
 	try {
-		a ? (o && await E.render(!0), E.minimized && E.maximize(), E.bringToFront()) : E.close();
+		a ? (o && await G.render(!0), G.minimized && G.maximize(), G.bringToFront()) : G.close();
 	} catch (e) {
 		u(!1, "error occurred trying to toggle the GM screen", e);
 	}
 }
-function O() {
-	E && E.refresh();
+function q() {
+	G && G.refresh();
 }
-async function k() {
-	E && await E.switchTab();
+async function J() {
+	G && await G.switchTab();
 }
 Handlebars.registerHelper(`${t}-switch`, function(e, t) {
 	return this.switch_value = e, t.fn(this);
 }), Handlebars.registerHelper(`${t}-case`, function(e, t) {
 	return e === this.switch_value ? t.fn(this) : t.inverse(this);
 }), Hooks.once("init", async () => {
-	u(!0, `Initializing ${e}`), b.init(), await foundry.applications.handlebars.loadTemplates(Object.values(foundry.utils.flattenObject(n)));
+	u(!0, `Initializing ${e}`), B.init(), await foundry.applications.handlebars.loadTemplates(Object.values(foundry.utils.flattenObject(n)));
 }), Hooks.once("ready", async () => {
-	await v(), window[e] = { migration: v }, c().settings.get("gm-screen", i.displayDrawer) && (E = new T(), E.render(!0));
+	await v(), window[e] = { migration: v }, c().settings.get("gm-screen", i.displayDrawer) && (G = new W(), G.render(!0));
 	let t = c().modules.get(e);
 	t && (t.api = {
-		toggleGmScreenVisibility: D,
-		refreshGmScreen: O,
-		switchTab: k
+		toggleGmScreenVisibility: K,
+		refreshGmScreen: q,
+		switchTab: J
 	}), c().user?.isGM && c().settings.set(e, i.reset, !1);
 });
-function A(e) {
+function Y(e) {
 	let n = e.querySelector(".header-actions"), r = `<button class="gm-screen-button">
           <i class="fas fa-book-reader"></i> ${l().localize(`${t}.gmScreen.Open`)}
       </button>`;
 	n?.insertAdjacentHTML("afterend", r), e.querySelector("button.gm-screen-button")?.addEventListener("click", (e) => {
-		e.preventDefault(), D(!0);
+		e.preventDefault(), K(!0);
 	});
 }
 Hooks.on("renderJournalDirectory", (e, t) => {
-	c().settings.get("gm-screen", i.displayDrawer) || A(t);
+	c().settings.get("gm-screen", i.displayDrawer) || Y(t);
 }), Hooks.once("devModeReady", ({ registerPackageDebugFlag: t }) => {
 	t(e);
 });

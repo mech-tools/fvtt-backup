@@ -8,10 +8,9 @@ import { resetFontCache } from './rendering.js';
 const noMouseSupportSystems = ["pf2e"]
 
 /**
- * Registers the settings used by this module. These include key binds and 
- * 	counter display customization.
+ * Registers the settings used by this module. These include key binds and counter display customization.
  */
-export const registerSettings = function() {
+export function registerSettings() {
 	game.settings.register("statuscounter", "rebindMouseButtons", {
 		name: game.i18n.localize("statuscounter.rebindMouseButtons.name"),
 		hint: game.i18n.localize("statuscounter.rebindMouseButtons.hint"),
@@ -39,6 +38,35 @@ export const registerSettings = function() {
         config: true,
         type: Boolean,
         default: true,
+    });
+
+    game.settings.register("statuscounter", "defaultDurationUnit", {
+        name: game.i18n.localize("statuscounter.defaultDurationUnit.name"),
+        hint: game.i18n.localize("statuscounter.defaultDurationUnit.hint"),
+        scope: "world",
+        config: true,
+        type: String,
+        choices: {
+            "years": "EFFECT.DURATION.UNITS.years",
+            "months": "EFFECT.DURATION.UNITS.months",
+            "days": "EFFECT.DURATION.UNITS.days",
+            "hours": "EFFECT.DURATION.UNITS.hours",
+            "minutes": "EFFECT.DURATION.UNITS.minutes",
+            "seconds": "EFFECT.DURATION.UNITS.seconds",
+            "rounds": "EFFECT.DURATION.UNITS.rounds",
+            "rounds": "EFFECT.DURATION.UNITS.rounds",
+            "turns": "EFFECT.DURATION.UNITS.turns",
+        },
+        default: "rounds",
+    });
+
+    game.settings.register("statuscounter", "defaultModifyDuration", {
+        name: game.i18n.localize("statuscounter.defaultModifyDuration.name"),
+        hint: game.i18n.localize("statuscounter.defaultModifyDuration.hint"),
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: false,
     });
 
 	game.settings.register("statuscounter", "displayOne", {
@@ -101,6 +129,28 @@ export const registerSettings = function() {
         type: DefaultCounterConfig,
         restricted: true,
     });
+}
+
+/**
+ * Fetches configured defaults for the status with the given id.
+ * @param {string} statusId The id of the status to create.
+ * @returns {object} The default configuration of the status.
+ */
+export function getDefaultConfig(statusId) {
+    // Try loading stored defaults for the status.
+    let statusConfig = game.settings.get("statuscounter", "counterDefaults")?.[statusId];
+    if (statusConfig) {
+        statusConfig = { ...statusConfig };
+        statusConfig.durationUnit ??= game.settings.get("statuscounter", "defaultDurationUnit");
+        return statusConfig;
+    }
+
+    // Create defaults from world settings.
+    return {
+        durationUnit: game.settings.get("statuscounter", "defaultDurationUnit"),
+        hideDuration: false,
+        modifyDuration: game.settings.get("statuscounter", "defaultModifyDuration"),
+    };
 }
 
 /**

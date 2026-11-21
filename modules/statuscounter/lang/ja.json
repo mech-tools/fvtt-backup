@@ -6,7 +6,7 @@
         },
         "rebindMouseButtons": {
             "name": "マウスボタン設定",
-            "hint": "左クリックで状態異常カウンターを増やす、右クリックでカウンターを減らすマウスの挙動を上書きできます。状態異常のコマ全体表示はShift+クリックで設定できます。A specific stack amount can be set with Alt + Left click。"
+            "hint": "左クリックで状態異常カウンターを増やす、右クリックでカウンターを減らすマウスの挙動を上書きできます。状態異常のコマ全体表示はShift+クリックで設定できます。 The counter can be configured with Ctrl + Left click。"
         },
         "multiSelect": {
             "name": "Modify all selected tokens",
@@ -31,6 +31,14 @@
             "name": "カウントダウン色",
             "hint": "戦闘中のカウントダウンをRRGGBBフォーマットで指定できます。"
         },
+        "defaultDurationUnit": {
+            "name": "Default duration unit",
+            "hint": "The duration unit for new statuses without their own defaults."
+        },
+        "defaultModifyDuration": {
+            "name": "Always modify duration",
+            "hint": "Change the duration (instead of the amount) with mouse and keyboard inputs for new statuses without their own defaults. Holding the Alt key temporarily inverts this setting."
+        },
         "counterDefaults": {
             "name": "Reset defaults",
             "hint": "Opens a dialog to reset default configurations for one or more status effects.",
@@ -44,14 +52,16 @@
                 "name": "Type",
                 "default": "シンプル"
             },
-            "durationType": {
+            "durationUnit": {
                 "name": "Duration",
                 "hint": "Determines how the remaining duration of the effect is displayed.",
-                "none": "None",
-                "round": "ラウンド",
-                "turn": "ターン"
+                "none": "None"
             },
             "localEffect": "Local effect {name} cannot be configured.",
+            "hideDuration": {
+                "name": "Hide duration",
+                "hint": "Don't display a duration, even when the effect is temporary."
+            },
             "modifyDuration": {
                 "name": "Modify duration",
                 "hint": "Mouse and keyboard inputs for the token change the duration (instead of the amount)."

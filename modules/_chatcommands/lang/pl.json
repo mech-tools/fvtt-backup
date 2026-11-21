@@ -22,6 +22,9 @@
                 "gm": "Mistrzowie Gry",
                 "players": "Gracze"
             },
+            "gm": "Send a private message to all gamemasters.",
+            "players": "Send a private message to all players that aren't gamemasters.",
+            "reply": "Reply to the most recent whisper.",
             "roll": {
                 "basic": "Rzuć kośćmi.",
                 "gm": "Rzuć kośćmi, które są widoczne tylko dla ciebie i Mistrza Gry.",
@@ -33,6 +36,12 @@
                 "modifierInfo": "Modyfikatory: Zobacz <a href='https://foundryvtt.com/article/dice-modifiers/'>Modyfikatory kości</a>.",
                 "advancedInfo": "Pule kości, zmienne i funkcje: Zobacz <a href='https://foundryvtt.com/article/dice-advanced/'>Zaawansowane używanie kości</a>.",
                 "recent": "Ostatnio użyte"
+            },
+            "macro": {
+                "description": "Execute a macro.",
+                "info": "Syntax: <span class='parameter'>Name</span> <span class='parameter'>Parameter</span>=<span class='parameter'>Value</span>",
+                "available": "Available macros",
+                "none": "No macros available."
             }
         }
     }

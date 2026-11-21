@@ -1,11 +1,15 @@
 var __defProp = Object.defineProperty;
+var __returnValue = (v) => v;
+function __exportSetter(name, newValue) {
+  this[name] = __returnValue.bind(null, newValue);
+}
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, {
       get: all[name],
       enumerable: true,
       configurable: true,
-      set: (newValue) => all[name] = () => newValue
+      set: __exportSetter.bind(all, name)
     });
 };
 
@@ -28,6 +32,7 @@ __export(exports_const, {
 var LAYERS_MODES = {
   popout: "popout",
   fullscreen: "fullscreen",
+  chat: "chat",
   scene: "scene"
 };
 var LAYERS_OPTIONS = {
@@ -55,15 +60,26 @@ var MEDIA_TYPES = {
 var MODULE_SETTINGS = {
   dataVersion: "dataVersion",
   mediaHistory: "mediaHistory",
+  mediaBrowserConfig: "mediaBrowserConfig",
+  mediaBrowserFavorites: "mediaBrowserFavorites",
   mediaSettings: "mediaSettings",
   mediaSidebarSettings: "mediaSidebarSettings",
-  blacklistSettings: "blacklistSettings",
-  entitySharingSettings: "entitySharingSettings"
+  entitySharingSettings: "entitySharingSettings",
+  blacklistSettings: "blacklistSettings"
 };
 var MEDIA_SETTINGS = {
-  [LAYERS_MODES.popout]: { darkness: Boolean(true) },
-  [LAYERS_MODES.fullscreen]: { immersive: Boolean(false), controls: Boolean(true), darkness: Boolean(true) },
-  [MEDIA_TYPES.video]: { loop: Boolean(false), mute: Boolean(false) }
+  [LAYERS_MODES.popout]: {
+    darkness: Boolean(true)
+  },
+  [LAYERS_MODES.fullscreen]: {
+    immersive: Boolean(false),
+    controls: Boolean(true),
+    darkness: Boolean(true)
+  },
+  [MEDIA_TYPES.video]: {
+    loop: Boolean(false),
+    mute: Boolean(false)
+  }
 };
 var MEDIA_HISTORY_SETTINGS = {
   enabled: Boolean(true),
@@ -71,15 +87,22 @@ var MEDIA_HISTORY_SETTINGS = {
   layers: {
     [LAYERS_MODES.popout]: Boolean(true),
     [LAYERS_MODES.fullscreen]: Boolean(true),
+    [LAYERS_MODES.chat]: Boolean(true),
     [LAYERS_MODES.scene]: Boolean(true)
   }
 };
 var ENTITY_SETTINGS = {
-  actors: { sheet: Boolean(true), hud: Boolean(true), caption: Boolean(true) },
-  items: { sheet: Boolean(true), caption: Boolean(true) },
+  actors: {
+    sheetHeader: Boolean(true),
+    sheetMenu: Boolean(true),
+    hud: Boolean(true),
+    caption: Boolean(true)
+  },
+  items: { sheetHeader: Boolean(true), sheetMenu: Boolean(true), caption: Boolean(true) },
   tiles: { hud: Boolean(true) }
 };
 var MEDIA_HOOKS = [
+  { on: "renderMediaBrowser", htmlContext: [".media-list"] },
   { on: "renderJournalEntrySheet", htmlContext: [".journal-entry-page:not(form)"] },
   { on: "renderActorSheetV2", htmlContext: [".editor-content:not(.ProseMirror)"] },
   { on: "renderItemSheetV2", htmlContext: [".editor-content:not(.ProseMirror)"] },
@@ -94,6 +117,10 @@ var MEDIA_HOOKS = [
       ".editor-parent:not(.editing)",
       ".list-container .sheet-body"
     ]
+  },
+  {
+    on: "renderCampaignCodexBaseSheet",
+    htmlContext: [".editor-content:not(.ProseMirror)", ".sheet-image"]
   }
 ];
 var MEDIA_VALIDATORS = {
@@ -102,16 +129,60 @@ var MEDIA_VALIDATORS = {
 };
 var MEDIA_ACTIONS = {
   [LAYERS_MODES.popout]: [
-    { mode: LAYERS_MODES.popout, optionName: LAYERS_OPTIONS.usersAll.name, optionValue: LAYERS_OPTIONS.usersAll.value, i18nKey: "popoutAll" },
-    { mode: LAYERS_MODES.popout, optionName: LAYERS_OPTIONS.usersSelection.name, optionValue: LAYERS_OPTIONS.usersSelection.value, i18nKey: "popoutSelection" }
+    {
+      mode: LAYERS_MODES.popout,
+      optionName: LAYERS_OPTIONS.usersAll.name,
+      optionValue: LAYERS_OPTIONS.usersAll.value,
+      i18nKey: "popoutAll"
+    },
+    {
+      mode: LAYERS_MODES.popout,
+      optionName: LAYERS_OPTIONS.usersSelection.name,
+      optionValue: LAYERS_OPTIONS.usersSelection.value,
+      i18nKey: "popoutSelection"
+    }
   ],
   [LAYERS_MODES.fullscreen]: [
-    { mode: LAYERS_MODES.fullscreen, optionName: LAYERS_OPTIONS.usersAll.name, optionValue: LAYERS_OPTIONS.usersAll.value, i18nKey: "fullscreenAll" },
-    { mode: LAYERS_MODES.fullscreen, optionName: LAYERS_OPTIONS.usersSelection.name, optionValue: LAYERS_OPTIONS.usersSelection.value, i18nKey: "fullscreenSelection" }
+    {
+      mode: LAYERS_MODES.fullscreen,
+      optionName: LAYERS_OPTIONS.usersAll.name,
+      optionValue: LAYERS_OPTIONS.usersAll.value,
+      i18nKey: "fullscreenAll"
+    },
+    {
+      mode: LAYERS_MODES.fullscreen,
+      optionName: LAYERS_OPTIONS.usersSelection.name,
+      optionValue: LAYERS_OPTIONS.usersSelection.value,
+      i18nKey: "fullscreenSelection"
+    }
+  ],
+  [LAYERS_MODES.chat]: [
+    {
+      mode: LAYERS_MODES.chat,
+      optionName: LAYERS_OPTIONS.usersAll.name,
+      optionValue: LAYERS_OPTIONS.usersAll.value,
+      i18nKey: "chatAll"
+    },
+    {
+      mode: LAYERS_MODES.chat,
+      optionName: LAYERS_OPTIONS.usersSelection.name,
+      optionValue: LAYERS_OPTIONS.usersSelection.value,
+      i18nKey: "chatSelection"
+    }
   ],
   [LAYERS_MODES.scene]: [
-    { mode: LAYERS_MODES.scene, optionName: LAYERS_OPTIONS.displayFit.name, optionValue: LAYERS_OPTIONS.displayFit.value, i18nKey: "sceneFit" },
-    { mode: LAYERS_MODES.scene, optionName: LAYERS_OPTIONS.displayFill.name, optionValue: LAYERS_OPTIONS.displayFill.value, i18nKey: "sceneFill" }
+    {
+      mode: LAYERS_MODES.scene,
+      optionName: LAYERS_OPTIONS.displayFit.name,
+      optionValue: LAYERS_OPTIONS.displayFit.value,
+      i18nKey: "sceneFit"
+    },
+    {
+      mode: LAYERS_MODES.scene,
+      optionName: LAYERS_OPTIONS.displayFill.name,
+      optionValue: LAYERS_OPTIONS.displayFill.value,
+      i18nKey: "sceneFill"
+    }
   ]
 };
 var MEDIA_SETTINGS_VALIDATORS = {
@@ -120,33 +191,50 @@ var MEDIA_SETTINGS_VALIDATORS = {
   [MEDIA_TYPES.video]: (element) => game.modules.shareMedia.utils.isVideo(element)
 };
 var ICONS = {
-  validate: "fas fa-check",
-  cancel: "fas fa-ban",
-  settings: "far fa-ellipsis",
-  popoutAll: "far fa-window-flip",
-  popoutSelection: "far fa-screen-users",
-  fullscreenAll: "far fa-display",
-  fullscreenSelection: "far fa-screen-users",
-  sceneFit: "far fa-game-board",
-  sceneFill: "far fa-frame",
-  darkness: "fas fa-moon",
-  immersive: "far fa-film",
-  controls: "fas fa-computer-mouse",
-  loop: "far fa-repeat",
-  mute: "far fa-volume-xmark",
-  dismiss: "fas fa-xmark",
-  minimize: "fas fa-window-minimize",
-  maximize: "fas fa-window-maximize",
-  sidebar: "fas fa-rectangle-history",
-  clear: "fas fa-trash",
-  play: "fas fa-circle-play",
-  loading: "fas fa-circle-notch fa-spin",
-  jumpToBottom: "fas fa-arrow-down",
-  usersInfo: "fas fa-user",
-  noUsers: "fas fa-user-slash",
-  shareAgain: "fas fa-share",
-  shareLink: "fas fa-link",
-  mediaLayer: "fas fa-images"
+  validate: "fa-check",
+  cancel: "fa-ban",
+  settings: "fa-ellipsis",
+  popoutAll: "fa-window-flip",
+  popoutSelection: "fa-screen-users",
+  fullscreenAll: "fa-display",
+  fullscreenSelection: "fa-screen-users",
+  chatAll: "fa-message",
+  chatSelection: "fa-screen-users",
+  sceneFit: "fa-game-board",
+  sceneFill: "fa-frame",
+  darkness: "fa-moon",
+  immersive: "fa-film",
+  controls: "fa-computer-mouse",
+  loop: "fa-repeat",
+  mute: "fa-volume-xmark",
+  dismiss: "fa-xmark",
+  minimize: "fa-window-minimize",
+  maximize: "fa-window-maximize",
+  sidebar: "fa-rectangle-history",
+  select: "fa-expand",
+  clear: "fa-trash",
+  sort: "fa-arrow-down-arrow-up",
+  play: "fa-circle-play",
+  loading: "fa-circle-notch fa-spin",
+  jumpToBottom: "fa-arrow-down",
+  usersInfo: "fa-user",
+  noUsers: "fa-user-slash",
+  shareAgain: "fa-share",
+  shareLink: "fa-link",
+  mediaLayer: "fa-images",
+  mediaBrowser: "fa-sidebar",
+  folderClosed: "fa-folder",
+  folderOpen: "fa-folder-open",
+  folderCreate: "fa-folder-plus",
+  collapseOn: "fa-caret-right",
+  collapseOff: "fa-caret-left",
+  folderUpload: "fa-upload fa-fw",
+  folderBack: "fa-turn-left-up",
+  convertFile: "fa-file-export",
+  favorites: "fa-bookmark",
+  addFavorites: "fa-plus",
+  title: "fa-input-text",
+  layout: "fa-table-layout"
 };
 // scripts/common/utils.mjs
 var exports_utils = {};
@@ -234,7 +322,7 @@ class SettingsCache {
 // scripts/settings/apps/media-settings.mjs
 var { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 var { reloadConfirm } = foundry.applications.settings.SettingsConfig;
-var { expandObject: expandObject2 } = foundry.utils;
+var { expandObject } = foundry.utils;
 
 class MediaSettings extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -270,7 +358,7 @@ class MediaSettings extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
   static async#onSubmit(_event, _form, formData) {
-    const mediaSettings = expandObject2(formData.object);
+    const mediaSettings = expandObject(formData.object);
     await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSettings, mediaSettings);
     await reloadConfirm({ world: true });
   }
@@ -278,7 +366,7 @@ class MediaSettings extends HandlebarsApplicationMixin(ApplicationV2) {
 // scripts/settings/apps/media-sidebar-settings.mjs
 var { HandlebarsApplicationMixin: HandlebarsApplicationMixin2, ApplicationV2: ApplicationV22 } = foundry.applications.api;
 var { reloadConfirm: reloadConfirm2 } = foundry.applications.settings.SettingsConfig;
-var { expandObject: expandObject3 } = foundry.utils;
+var { expandObject: expandObject2 } = foundry.utils;
 
 class MediaSidebarSettings extends HandlebarsApplicationMixin2(ApplicationV22) {
   static DEFAULT_OPTIONS = {
@@ -314,7 +402,7 @@ class MediaSidebarSettings extends HandlebarsApplicationMixin2(ApplicationV22) {
     };
   }
   static async#onSubmit(_event, _form, formData) {
-    const historySettings = expandObject3(formData.object);
+    const historySettings = expandObject2(formData.object);
     game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSidebarSettings, historySettings);
     await reloadConfirm2({ world: true });
   }
@@ -322,6 +410,7 @@ class MediaSidebarSettings extends HandlebarsApplicationMixin2(ApplicationV22) {
 // scripts/settings/apps/entity-sharing-settings.mjs
 var { HandlebarsApplicationMixin: HandlebarsApplicationMixin3, ApplicationV2: ApplicationV23 } = foundry.applications.api;
 var { reloadConfirm: reloadConfirm3 } = foundry.applications.settings.SettingsConfig;
+var { expandObject: expandObject3 } = foundry.utils;
 
 class EntitySharingSettings extends HandlebarsApplicationMixin3(ApplicationV23) {
   static DEFAULT_OPTIONS = {
@@ -364,7 +453,7 @@ class EntitySharingSettings extends HandlebarsApplicationMixin3(ApplicationV23) 
     }, {});
   }
   static async#onSubmit(_event, _form, formData) {
-    const entitySharingSettings = expandObject(formData.object);
+    const entitySharingSettings = expandObject3(formData.object);
     await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.entitySharingSettings, entitySharingSettings);
     await reloadConfirm3({ world: true });
   }
@@ -431,25 +520,44 @@ var registerSettings = () => {
     scope: CONST.SETTING_SCOPES.WORLD,
     type: new StringField({ gmOnly: true })
   });
+  game.settings.register("share-media", settings.mediaHistory, {
+    config: false,
+    scope: CONST.SETTING_SCOPES.WORLD,
+    type: new TypedObjectField(new ObjectField, { initial: {}, gmOnly: true })
+  });
+  game.settings.register("share-media", settings.mediaBrowserConfig, {
+    config: false,
+    scope: CONST.SETTING_SCOPES.WORLD,
+    type: new ObjectField({ initial: {}, gmOnly: true })
+  });
+  game.settings.register("share-media", settings.mediaBrowserFavorites, {
+    config: false,
+    scope: CONST.SETTING_SCOPES.CLIENT,
+    type: new ObjectField({
+      initial: {
+        "data-/": { source: "data", path: "/", label: "root" },
+        "data-assets/": { source: "data", path: "assets/", label: "assets" }
+      },
+      gmOnly: true
+    })
+  });
   game.settings.register("share-media", settings.mediaSettings, {
     config: false,
     scope: CONST.SETTING_SCOPES.WORLD,
     type: new ObjectField({ initial: CONFIG.shareMedia.CONST.MEDIA_SETTINGS, gmOnly: true })
   });
-  game.settings.register("share-media", settings.mediaHistory, {
-    config: false,
-    scope: CONST.SETTING_SCOPES.WORLD,
-    type: new TypedObjectField(new ObjectField, { initial: {} })
-  });
   game.settings.register("share-media", settings.mediaSidebarSettings, {
     config: false,
     scope: CONST.SETTING_SCOPES.WORLD,
-    type: new ObjectField({ initial: CONFIG.shareMedia.CONST.MEDIA_HISTORY_SETTINGS })
+    type: new ObjectField({
+      initial: CONFIG.shareMedia.CONST.MEDIA_HISTORY_SETTINGS,
+      gmOnly: true
+    })
   });
   game.settings.register("share-media", settings.entitySharingSettings, {
     config: false,
     scope: CONST.SETTING_SCOPES.WORLD,
-    type: new ObjectField({ initial: CONFIG.shareMedia.CONST.ENTITY_SETTINGS })
+    type: new ObjectField({ initial: CONFIG.shareMedia.CONST.ENTITY_SETTINGS, gmOnly: true })
   });
   game.settings.register("share-media", settings.blacklistSettings, {
     config: false,
@@ -490,9 +598,9 @@ var registerMenus = () => {
 };
 // scripts/settings/migrations.mjs
 var { isNewerVersion } = foundry.utils;
-var MIGRATIONS = [];
+var MIGRATIONS = [{ version: "2.14.0", handler: migrateTo2140 }];
 var runMigrations = async () => {
-  if (!game.users.current.isGM)
+  if (!game.user.isGM)
     return;
   const currentVersion = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.dataVersion);
   if (!currentVersion) {
@@ -508,13 +616,92 @@ var runMigrations = async () => {
     await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.dataVersion, migration.version);
   }
 };
+async function migrateTo2140() {
+  const MEDIA_TILE_NAME = "name";
+  const CHAT_MODE_KEY = "chat";
+  const OLD_SHEET_MENU_KEY = "sheet";
+  const NEW_SHEET_MENU_KEY = "sheetMenu";
+  const SHEET_HEADER_KEY = "sheetHeader";
+  const MODULE_SETTINGS2 = {
+    mediaHistory: "mediaHistory",
+    mediaSidebarSettings: "mediaSidebarSettings",
+    entitySharingSettings: "entitySharingSettings"
+  };
+  for (const scene of game.scenes) {
+    for (const tile of scene.tiles) {
+      const flagName = tile.getFlag("share-media", MEDIA_TILE_NAME);
+      if (flagName && !tile.name)
+        await tile.update({ name: flagName });
+      if (flagName)
+        await tile.unsetFlag("share-media", MEDIA_TILE_NAME);
+    }
+  }
+  if (ui["shm-media-sidebar"].mediaCollection) {
+    const collection = new Collection(ui["shm-media-sidebar"].mediaCollection.entries());
+    collection.map((media) => {
+      if (!media.settings.targetUsers)
+        media.settings.targetUsers = media.targetUsers ?? [];
+      if (media.targetUsers)
+        delete media.targetUsers;
+    });
+    await game.settings.set("share-media", MODULE_SETTINGS2.mediaHistory, Object.fromEntries(collection.entries()));
+  }
+  let mediaSidebarSettings;
+  try {
+    mediaSidebarSettings = game.settings.get("share-media", MODULE_SETTINGS2.mediaSidebarSettings);
+  } catch {
+    mediaSidebarSettings = null;
+  }
+  if (mediaSidebarSettings) {
+    if (!Object.hasOwn(mediaSidebarSettings?.layers, CHAT_MODE_KEY)) {
+      const entries = Object.entries(mediaSidebarSettings.layers);
+      mediaSidebarSettings.layers = Object.fromEntries([
+        ...entries.slice(0, -1),
+        [CHAT_MODE_KEY, true],
+        ...entries.slice(-1)
+      ]);
+      await game.settings.set("share-media", MODULE_SETTINGS2.mediaSidebarSettings, mediaSidebarSettings);
+    }
+  }
+  let entitySharingSettings;
+  try {
+    entitySharingSettings = game.settings.get("share-media", MODULE_SETTINGS2.entitySharingSettings);
+  } catch {
+    entitySharingSettings = null;
+  }
+  if (entitySharingSettings) {
+    for (const category of ["actors", "items"]) {
+      if (Object.hasOwn(entitySharingSettings?.[category], OLD_SHEET_MENU_KEY)) {
+        const value = entitySharingSettings[category][OLD_SHEET_MENU_KEY];
+        delete entitySharingSettings[category][OLD_SHEET_MENU_KEY];
+        entitySharingSettings[category] = Object.fromEntries([
+          [NEW_SHEET_MENU_KEY, value],
+          ...Object.entries(entitySharingSettings[category])
+        ]);
+      }
+    }
+    await game.settings.set("share-media", MODULE_SETTINGS2.entitySharingSettings, entitySharingSettings);
+  }
+  if (entitySharingSettings) {
+    for (const category of ["actors", "items"]) {
+      if (!Object.hasOwn(entitySharingSettings?.[category], SHEET_HEADER_KEY)) {
+        entitySharingSettings[category] = Object.fromEntries([
+          [SHEET_HEADER_KEY, true],
+          ...Object.entries(entitySharingSettings[category])
+        ]);
+      }
+    }
+    await game.settings.set("share-media", MODULE_SETTINGS2.entitySharingSettings, entitySharingSettings);
+  }
+}
 // scripts/ui/_module.mjs
 var exports__module2 = {};
 __export(exports__module2, {
   registerMediaSidebar: () => registerMediaSidebar,
   MediaSidebar: () => MediaSidebar,
   MediaOverlay: () => MediaOverlay,
-  MediaDetector: () => MediaDetector
+  MediaDetector: () => MediaDetector,
+  MediaBrowser: () => MediaBrowser
 });
 
 // scripts/ui/media-detector.mjs
@@ -523,7 +710,7 @@ var { isSubclass } = foundry.utils;
 
 class MediaDetector {
   constructor() {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return {};
     if (game.modules.shareMedia.ui.detector)
       throw new Error("You may not re-construct the singleton MediaDetector.");
@@ -596,11 +783,11 @@ class MediaDetector {
 }
 // scripts/ui/media-overlay.mjs
 var { HandlebarsApplicationMixin: HandlebarsApplicationMixin5, ApplicationV2: ApplicationV26 } = foundry.applications.api;
-var { isSubclass: isSubclass2, getProperty, mergeObject } = foundry.utils;
+var { isSubclass: isSubclass2, getProperty, setProperty, mergeObject } = foundry.utils;
 
 class MediaOverlay extends HandlebarsApplicationMixin5(ApplicationV26) {
   constructor(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return {};
     if (game.modules.shareMedia.ui.overlay)
       throw new Error("You may not re-construct the singleton MediaOverlay.");
@@ -610,7 +797,7 @@ class MediaOverlay extends HandlebarsApplicationMixin5(ApplicationV26) {
   targetApplication = null;
   htmlContext = null;
   static OVERLAY_MARGIN_PX = 5;
-  static MINIMUM_AVAILABLE_SPACE = 250;
+  static MINIMUM_AVAILABLE_SPACE = 220;
   static DEFAULT_OPTIONS = {
     tag: "aside",
     id: "shm-overlay",
@@ -650,12 +837,19 @@ class MediaOverlay extends HandlebarsApplicationMixin5(ApplicationV26) {
   get targetElementSettings() {
     if (!this.targetElement || !this.targetApplication)
       return { key: "", settings: {} };
-    const flag = this.targetApplication.document.getFlag("share-media", this.#settingsKey) ?? {};
+    const { browser } = game.modules.shareMedia.ui;
+    const flag = this.targetApplication instanceof browser ? this.settingsFromMediaBrowser : this.settingsFromDocument;
     const key = this.targetElementEscapedSource;
     const storedSettings = getProperty(flag, key) ?? {};
     const mediaSettings = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSettings);
     const settings2 = mergeObject(mediaSettings, storedSettings, { inplace: false });
     return { key, settings: settings2 };
+  }
+  get settingsFromDocument() {
+    return this.targetApplication.document.getFlag("share-media", this.#settingsKey) ?? {};
+  }
+  get settingsFromMediaBrowser() {
+    return game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserConfig) ?? {};
   }
   async activate(element, application, context) {
     this.targetElement = element;
@@ -760,11 +954,25 @@ class MediaOverlay extends HandlebarsApplicationMixin5(ApplicationV26) {
     if (!this.targetElement || !this.targetApplication)
       return;
     const dataset = target.dataset;
+    const { browser } = game.modules.shareMedia.ui;
+    const setting = this.targetApplication instanceof browser ? await this.#configureMediaBrowserSetting(dataset.category, dataset.setting) : await this.#configureDocumentSetting(dataset.category, dataset.setting);
+    target.classList.toggle("active", setting);
+  }
+  async#configureDocumentSetting(categoryKey, settingKey) {
     const { key, settings: settings2 } = this.targetElementSettings;
-    const setting = getProperty(settings2, `${dataset.category}.${dataset.setting}`) ?? false;
-    const updateKey = `flags.share-media.${this.#settingsKey}.${key}.${dataset.category}.${dataset.setting}`;
+    const setting = getProperty(settings2, `${categoryKey}.${settingKey}`) ?? false;
+    const updateKey = `flags.share-media.${this.#settingsKey}.${key}.${categoryKey}.${settingKey}`;
     await this.targetApplication.document.update({ [updateKey]: !setting }, { render: false });
-    target.classList.toggle("active", !setting);
+    return !setting;
+  }
+  async#configureMediaBrowserSetting(categoryKey, settingKey) {
+    const { key, settings: settings2 } = this.targetElementSettings;
+    const setting = getProperty(settings2, `${categoryKey}.${settingKey}`) ?? false;
+    const updateKey = `${key}.${categoryKey}.${settingKey}`;
+    const store = this.settingsFromMediaBrowser;
+    setProperty(store, updateKey, !setting);
+    await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserConfig, store);
+    return !setting;
   }
   static async#onShare(_event, target) {
     const settings2 = this.targetElementSettings.settings;
@@ -885,8 +1093,9 @@ class MediaOverlay extends HandlebarsApplicationMixin5(ApplicationV26) {
 // scripts/ui/media-sidebar.mjs
 var { HandlebarsApplicationMixin: HandlebarsApplicationMixin6, DialogV2 } = foundry.applications.api;
 var { AbstractSidebarTab } = foundry.applications.sidebar;
-var { isSubclass: isSubclass3, Semaphore, timeSince, Collection } = foundry.utils;
+var { isSubclass: isSubclass3, Semaphore, timeSince, Collection: Collection2 } = foundry.utils;
 var { renderTemplate } = foundry.applications.handlebars;
+var { queryMany } = User;
 
 class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
   constructor(options = {}) {
@@ -904,7 +1113,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     window: {
       title: "share-media.ui.sidebar.label",
       get icon() {
-        return CONFIG.shareMedia.CONST.ICONS.sidebar;
+        return `fa ${CONFIG.shareMedia.CONST.ICONS.sidebar}`;
       }
     },
     actions: {
@@ -932,79 +1141,58 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
   get mediaCollection() {
     return game["shm-media-collection"];
   }
-  async storeMedia(src, targetUsers = [], settings2 = {}) {
-    if (!game.users.current.isGM)
+  async storeMedia(src, settings2 = {}) {
+    if (!game.user.isGM)
       return;
-    const collection = new Collection(this.mediaCollection.entries());
+    const collection = new Collection2(this.mediaCollection.entries());
     const key = game.modules.shareMedia.utils.escapeSource(src);
-    const players = targetUsers.filter((userId) => !game.users.get(userId).isGM);
+    const players = (settings2.targetUsers ?? []).filter((userId) => !game.users.get(userId).isGM);
     let media;
     if (collection.has(key)) {
       media = { ...collection.get(key) };
       media.timestamp = Date.now();
-      media.targetUsers = [...new Set([...media.targetUsers, ...players])];
-      media.settings = settings2;
+      media.settings = {
+        ...settings2,
+        targetUsers: [...new Set([...media.settings.targetUsers, ...players])]
+      };
       collection.delete(key);
     } else {
       media = {
         id: key,
         timestamp: Date.now(),
         src,
-        targetUsers: players,
-        settings: settings2
+        settings: { ...settings2, targetUsers: players }
       };
     }
     collection.set(key, media);
     await this.#setRemoteStorage(collection);
     Hooks.callAll("shareMedia.storeMedia", media, collection);
-    const users = game.users.reduce((acc, user) => {
-      if (!user.active)
-        return acc;
-      if (user.isGM || media.targetUsers.includes(user.id))
-        acc.push(user.id);
-      return acc;
-    }, []);
-    for (const userId of users) {
-      game.users.get(userId).query("share-media.addMedia", media);
-    }
+    const usersToQuery = game.users.filter((user) => user.active && (user.isGM || media.settings.targetUsers.includes(user.id)));
+    queryMany(usersToQuery, "share-media.addMedia", media);
   }
   async deleteMedia(id) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     if (!this.mediaCollection.has(id))
       return;
-    const collection = new Collection(this.mediaCollection.entries());
-    const targetUsers = [...this.mediaCollection.get(id).targetUsers];
+    const collection = new Collection2(this.mediaCollection.entries());
+    const targetUsers = [...this.mediaCollection.get(id).settings.targetUsers];
     collection.delete(id);
     await this.#setRemoteStorage(collection);
     Hooks.callAll("shareMedia.deleteMedia", id, collection);
-    const users = game.users.reduce((acc, user) => {
-      if (!user.active)
-        return acc;
-      if (user.isGM || targetUsers.includes(user.id))
-        acc.push(user.id);
-      return acc;
-    }, []);
-    for (const userId of users) {
-      game.users.get(userId).query("share-media.removeMedia", { id, options: { animate: true } });
-    }
+    const usersToQuery = game.users.filter((user) => user.active && (user.isGM || targetUsers.includes(user.id)));
+    queryMany(usersToQuery, "share-media.removeMedia", { id, options: { animate: true } });
   }
   async deleteHistory() {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
-    await this.#setRemoteStorage(new Collection([]));
+    await this.#setRemoteStorage(new Collection2([]));
     Hooks.callAll("shareMedia.deleteHistory");
-    const users = game.users.reduce((acc, user) => {
-      if (user.active)
-        acc.push(user.id);
-      return acc;
-    }, []);
-    for (const userId of users) {
-      game.users.get(userId).query("share-media.flushMedia");
-    }
+    const usersToQuery = game.users.filter((user) => user.active);
+    queryMany(usersToQuery, "share-media.flushMedia");
   }
   async#setRemoteStorage(value) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     return game.settings.set("share-media", CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaHistory, Object.fromEntries(value.entries()));
   }
@@ -1020,7 +1208,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
       this.mediaCollection.set(media.id, media);
     if (!this.#sidebarSettings.enabled)
       return;
-    if (this.#sidebarSettings.gmOnly && !game.users.current.isGM)
+    if (this.#sidebarSettings.gmOnly && !game.user.isGM)
       return;
     return this.#renderingQueue.add(async () => {
       await this.#doRemoveMedia(media.id);
@@ -1046,7 +1234,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
       this.mediaCollection.delete(id);
     if (!this.#sidebarSettings.enabled)
       return;
-    if (this.#sidebarSettings.gmOnly && !game.users.current.isGM)
+    if (this.#sidebarSettings.gmOnly && !game.user.isGM)
       return;
     return this.#renderingQueue.add(this.#doRemoveMedia.bind(this), id, options);
   }
@@ -1079,7 +1267,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
       this.mediaCollection.clear();
     if (!this.#sidebarSettings.enabled)
       return;
-    if (this.#sidebarSettings.gmOnly && !game.users.current.isGM)
+    if (this.#sidebarSettings.gmOnly && !game.user.isGM)
       return;
     return this.#renderingQueue.add(this.#doFlushMedia.bind(this));
   }
@@ -1096,7 +1284,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
       return;
     if (!this.#sidebarSettings.enabled)
       return;
-    if (this.#sidebarSettings.gmOnly && !game.users.current.isGM)
+    if (this.#sidebarSettings.gmOnly && !game.user.isGM)
       return;
     this.#renderingBatch = true;
     return this.#renderingQueue.add(this.#doRenderBatch.bind(this), size);
@@ -1106,7 +1294,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
       this.#renderingBatch = false;
       return;
     }
-    const mediaList = game.users.current.isGM ? this.mediaCollection.contents : this.mediaCollection.contents.filter((media) => media.targetUsers.includes(game.users.current.id));
+    const mediaList = game.user.isGM ? this.mediaCollection.contents : this.mediaCollection.contents.filter((media) => media.settings.targetUsers.includes(game.user.id));
     let lastIdx = mediaList.findIndex((media) => media.id === this.#lastId);
     lastIdx = lastIdx > -1 ? lastIdx : mediaList.length;
     if (!lastIdx) {
@@ -1137,21 +1325,21 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     });
   }
   static async#onClearHistory(_event, _target) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     const confirm = await DialogV2.confirm({
       window: {
         title: "share-media.ui.sidebar.label",
-        icon: CONFIG.shareMedia.CONST.ICONS.clear
+        icon: `fa ${CONFIG.shareMedia.CONST.ICONS.clear}`
       },
-      content: `<p>${game.i18n.localize("share-media.ui.sidebar.header.clear.description")}</p>`
+      content: `<p>${_loc("share-media.ui.sidebar.header.clear.description")}</p>`
     });
     if (confirm) {
       this.deleteHistory();
     }
   }
   static #onClearMedia(_event, target) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     const { mediaId } = target.closest("[data-media-id]")?.dataset ?? {};
     const media = this.mediaCollection.get(mediaId);
@@ -1163,7 +1351,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     const media = this.mediaCollection.get(mediaId);
     if (!media)
       return;
-    const mode = Object.keys(CONFIG.shareMedia.CONST.LAYERS_MODES).at(0);
+    const mode = CONFIG.shareMedia.CONST.LAYERS_MODES.popout;
     const settings2 = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSettings);
     game.modules.shareMedia.utils.applySettingsToMediaOptions(mode, { settings: settings2 }, media.settings);
     const optionsSettings = game.modules.shareMedia.utils.getMediaSettings(media.src, mode, settings2);
@@ -1174,7 +1362,7 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     await layer.render({ force: true });
   }
   static async#onShareMedia(_event, target) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     const li = target.closest(".media-item[data-media-id]");
     const media = this.mediaCollection.get(li?.dataset?.mediaId);
@@ -1263,13 +1451,15 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     const enrichedMediaList = mediaList.map((media) => ({
       ...media,
       isVideo: game.modules.shareMedia.utils.isVideo(media.src),
-      targetUsers: game.users.current.isGM ? media.targetUsers.map((userId) => {
+      targetUsers: game.user.isGM ? media.settings.targetUsers?.reduce((acc, userId) => {
         const user = game.users.get(userId);
-        return { color: user.color, name: user.name };
-      }) : media.targetUsers
+        if (user)
+          acc.push({ color: user.color, name: user.name });
+        return acc;
+      }, []) || [] : media.settings.targetUsers
     }));
     const template = await renderTemplate("modules/share-media/templates/ui/media-sidebar-list.hbs", {
-      isGM: game.users.current.isGM,
+      isGM: game.user.isGM,
       icons: CONFIG.shareMedia.CONST.ICONS,
       mediaList: enrichedMediaList
     });
@@ -1310,18 +1500,587 @@ class MediaSidebar extends HandlebarsApplicationMixin6(AbstractSidebarTab) {
     return Class;
   }
 }
+// scripts/ui/media-browser.mjs
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin7, ApplicationV2: ApplicationV27, DialogV2: DialogV22 } = foundry.applications.api;
+var { implementation: FilePicker } = foundry.applications.apps.FilePicker;
+var { implementation: DragDrop } = foundry.applications.ux.DragDrop;
+var { SearchFilter } = foundry.applications.ux;
+var { isSubclass: isSubclass4, escapeHTML, deepClone } = foundry.utils;
+
+class MediaBrowser extends HandlebarsApplicationMixin7(ApplicationV27) {
+  constructor(options = {}) {
+    super(options);
+    if (MediaBrowser._instance)
+      return MediaBrowser._instance;
+    MediaBrowser._instance = this;
+  }
+  target = this.constructor.LAST_STATE.target;
+  displayNames = this.constructor.LAST_STATE.displayNames;
+  sidebarExpanded = this.constructor.LAST_STATE.sidebarExpanded;
+  layouts = {
+    1: 1,
+    2: 2,
+    3: 3,
+    4: 4,
+    5: 5
+  };
+  layout = this.constructor.LAST_STATE.layout;
+  nodes = new Map;
+  static DEFAULT_OPTIONS = {
+    id: "shm-media-browser",
+    window: {
+      title: "share-media.ui.browser.label",
+      get icon() {
+        return `fa ${CONFIG.shareMedia.CONST.ICONS.mediaBrowser}`;
+      },
+      resizable: true
+    },
+    position: { height: 550 },
+    actions: {
+      backTraverse: MediaBrowser.#onBackTraverse,
+      createDirectory: MediaBrowser.#onCreateDirectory,
+      toggleSidebar: MediaBrowser.#onToggleSidebar,
+      toggleDir: MediaBrowser.#onToggleDir,
+      showMedia: MediaBrowser.#onShowMedia,
+      toggleNames: MediaBrowser.#onToggleNames,
+      toggleFavorites: MediaBrowser.#onToggleFavorites,
+      goToFavorite: MediaBrowser.#onGoToFavorite,
+      setFavorite: MediaBrowser.#onSetFavorite,
+      removeFavorite: MediaBrowser.#onRemoveFavorite
+    }
+  };
+  static PARTS = {
+    header: { template: "modules/share-media/templates/ui/browser-header.hbs" },
+    sidebar: {
+      template: "modules/share-media/templates/ui/browser-sidebar.hbs",
+      scrollable: [""]
+    },
+    body: {
+      template: "modules/share-media/templates/ui/browser-body.hbs",
+      scrollable: [""]
+    }
+  };
+  static MEDIA_EXTENSIONS = [
+    ...Object.keys(CONST.IMAGE_FILE_EXTENSIONS),
+    ...Object.keys(CONST.VIDEO_FILE_EXTENSIONS)
+  ].map((ext) => `.${ext}`);
+  static LAST_STATE = {
+    target: "",
+    sidebarExpanded: true,
+    position: null,
+    displayNames: false,
+    layout: 2
+  };
+  static SCROLLBAR_WIDTH = null;
+  static _instance = null;
+  #search = new SearchFilter({
+    inputSelector: "input[name=filter]",
+    contentSelector: "section.body",
+    callback: this._onSearchFilter.bind(this)
+  });
+  #dragCounter = 0;
+  #favoritesListener = null;
+  get canCreateFolder() {
+    if (["worlds", "systems", "modules"].includes(this.target))
+      return false;
+    for (const [pkg, path] of [
+      [game.world, "worlds/"],
+      [game.system, "systems/"]
+    ]) {
+      if (pkg && this.target.startsWith(path)) {
+        const [, id] = this.target.split("/");
+        if (id !== pkg.id)
+          return false;
+      }
+    }
+    if (this.target.startsWith("systems/") || this.target.startsWith("modules/")) {
+      const [type, id] = this.target.split("/");
+      const pkg = type === "systems" ? game.system ?? game.systems?.get(id) : game.modules.get(id);
+      if (!pkg?.flags.canUpload)
+        return false;
+    }
+    return game.user?.can("FILES_UPLOAD") !== false;
+  }
+  get canUpload() {
+    if (!this.canCreateFolder)
+      return false;
+    return this.target !== "";
+  }
+  async browse(target) {
+    const options = { extensions: this.constructor.MEDIA_EXTENSIONS };
+    const result = await FilePicker.browse("data", target, options).catch((error) => {
+      ui.notifications.warn(error);
+      return FilePicker.browse("data", "", options);
+    });
+    return this.#updateNode(result);
+  }
+  #updateNode(result) {
+    const lang = game.i18n.lang;
+    const getName = (p) => decodeURIComponent(p.slice(p.lastIndexOf("/") + 1)) || "root";
+    const node = this.nodes.get(result.target) ?? {
+      path: result.target,
+      name: getName(result.target),
+      depth: result.target.split("/").length - 1,
+      expanded: false,
+      children: null,
+      files: null
+    };
+    const files = new Array(result.files.length);
+    for (let i = 0;i < result.files.length; i++) {
+      const file = result.files[i];
+      files[i] = {
+        name: getName(file),
+        url: file,
+        isVideo: game.modules.shareMedia.utils.isVideo(file)
+      };
+    }
+    files.sort((a, b) => a.name.localeCompare(b.name, lang));
+    node.files = files;
+    const children = new Array(result.dirs.length);
+    for (let i = 0;i < result.dirs.length; i++) {
+      const dir = result.dirs[i];
+      let child = this.nodes.get(dir);
+      if (!child) {
+        child = {
+          path: dir,
+          name: getName(dir),
+          depth: dir.split("/").length - 1,
+          expanded: false,
+          children: null,
+          files: null
+        };
+        this.nodes.set(dir, child);
+      }
+      children[i] = child;
+    }
+    children.sort((a, b) => a.name.localeCompare(b.name, lang));
+    node.children = children;
+    this.nodes.set(result.target, node);
+    return node;
+  }
+  async toggleDir(path) {
+    const node = this.nodes.get(path);
+    if (path === this.target) {
+      node.expanded = !node.expanded;
+      return this.render({ parts: ["sidebar"] });
+    }
+    if (this.target && !this.target.startsWith(`${path}/`)) {
+      const parentPath = path.split("/").slice(0, -1).join("/");
+      const parentNode = this.nodes.get(parentPath);
+      for (const child of parentNode.children) {
+        if (child.expanded)
+          child.expanded = false;
+      }
+    }
+    if (this.target && !this.target.startsWith(path.split("/").at(0))) {
+      const targetRootNode = this.nodes.get(this.target.split("/").at(0));
+      targetRootNode.expanded = false;
+    }
+    if (node?.files === null)
+      await this.browse(path);
+    if (!node)
+      return ui.notifications.warn(`Error: Directory ${path} does not exist or is not accessible in this storage location`);
+    node.expanded = true;
+    this.target = path;
+    this.constructor.LAST_STATE.target = path;
+    return this.render(["sidebar", "body"]);
+  }
+  async _prepareContext(options) {
+    if (options.isFirstRender) {
+      await this.browse("");
+      if (this.target) {
+        const segments = this.target.split("/");
+        let toPath = "";
+        for (const segment of segments) {
+          toPath = toPath ? `${toPath}/${segment}` : segment;
+          const node = await this.browse(toPath);
+          if (node)
+            node.expanded = true;
+        }
+      }
+    }
+    const favoritePaths = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserFavorites);
+    const favorites = Object.fromEntries(Object.entries(favoritePaths).map(([key, value]) => {
+      return [key, { ...value, path: value.path.replace(/\/$/, "") }];
+    }));
+    return {
+      ...await super._prepareContext(options),
+      icons: CONFIG.shareMedia.CONST.ICONS,
+      canGoBack: this.target !== "",
+      canCreateFolder: this.canCreateFolder,
+      canUpload: this.canUpload,
+      favorites,
+      roots: this.nodes.get("").children,
+      target: this.target,
+      files: this.nodes.get(this.target).files,
+      displayNames: this.displayNames,
+      layout: this.layout,
+      layouts: this.layouts
+    };
+  }
+  _attachFrameListeners() {
+    super._attachFrameListeners();
+    this.#favoritesListener = (event) => {
+      if (!this.element.querySelector(".favorites-wrapper").contains(event.target)) {
+        this.element.querySelector(".favorites-list").classList.remove("open");
+      }
+    };
+    document.addEventListener("click", this.#favoritesListener);
+    new DragDrop({
+      dropSelector: ".window-content",
+      callbacks: {
+        dragenter: this.#onDragEnter.bind(this),
+        dragleave: this.#onDragLeave.bind(this),
+        drop: this.#onDrop.bind(this)
+      }
+    }).bind(this.element);
+  }
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    if (this.constructor.LAST_STATE.position)
+      this.setPosition(this.constructor.LAST_STATE.position);
+    else
+      this.setPosition({ width: this.calculateBrowserWidth() });
+    this.#toggleSceneControls();
+    this.element.classList.toggle("collapsed", !this.sidebarExpanded);
+    const width = this.calculateBrowserWidth(this.layout);
+    this.setPosition({ width });
+    this.element.style.setProperty("--shm-browser-width", `${width}px`);
+  }
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    this.#search.bind(this.element);
+    if (options.parts.includes("header")) {
+      this.element.querySelector("select").addEventListener("change", MediaBrowser.#onChangeLayout.bind(this));
+    }
+  }
+  async _preClose(options) {
+    await super._preClose(options);
+    const { top, left, height } = this.position;
+    this.constructor.LAST_STATE.position = {
+      top,
+      left,
+      width: this.calculateBrowserWidth(this.layout),
+      height
+    };
+  }
+  _onClose(options) {
+    super._onClose(options);
+    document.removeEventListener("click", this.#favoritesListener);
+    this.#favoritesListener = null;
+    this.nodes.clear();
+    if (MediaBrowser._instance === this)
+      MediaBrowser._instance = null;
+    this.#toggleSceneControls(false);
+  }
+  _tearDown(options) {
+    super._tearDown(options);
+    this.#search.unbind();
+  }
+  static async#onBackTraverse(_event, _target) {
+    const path = this.target.replace(/\/$/, "").split("/").slice(0, -1).join("/");
+    await await this.toggleDir(path);
+  }
+  static async#onToggleSidebar(_event, _target) {
+    const button = this.element.querySelector(".collapse-toggle");
+    this.sidebarExpanded = !this.sidebarExpanded;
+    this.constructor.LAST_STATE.sidebarExpanded = this.sidebarExpanded;
+    const width = this.calculateBrowserWidth(this.layout);
+    this.setPosition({ width });
+    this.element.style.setProperty("--shm-browser-width", `${width}px`);
+    this.element.classList.toggle("collapsed", !this.sidebarExpanded);
+    button.dataset.tooltip = this.sidebarExpanded ? "Collapse" : "Expand";
+    button.classList.toggle(CONFIG.shareMedia.CONST.ICONS.collapseOff, !this.sidebarExpanded);
+    button.classList.toggle(CONFIG.shareMedia.CONST.ICONS.collapseOn, this.sidebarExpanded);
+    game.tooltip.activate(button);
+  }
+  static async#onToggleDir(_event, target) {
+    const path = target.dataset.path;
+    return this.toggleDir(path);
+  }
+  static async#onCreateDirectory(_event, _target) {
+    const labelText = _loc("FILES.DirectoryName.Label");
+    const placeholder = _loc("FILES.DirectoryName.Placeholder");
+    const content = `
+      <div class="form-group">
+        <label for="create-directory-name">${labelText}</label>
+        <div class="form-fields">
+          <input id="create-directory-name" type="text" name="dirname" placeholder="${escapeHTML(placeholder)}" required autofocus>
+        </div>
+      </div>
+    `;
+    return DialogV22.confirm({
+      id: "create-directory",
+      window: {
+        title: "FILES.CreateSubfolder",
+        icon: `fa ${CONFIG.shareMedia.CONST.ICONS.folderCreate}`
+      },
+      content,
+      yes: {
+        label: "CONTROLS.CommonCreate",
+        default: true,
+        callback: async (event) => {
+          const dirname = event.currentTarget.querySelector("input").value?.trim() || placeholder;
+          const path = [this.target, dirname].filterJoin("/");
+          const encodedPath = [this.target, encodeURIComponent(dirname)].filterJoin("/");
+          try {
+            await FilePicker.createDirectory("data", path);
+            await this.browse(this.target);
+            await this.toggleDir(encodedPath);
+          } catch (err) {
+            ui.notifications.error(err.message);
+          }
+        }
+      },
+      no: { label: "COMMON.Cancel" }
+    });
+  }
+  static async#onToggleNames(_event, _target) {
+    this.displayNames = !this.displayNames;
+    this.constructor.LAST_STATE.displayNames = this.displayNames;
+    await this.render({ parts: ["header", "body"] });
+  }
+  static async#onToggleFavorites(_event, _target) {
+    this.element.querySelector(".favorites-list").classList.toggle("open");
+  }
+  static async#onGoToFavorite(_event, target) {
+    const path = target.dataset.path ?? this.target;
+    if (this.target === path) {
+      MediaBrowser.#onToggleFavorites.call(this);
+      return;
+    }
+    const segments = path.split("/");
+    let toPath = "";
+    for (const segment of segments) {
+      toPath = toPath ? `${toPath}/${segment}` : segment;
+      let node = this.nodes.get(toPath);
+      if (node?.files === null)
+        node = await this.browse(toPath);
+      if (node)
+        node.expanded = true;
+    }
+    await this.toggleDir(path);
+  }
+  static async#onSetFavorite(_event, target) {
+    const source = "data";
+    const path = `${target.dataset.path || this.target}/`.replace(/\/+$/, "/");
+    const favoritePaths = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserFavorites);
+    const favorites = deepClone(favoritePaths);
+    if (`${source}-${path}` in favorites) {
+      ui.notifications.info("FILES.AlreadyFavorited", { format: { path } });
+      return;
+    }
+    const label = path === "/" ? "root" : path.split("/").at(-2);
+    favorites[`${source}-${path}`] = { source, path, label };
+    await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserFavorites, favorites);
+    await this.render({ parts: ["header"] });
+  }
+  static async#onRemoveFavorite(_event, target) {
+    const source = "data";
+    let path = target.dataset.path || this.target;
+    path = path.endsWith("/") ? path : `${path}/`;
+    const favoritePaths = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserFavorites);
+    const favorites = deepClone(favoritePaths);
+    delete favorites[`${source}-${path}`];
+    await game.modules.shareMedia.settings.set(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaBrowserFavorites, favorites);
+    await this.render({ parts: ["header"] });
+  }
+  static async#onChangeLayout(event) {
+    const target = event.target;
+    const value = this.layouts[target.value];
+    if (!value)
+      return;
+    const width = this.calculateBrowserWidth(value);
+    this.setPosition({ width });
+    this.element.style.setProperty("--shm-browser-width", `${width}px`);
+    this.layout = value;
+    this.constructor.LAST_STATE.layout = value;
+  }
+  static async#onShowMedia(_event, target) {
+    const { url } = target.dataset ?? {};
+    if (!url)
+      return;
+    const mode = CONFIG.shareMedia.CONST.LAYERS_MODES.popout;
+    const settings2 = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSettings);
+    const optionsSettings = game.modules.shareMedia.utils.getMediaSettings(url, mode, settings2);
+    const layer = new game.modules.shareMedia.layers[mode]({
+      src: url,
+      ...optionsSettings
+    });
+    await layer.render({ force: true });
+  }
+  _onSearchFilter(_event, _query, rgx, html) {
+    const mediaList = html.querySelector(".media-list");
+    if (!mediaList)
+      return;
+    mediaList.classList.add("filtering");
+    for (const item of mediaList.querySelectorAll(".media-item")) {
+      const match = SearchFilter.testQuery(rgx, item.dataset.name);
+      item.style.display = !match ? "none" : "";
+    }
+    mediaList.classList.remove("filtering");
+  }
+  #onDragEnter(_event) {
+    if (!this.canUpload)
+      return;
+    if (++this.#dragCounter !== 1)
+      return;
+    this.element.classList.add("drag-over");
+  }
+  #onDragLeave(_event) {
+    if (!this.canUpload)
+      return;
+    if (--this.#dragCounter !== 0)
+      return;
+    this.element.classList.remove("drag-over");
+  }
+  async#onDrop(event) {
+    if (!this.canUpload)
+      return;
+    this.#dragCounter = 0;
+    this.element.classList.remove("drag-over");
+    const files = [...event.dataTransfer.files || []];
+    if (!files.length)
+      return;
+    const validFiles = files.map((file) => {
+      const name = file.name.toLowerCase();
+      try {
+        this.#validateExtension(name);
+        const shouldConvert = /^(image\/png|image\/jpe?g|image\/bmp|image\/tiff)$/i.test(file.type);
+        return { file, shouldConvert };
+      } catch (err) {
+        ui.notifications.error(err, { console: true });
+        return null;
+      }
+    }).filter(Boolean);
+    if (!validFiles.length)
+      return;
+    const hasConvertible = validFiles.some((file) => file.shouldConvert);
+    let quality = 90;
+    if (hasConvertible) {
+      try {
+        quality = await DialogV22.prompt({
+          window: {
+            title: "share-media.ui.browser.convert.label",
+            icon: `fa ${CONFIG.shareMedia.CONST.ICONS.convertFile}`
+          },
+          content: `
+            <span>${_loc("share-media.ui.browser.convert.description")}</span>
+            <div class="form-fields">
+              <range-picker name="quality" value="90" min="10" max="100" step="5">
+                <input type="range" min="10" max="100" step="5">
+                <input type="number" min="10" max="100" step="5">
+              </range-picker>
+            </div>
+          `,
+          ok: {
+            label: "share-media.base.validate",
+            callback: (_event, button, _dialog) => button.form.elements.quality.valueAsNumber
+          }
+        });
+      } catch {
+        return;
+      }
+      if (!quality)
+        return;
+    }
+    const processFile = async ({ file, shouldConvert }) => {
+      const uploadFile = shouldConvert ? await this.#convertImageToWebp(file, quality) : file;
+      return FilePicker.upload("data", decodeURIComponent(this.target), uploadFile);
+    };
+    const batchSize = 3;
+    for (let i = 0;i < validFiles.length; i += batchSize) {
+      const batch = validFiles.slice(i, i + batchSize);
+      await Promise.allSettled(batch.map((file) => processFile(file)));
+    }
+    await this.browse(this.target);
+    await this.render({ parts: ["body"] });
+  }
+  #toggleSceneControls(toggle = true) {
+    const control = ui.controls?.controls?.["shm-media-layer"];
+    if (!control)
+      return;
+    if (control.tools.browser.active === !toggle)
+      control.tools.browser.active = toggle;
+    if (control.active)
+      ui.controls.render();
+  }
+  #validateExtension(name) {
+    const ext = `.${name.split(".").pop()}`;
+    const allowedExtensions = Array.from(this.constructor.MEDIA_EXTENSIONS);
+    if (!allowedExtensions.includes(ext)) {
+      const msg = _loc("FILES.ErrorDisallowedExtension", {
+        name,
+        ext,
+        allowed: allowedExtensions.join(" ")
+      });
+      throw new Error(msg);
+    }
+  }
+  async#convertImageToWebp(file, quality = 90) {
+    const bitmap = await createImageBitmap(file);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    const blob = await canvas.convertToBlob({
+      type: "image/webp",
+      quality: quality / 100
+    });
+    bitmap.close?.();
+    const webpName = file.name.replace(/\.[^.]+$/, "") + ".webp";
+    return new File([blob], webpName, { type: "image/webp" });
+  }
+  calculateBrowserWidth(columns = 2) {
+    const scrollbarWidth = this.getScrollbarWidth();
+    const fontSize = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("font-size"));
+    const styles = getComputedStyle(this.element);
+    const getValue = (styles2, property) => {
+      return parseFloat(styles2.getPropertyValue(property)) * fontSize;
+    };
+    const sidebarExpandedWidth = getValue(styles, "--shm-sidebar-width");
+    const bodyColumnWidth = getValue(styles, "--shm-body-col-min");
+    const bodyGapWidth = getValue(styles, "--shm-body-gap");
+    return (this.sidebarExpanded ? sidebarExpandedWidth : 0) + bodyGapWidth + columns * bodyColumnWidth + (columns - 1) * bodyGapWidth + scrollbarWidth + 2;
+  }
+  getScrollbarWidth() {
+    if (this.constructor.SCROLLBAR_WIDTH)
+      return this.constructor.SCROLLBAR_WIDTH;
+    const outer = document.createElement("div");
+    outer.style.cssText = `
+      visibility: hidden;
+      overflow: scroll;
+      position: absolute;
+      top: -9999px;
+    `;
+    document.body.appendChild(outer);
+    const inner = document.createElement("div");
+    outer.appendChild(inner);
+    const scrollbarWidth = outer.offsetWidth - inner.offsetWidth;
+    outer.remove();
+    this.constructor.SCROLLBAR_WIDTH = scrollbarWidth;
+    return scrollbarWidth;
+  }
+  static get implementation() {
+    let Class = CONFIG.shareMedia.ui.MediaBrowser;
+    if (!isSubclass4(Class, MediaBrowser)) {
+      console.warn("Configured MediaBrowser override must be a subclass of MediaBrowser.");
+      Class = MediaBrowser;
+    }
+    return Class;
+  }
+}
 
 // scripts/ui/_module.mjs
 var registerMediaSidebar = async () => {
   const mediaSidebarSettings = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSidebarSettings);
   const blacklistSettings = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.blacklistSettings);
-  const { Collection: Collection2 } = foundry.utils;
-  game["shm-media-collection"] = new Collection2(Object.entries(game.settings.get("share-media", CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaHistory)));
+  const { Collection: Collection3 } = foundry.utils;
+  game["shm-media-collection"] = new Collection3(Object.entries(game.settings.get("share-media", CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaHistory)));
   if (mediaSidebarSettings.enabled && !blacklistSettings.includes(game.userId)) {
     CONFIG.ui.sidebar.TABS = Object.entries(CONFIG.ui.sidebar.TABS).reduce((acc, [tabName, obj]) => {
       if (tabName === "settings") {
         acc["shm-media-sidebar"] = {
-          icon: CONFIG.shareMedia.CONST.ICONS.sidebar,
+          icon: `fa ${CONFIG.shareMedia.CONST.ICONS.sidebar}`,
           tooltip: "share-media.ui.sidebar.label",
           gmOnly: mediaSidebarSettings.gmOnly
         };
@@ -1349,7 +2108,8 @@ __export(exports__module4, {
 
 // scripts/canvas/media-layer.mjs
 var { InteractionLayer } = foundry.canvas.layers;
-var { isSubclass: isSubclass4, fromUuid, mergeObject: mergeObject2 } = foundry.utils;
+var { DialogV2: DialogV23 } = foundry.applications.api;
+var { isSubclass: isSubclass5, fromUuid, mergeObject: mergeObject2 } = foundry.utils;
 
 class MediaLayer extends InteractionLayer {
   constructor() {
@@ -1357,14 +2117,15 @@ class MediaLayer extends InteractionLayer {
     this._activateHooks();
   }
   sprites = new Map;
+  placeables = [];
   static get layerOptions() {
     return mergeObject2(super.layerOptions, {
       name: "shm-media-layer",
       zIndex: 100
     });
   }
+  static documentName = "Token";
   static MEDIA_TILE_ENABLED = "enabled";
-  static MEDIA_TILE_NAME = "name";
   static SORT_FLAG_KEY = "sort";
   static MEDIA_FLAG_KEY = "media";
   async _draw(options) {
@@ -1374,13 +2135,66 @@ class MediaLayer extends InteractionLayer {
     for (const region of game.canvas.regions.placeables) {
       const flag = region.document.getFlag("share-media", this.constructor.MEDIA_FLAG_KEY);
       if (flag)
-        this.addSprite({ targetArea: region.document.uuid, ...flag });
+        await this.addSprite({ targetArea: region.document.uuid, ...flag });
     }
     for (const tile of game.canvas.tiles.placeables) {
       const flag = tile.document.getFlag("share-media", this.constructor.MEDIA_FLAG_KEY);
       if (flag)
-        this.addSprite({ targetArea: tile.document.uuid, ...flag });
+        await this.addSprite({ targetArea: tile.document.uuid, ...flag });
     }
+  }
+  static prepareSceneControls() {
+    return {
+      name: "shm-media-layer",
+      title: "share-media.canvas.layer.control.label",
+      layer: "shm-media-layer",
+      icon: `fa ${CONFIG.shareMedia.CONST.ICONS.mediaLayer}`,
+      visible: game.user.isGM,
+      onChange: (_event, active) => {
+        if (active)
+          game.canvas["shm-media-layer"].activate();
+      },
+      tools: {
+        select: {
+          name: "select",
+          order: 1,
+          title: "share-media.canvas.layer.tools.select.label",
+          icon: `fa ${CONFIG.shareMedia.CONST.ICONS.select}`
+        },
+        link: {
+          name: "link",
+          order: 2,
+          title: "share-media.canvas.layer.tools.link.label",
+          icon: `fa ${CONFIG.shareMedia.CONST.ICONS.shareLink}`,
+          onChange: () => new game.modules.shareMedia.shareables.apps.shareSelector({ link: true }).render({
+            force: true
+          }),
+          button: true
+        },
+        browser: {
+          name: "browser",
+          title: "share-media.ui.browser.label",
+          icon: `fa ${CONFIG.shareMedia.CONST.ICONS.mediaBrowser}`,
+          toggle: true,
+          active: game.modules.shareMedia.ui.browser._instance?.rendered ?? false,
+          onChange: (_event, toggled) => {
+            if (toggled)
+              new game.modules.shareMedia.ui.browser().render({ force: true });
+            else
+              game.modules.shareMedia.ui.browser._instance?.close({ animate: false });
+          }
+        },
+        clear: {
+          name: "clear",
+          order: 4,
+          title: "share-media.canvas.layer.tools.clear.label",
+          icon: `fa ${CONFIG.shareMedia.CONST.ICONS.clear}`,
+          onChange: () => game.canvas["shm-media-layer"].deleteAllSprites(),
+          button: true
+        }
+      },
+      activeTool: "select"
+    };
   }
   _onClickLeft(_event) {
     if (game.settings.get("core", "leftClickRelease") && !game.modules.shareMedia.canvas.mediaSprite.hovered && game.modules.shareMedia.canvas.mediaSprite.controlled)
@@ -1393,7 +2207,6 @@ class MediaLayer extends InteractionLayer {
   _deactivate() {
     if (game.modules.shareMedia.canvas.mediaSprite.controlled)
       game.modules.shareMedia.canvas.mediaSprite.controlled.release();
-    ui.controls.controls.tokens.tools["toggle-shm-media-layer"].active = false;
   }
   async _tearDown(options) {
     for (const sprite of this.sprites.values()) {
@@ -1409,6 +2222,8 @@ class MediaLayer extends InteractionLayer {
       return;
     if (this.sprites.has(targetArea))
       await this.deleteSprite(area.uuid);
+    if (area.levels.size && !area.levels.has(game.canvas.level.id))
+      return;
     const spriteClass = this._getSpriteClass(area);
     if (!spriteClass)
       return;
@@ -1437,13 +2252,41 @@ class MediaLayer extends InteractionLayer {
       return;
     sprite.destroy();
     this.sprites.delete(targetArea);
-    if (unsetFlag && game.users.current.isGM) {
+    if (unsetFlag && game.user.isGM) {
       const area = await fromUuid(targetArea);
       if (!area)
         return;
       await area.unsetFlag("share-media", this.constructor.MEDIA_FLAG_KEY);
       Hooks.callAll("shareMedia.deleteSceneSprite", area);
     }
+  }
+  async deleteAllSprites() {
+    return DialogV23.confirm({
+      window: { title: "CONTROLS.ClearAll" },
+      content: `<p>${_loc("CONTROLS.ClearAllHint", { type: _loc("share-media.canvas.layer.control.type") })}</p>`,
+      yes: {
+        callback: async () => {
+          let deleted = 0;
+          for (const region of game.canvas.regions.placeables) {
+            const flag = region.document.getFlag("share-media", this.constructor.MEDIA_FLAG_KEY);
+            if (flag) {
+              await this.deleteSprite(region.document.uuid, { unsetFlag: true });
+              deleted++;
+            }
+          }
+          for (const tile of game.canvas.tiles.placeables) {
+            const flag = tile.document.getFlag("share-media", this.constructor.MEDIA_FLAG_KEY);
+            if (flag) {
+              await this.deleteSprite(tile.document.uuid, { unsetFlag: true });
+              deleted++;
+            }
+          }
+          ui.notifications.info("CONTROLS.DeletedObjects", {
+            format: { count: deleted, type: _loc("share-media.canvas.layer.control.type") }
+          });
+        }
+      }
+    });
   }
   async createAreaMediaData(targetArea, data) {
     const area = await fromUuid(targetArea);
@@ -1473,9 +2316,13 @@ class MediaLayer extends InteractionLayer {
       target = (front ? Math.max : Math.min)(target, flag);
     }
     if (!Number.isFinite(target))
-      return;
+      return false;
+    const currentSort = area.getFlag("share-media", this.constructor.SORT_FLAG_KEY);
+    if (front ? currentSort > target : currentSort < target)
+      return false;
     target += front ? 1 : -1;
     await area.setFlag("share-media", this.constructor.SORT_FLAG_KEY, target);
+    return true;
   }
   _activateHooks() {
     Hooks.on("updateRegion", this.#onUpdateArea.bind(this));
@@ -1522,7 +2369,7 @@ class MediaLayer extends InteractionLayer {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.MediaLayer;
-    if (!isSubclass4(Class, MediaLayer)) {
+    if (!isSubclass5(Class, MediaLayer)) {
       console.warn("Configured MediaLayer override must be a subclass of MediaLayer.");
       Class = MediaLayer;
     }
@@ -1532,8 +2379,8 @@ class MediaLayer extends InteractionLayer {
 // scripts/canvas/media-sprite.mjs
 var { PrimarySpriteMesh } = foundry.canvas.primary;
 var { MouseInteractionManager } = foundry.canvas.interaction;
-var { loadTexture } = foundry.canvas;
-var { isSubclass: isSubclass5 } = foundry.utils;
+var { loadTexture, borders } = foundry.canvas;
+var { isSubclass: isSubclass6 } = foundry.utils;
 
 class MediaSprite {
   constructor(src, area, options) {
@@ -1544,9 +2391,9 @@ class MediaSprite {
     Object.assign(this.options, options);
   }
   src = null;
+  cachedSrc = null;
   area = null;
   options = {
-    display: CONFIG.shareMedia.CONST.LAYERS_OPTIONS.displayFit.value,
     loop: false,
     mute: false
   };
@@ -1600,11 +2447,11 @@ class MediaSprite {
     return this;
   }
   async#createMesh() {
-    this.src = `${this.src}?share-media-texture`;
-    const texture = await loadTexture(this.src);
+    this.cachedSrc = `${this.src}?share-media-texture`;
+    const texture = await loadTexture(this.cachedSrc);
     if (!texture)
       throw new Error(`Failed to load texture from ${this.src}`);
-    MediaSprite.#incrementTextureRef(this.src);
+    MediaSprite.#incrementTextureRef(this.cachedSrc);
     this._mesh = new PrimarySpriteMesh(texture);
     this._createMesh();
     this._mesh.sortLayer = MediaSprite.SORT_LAYER;
@@ -1615,14 +2462,16 @@ class MediaSprite {
   }
   #createMask() {
     this._mask = new PIXI.Graphics;
-    this._createMask();
+    this._mask.beginFill(16777215, 1);
+    (this.area.polygonTree ?? this.area.shape.polygonTree).drawShape(this._mask);
+    this._mask.endFill();
     this._mesh.mask = this._mask;
-  }
-  _createMask() {
-    throw new Error("_createMask must be implemented by subclass");
   }
   #createFrame() {
     this._frame = this._mask.clone();
+    this._frame.position.copyFrom(this._mask.position);
+    this._frame.pivot.copyFrom(this._mask.pivot);
+    this._frame.rotation = this._mask.rotation;
     this._frame.alpha = 0;
     this._frame.cursor = "pointer";
   }
@@ -1630,17 +2479,16 @@ class MediaSprite {
     this._border = new PIXI.Graphics;
     this._border.eventMode = "none";
     this._border.visible = false;
-    this._createBorder();
-  }
-  _createBorder() {
-    throw new Error("_createBorder must be implemented by subclass");
+    for (const polygon of this.area.polygons ?? this.area.shape.polygons) {
+      borders.drawBorder(this._border, polygon, { clear: false });
+    }
   }
   #createInteractionManager() {
     const permissions = {
-      hoverIn: () => game.users.current.isGM,
-      hoverOut: () => game.users.current.isGM,
-      clickLeft: () => game.users.current.isGM,
-      clickRight: () => game.users.current.isGM,
+      hoverIn: () => game.user.isGM,
+      hoverOut: () => game.user.isGM,
+      clickLeft: () => game.user.isGM,
+      clickRight: () => game.user.isGM,
       dragStart: () => false,
       dragLeftStart: () => false,
       dragRightStart: () => false
@@ -1661,7 +2509,7 @@ class MediaSprite {
     if (this.isControlled)
       return;
     this._border.visible = true;
-    this._border.tint = CONFIG.Canvas.dispositionColors.FRIENDLY;
+    this._border.tint = CONFIG.Canvas.dispositionColors.INACTIVE;
   }
   _onHoverOut(_event) {
     this.hovered = null;
@@ -1760,7 +2608,7 @@ class MediaSprite {
     this._frame = null;
     this._border = null;
     this.#mouseInteractionManager = null;
-    MediaSprite.#decrementTextureRef(this.src);
+    MediaSprite.#decrementTextureRef(this.cachedSrc);
   }
   static #incrementTextureRef(src) {
     if (!src)
@@ -1781,7 +2629,7 @@ class MediaSprite {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.MediaSprite;
-    if (!isSubclass5(Class, MediaSprite)) {
+    if (!isSubclass6(Class, MediaSprite)) {
       console.warn("Configured MediaSprite override must be a subclass of MediaSprite.");
       Class = MediaSprite;
     }
@@ -1789,53 +2637,26 @@ class MediaSprite {
   }
 }
 // scripts/canvas/region-sprite.mjs
-var { isSubclass: isSubclass6 } = foundry.utils;
+var { isSubclass: isSubclass7 } = foundry.utils;
+var { cone } = foundry.data.BaseShapeData.TYPES;
 
 class RegionSprite extends MediaSprite {
   _createMesh() {
-    const { x, y, width, height } = this.area.bounds;
+    const {
+      bounds: { x, y, width, height },
+      shapes: [shape]
+    } = this.area;
+    this._mesh.anchor.set(0.5);
+    this._mesh.rotation = shape.rotation && !(shape instanceof cone) ? Math.toRadians(shape.rotation) : 0;
     this._mesh.resize(width, height, { fit: this.fitMode });
-    this._mesh.x = x + (width - this._mesh.width) / 2;
-    this._mesh.y = y + (height - this._mesh.height) / 2;
-  }
-  _createMask() {
-    const polygons = this.area.polygons;
-    if (polygons?.length) {
-      this._mask.beginFill(16777215, 1);
-      for (const polygon of polygons) {
-        if (polygon.isPositive) {
-          this._mask.drawPolygon(polygon);
-        } else {
-          this._mask.beginHole();
-          this._mask.drawPolygon(polygon);
-          this._mask.endHole();
-        }
-      }
-      this._mask.endFill();
-    }
-  }
-  _createBorder() {
-    const thickness = CONFIG.Canvas.objectBorderThickness * game.canvas.dimensions.uiScale;
-    for (const lineStyle of [
-      { width: thickness, color: 0, join: PIXI.LINE_JOIN.ROUND, alignment: 0.75 },
-      { width: thickness / 2, color: 16777215, join: PIXI.LINE_JOIN.ROUND, alignment: 1 }
-    ]) {
-      this._border.lineStyle(lineStyle);
-      const polygonsTree = this.area.polygonTree;
-      for (const node of polygonsTree) {
-        if (node.isHole)
-          continue;
-        this._border.drawShape(node.polygon);
-        this._border.beginHole();
-        for (const hole of node.children)
-          this._border.drawShape(hole.polygon);
-        this._border.endHole();
-      }
-    }
+    this._mesh.x = x + width / 2;
+    this._mesh.y = y + height / 2;
+    this._mesh.elevation = Number.isFinite(this.area.elevation.bottom) ? this.area.elevation.bottom : Number.isFinite(this.area.elevation.top) ? this.area.elevation.top : this.area.elevation.bottom;
+    this._mesh.hoverFade = false;
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.RegionSprite;
-    if (!isSubclass6(Class, RegionSprite)) {
+    if (!isSubclass7(Class, RegionSprite)) {
       console.warn("Configured RegionSprite override must be a subclass of RegionSprite.");
       Class = RegionSprite;
     }
@@ -1843,46 +2664,40 @@ class RegionSprite extends MediaSprite {
   }
 }
 // scripts/canvas/tile-sprite.mjs
-var { isSubclass: isSubclass7 } = foundry.utils;
+var { isSubclass: isSubclass8 } = foundry.utils;
 
 class TileSprite extends MediaSprite {
   _createMesh() {
-    const { x, y, width, height } = this.area;
-    this._mesh.anchor.set(0.5);
-    this._mesh.rotation = Math.toRadians(this.area.rotation);
+    const {
+      x,
+      y,
+      width,
+      height,
+      texture: { anchorX, anchorY, tint },
+      rotation,
+      alpha
+    } = this.area;
+    this._mesh.anchor.set(anchorX, anchorY);
+    this._mesh.rotation = Math.toRadians(rotation);
     this._mesh.resize(width, height, { fit: this.fitMode });
-    this._mesh.x = x + width / 2;
-    this._mesh.y = y + height / 2;
-  }
-  _createMask() {
-    const { x, y, width, height } = this.area;
-    this._mask.beginFill(16777215, 1);
-    this._mask.drawRect(x, y, width, height);
-    this._mask.endFill();
-    const centerX = x + width / 2;
-    const centerY = y + height / 2;
-    this._mask.pivot.set(centerX, centerY);
-    this._mask.x = centerX;
-    this._mask.y = centerY;
-    this._mask.rotation = Math.toRadians(this.area.rotation);
-  }
-  _createBorder() {
-    const thickness = CONFIG.Canvas.objectBorderThickness * game.canvas.dimensions.uiScale;
-    for (const lineStyle of [
-      { width: thickness, color: 0, join: PIXI.LINE_JOIN.ROUND, alignment: 0.75 },
-      { width: thickness / 2, color: 16777215, join: PIXI.LINE_JOIN.ROUND, alignment: 1 }
-    ]) {
-      this._border.lineStyle(lineStyle);
-      this._border.drawRect(this.area.x, this.area.y, this.area.width, this.area.height);
-      this._border.pivot.set(this.area.x + this.area.width / 2, this.area.y + this.area.height / 2);
-      this._border.x = this.area.x + this.area.width / 2;
-      this._border.y = this.area.y + this.area.height / 2;
-      this._border.rotation = Math.toRadians(this.area.rotation);
-    }
+    this._mesh.x = x;
+    this._mesh.y = y;
+    this._mesh.alpha = alpha;
+    this._mesh.tint = tint;
+    this._mesh.elevation = this.area.elevation;
+    this._mesh.occludedAlpha = this.area.occlusion.alpha;
+    this._mesh.occlusionMode = CONST.OCCLUSION_MODES.NONE;
+    this._mesh.occlusionMode = this.area.occlusion.modes.reduce((modes, mode) => {
+      modes |= mode;
+      return modes;
+    }, CONST.OCCLUSION_MODES.NONE);
+    this._mesh.hoverFade = this._mesh.isOccludable;
+    this._mesh.restrictsLight = this.area.restrictions.light;
+    this._mesh.restrictsWeather = this.area.restrictions.weather;
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.TileSprite;
-    if (!isSubclass7(Class, TileSprite)) {
+    if (!isSubclass8(Class, TileSprite)) {
       console.warn("Configured TileSprite override must be a subclass of TileSprite.");
       Class = TileSprite;
     }
@@ -1891,7 +2706,7 @@ class TileSprite extends MediaSprite {
 }
 // scripts/canvas/share-region-behavior.mjs
 var { RegionBehaviorType } = foundry.data.regionBehaviors;
-var { isSubclass: isSubclass8 } = foundry.utils;
+var { isSubclass: isSubclass9 } = foundry.utils;
 
 class ShareRegionBehaviorType extends RegionBehaviorType {
   static type = "share-media.ShareRegion";
@@ -1900,7 +2715,7 @@ class ShareRegionBehaviorType extends RegionBehaviorType {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.ShareRegionBehaviorType;
-    if (!isSubclass8(Class, ShareRegionBehaviorType)) {
+    if (!isSubclass9(Class, ShareRegionBehaviorType)) {
       console.warn("Configured ShareRegionBehaviorType override must be a subclass of ShareRegionBehaviorType.");
       Class = ShareRegionBehaviorType;
     }
@@ -1914,10 +2729,10 @@ __export(exports__module3, {
 });
 
 // scripts/canvas/apps/media-hud.mjs
-var { HandlebarsApplicationMixin: HandlebarsApplicationMixin7, ApplicationV2: ApplicationV27 } = foundry.applications.api;
-var { isSubclass: isSubclass9 } = foundry.utils;
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin8, ApplicationV2: ApplicationV28 } = foundry.applications.api;
+var { isSubclass: isSubclass10 } = foundry.utils;
 
-class MediaHUD extends HandlebarsApplicationMixin7(ApplicationV27) {
+class MediaHUD extends HandlebarsApplicationMixin8(ApplicationV28) {
   static DEFAULT_OPTIONS = {
     id: "shm-media-hud",
     classes: ["placeable-hud"],
@@ -1928,7 +2743,8 @@ class MediaHUD extends HandlebarsApplicationMixin7(ApplicationV27) {
     },
     actions: {
       sortMedia: MediaHUD.#onSortMedia,
-      clearMedia: MediaHUD.#onClearMedia
+      clearMedia: MediaHUD.#onClearMedia,
+      shareMedia: MediaHUD.#onShareMedia
     },
     position: {}
   };
@@ -1948,13 +2764,12 @@ class MediaHUD extends HandlebarsApplicationMixin7(ApplicationV27) {
   async _prepareContext(options) {
     return {
       ...await super._prepareContext(options),
-      icons: CONFIG.shareMedia.CONST.ICONS,
-      controlIcons: CONFIG.controlIcons
+      icons: CONFIG.shareMedia.CONST.ICONS
     };
   }
   _updatePosition(position) {
     const s = game.canvas.dimensions.uiScale;
-    const { x: left, y: top, width, height } = this.#sprite._frame.getLocalBounds();
+    const { x: left, y: top, width, height } = this.#sprite.area.object.bounds;
     Object.assign(position, { left, top, width: width / s, height: height / s });
     position.scale = s;
     return position;
@@ -1974,16 +2789,27 @@ class MediaHUD extends HandlebarsApplicationMixin7(ApplicationV27) {
   async bind(sprite) {
     await this.render({ force: true, position: true, sprite });
   }
-  static async#onSortMedia(_event, target) {
-    const up = target.dataset.direction === "up";
-    await game.canvas["shm-media-layer"].sendToBackOrBringToFront(this.#sprite.area.uuid, up);
+  static async#onSortMedia(_event, _target) {
+    const sentToFront = await game.canvas["shm-media-layer"].sendToBackOrBringToFront(this.#sprite.area.uuid, true);
+    if (!sentToFront)
+      await game.canvas["shm-media-layer"].sendToBackOrBringToFront(this.#sprite.area.uuid, false);
   }
   static #onClearMedia(_event, _target) {
     game.canvas["shm-media-layer"].deleteSprite(this.#sprite.area.uuid, { unsetFlag: true });
   }
+  static async#onShareMedia(_event, _target) {
+    await new game.modules.shareMedia.shareables.apps.shareSelector({
+      src: this.#sprite.src,
+      settings: {
+        mode: CONFIG.shareMedia.CONST.LAYERS_MODES.scene,
+        targetArea: this.#sprite.area.uuid,
+        ...this.#sprite.options
+      }
+    }).render({ force: true });
+  }
   static get implementation() {
     let Class = CONFIG.shareMedia.canvas.apps.MediaHUD;
-    if (!isSubclass9(Class, MediaHUD)) {
+    if (!isSubclass10(Class, MediaHUD)) {
       console.warn("Configured MediaHUD override must be a subclass of MediaHUD.");
       Class = MediaHUD;
     }
@@ -1995,31 +2821,23 @@ var registerRegionBehaviors = () => {
   const config = CONFIG.shareMedia;
   const shareRegionBehaviorType = config.canvas.ShareRegionBehaviorType;
   CONFIG.RegionBehavior.dataModels[shareRegionBehaviorType.type] = shareRegionBehaviorType.implementation;
-  CONFIG.RegionBehavior.typeIcons[shareRegionBehaviorType.type] = config.CONST.ICONS.sceneFit;
+  CONFIG.RegionBehavior.typeIcons[shareRegionBehaviorType.type] = `far ${config.CONST.ICONS.sceneFit}`;
 };
 var registerTileConfiguration = () => {
   Hooks.on("renderTileConfig", (application, element, _context, _option) => {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
-    const { MEDIA_TILE_ENABLED, MEDIA_TILE_NAME } = game.canvas["shm-media-layer"].constructor;
+    const { MEDIA_TILE_ENABLED } = game.canvas["shm-media-layer"].constructor;
     const enabled = application.document.getFlag("share-media", MEDIA_TILE_ENABLED) ?? false;
-    const name = application.document.getFlag("share-media", MEDIA_TILE_NAME) || game.i18n.localize("share-media.canvas.layer.tile.name.default");
     const html = `
       <fieldset>
-        <legend>${game.i18n.localize("share-media.canvas.layer.tile.label")}</legend>
+        <legend>${_loc("share-media.canvas.layer.tile.label")}</legend>
         <div class="form-group">
-          <label for="flags.share-media.${MEDIA_TILE_ENABLED}">${game.i18n.localize("share-media.canvas.layer.tile.enabled.label")}</label>
+          <label for="flags.share-media.${MEDIA_TILE_ENABLED}">${_loc("share-media.canvas.layer.tile.enabled.label")}</label>
           <div class="shm form-fields">
             <input type="checkbox" name="flags.share-media.${MEDIA_TILE_ENABLED}" id="flags.share-media.${MEDIA_TILE_ENABLED}" ${enabled ? "checked" : ""}>
           </div>
-          <p class="hint">${game.i18n.localize("share-media.canvas.layer.tile.enabled.description")}</p>
-        </div>
-        <div class="form-group">
-          <label for="flags.share-media.${MEDIA_TILE_NAME}">${game.i18n.localize("share-media.canvas.layer.tile.name.label")}</label>
-          <div class="form-fields">
-            <input type="text" name="flags.share-media.${MEDIA_TILE_NAME}" id="flags.share-media.${MEDIA_TILE_NAME}" value="${name}">
-          </div>
-          <p class="hint">${game.i18n.localize("share-media.canvas.layer.tile.name.description")}</p>
+          <p class="hint">${_loc("share-media.canvas.layer.tile.enabled.description")}</p>
         </div>
       </fieldset>
     `;
@@ -2036,48 +2854,30 @@ var registerMediaLayer = () => {
       group: "interface",
       layerClass: CONFIG.shareMedia.canvas.MediaLayer.implementation
     };
-    Hooks.on("getSceneControlButtons", (controls) => {
-      controls.tokens.tools["toggle-shm-media-layer"] = {
-        name: "toggle-shm-media-layer",
-        title: "share-media.canvas.layer.tool.label",
-        icon: CONFIG.shareMedia.CONST.ICONS.mediaLayer,
-        toggle: true,
-        visible: game.users.current.isGM,
-        active: (() => {
-          if (!game.canvas["shm-media-layer"])
-            return false;
-          return game.canvas["shm-media-layer"].active;
-        })(),
-        onChange: (_event, active) => {
-          if (active) {
-            if (game.canvas["shm-media-layer"].sprites.size < 1)
-              ui.notifications.info(game.i18n.localize("share-media.canvas.layer.tool.zero"));
-            game.canvas["shm-media-layer"].activate();
-          } else
-            game.canvas.tokens.activate();
-        }
-      };
-    });
   }
 };
 
 // scripts/layers/_module.mjs
 var exports__module6 = {};
 __export(exports__module6, {
+  registerChatMessageActions: () => registerChatMessageActions,
   mixins: () => exports__module5,
+  SceneLayer: () => SceneLayer,
   PopoutLayer: () => PopoutLayer,
-  FullscreenLayer: () => FullscreenLayer
+  FullscreenLayer: () => FullscreenLayer,
+  ChatLayer: () => ChatLayer
 });
 
 // scripts/layers/popout-layer.mjs
 var { ImagePopout } = foundry.applications.apps;
-var { isSubclass: isSubclass10 } = foundry.utils;
+var { isSubclass: isSubclass11 } = foundry.utils;
 
 class PopoutLayer extends ImagePopout {
   static DEFAULT_OPTIONS = {
     id: "shm-popout-{id}",
     window: {
-      contentClasses: ["shm"]
+      contentClasses: ["shm"],
+      icon: undefined
     }
   };
   static PARTS = { media: { template: "modules/share-media/templates/layers/[layer]-media.hbs" } };
@@ -2138,7 +2938,7 @@ class PopoutLayer extends ImagePopout {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.layers.PopoutLayer;
-    if (!isSubclass10(Class, PopoutLayer)) {
+    if (!isSubclass11(Class, PopoutLayer)) {
       console.warn("Configured PopoutLayer override must be a subclass of PopoutLayer.");
       Class = PopoutLayer;
     }
@@ -2147,10 +2947,11 @@ class PopoutLayer extends ImagePopout {
   }
 }
 // scripts/layers/fullscreen-layer.mjs
-var { HandlebarsApplicationMixin: HandlebarsApplicationMixin8, ApplicationV2: ApplicationV28 } = foundry.applications.api;
-var { isSubclass: isSubclass11 } = foundry.utils;
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin9, ApplicationV2: ApplicationV29 } = foundry.applications.api;
+var { isSubclass: isSubclass12 } = foundry.utils;
+var { queryMany: queryMany2 } = User;
 
-class FullscreenLayer extends HandlebarsApplicationMixin8(ApplicationV28) {
+class FullscreenLayer extends HandlebarsApplicationMixin9(ApplicationV29) {
   constructor(options) {
     super(options);
     if (FullscreenLayer._instance?.rendered)
@@ -2210,14 +3011,8 @@ class FullscreenLayer extends HandlebarsApplicationMixin8(ApplicationV28) {
   static #onDismiss(_event, _target) {
     if (!game.user.isGM)
       return;
-    const users = game.users.reduce((acc, user) => {
-      if (user.active)
-        acc.push(user.id);
-      return acc;
-    }, []);
-    for (const userId of users) {
-      game.users.get(userId).query("share-media.closeFullscreen");
-    }
+    const usersToQuery = game.users.filter((user) => user.active);
+    queryMany2(usersToQuery, "share-media.closeFullscreen");
   }
   static async#toggleFolded(_event, _target) {
     this.folded = !this.folded;
@@ -2247,12 +3042,81 @@ class FullscreenLayer extends HandlebarsApplicationMixin8(ApplicationV28) {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.layers.FullscreenLayer;
-    if (!isSubclass11(Class, FullscreenLayer)) {
+    if (!isSubclass12(Class, FullscreenLayer)) {
       console.warn("Configured FullscreenLayer override must be a subclass of FullscreenLayer.");
       Class = FullscreenLayer;
     }
     const { MediaMixin, DarknessMixin } = CONFIG.shareMedia.layers.mixins;
     return MediaMixin(DarknessMixin(Class));
+  }
+}
+// scripts/layers/chat-layer.mjs
+var { renderTemplate: renderTemplate2 } = foundry.applications.handlebars;
+var { isSubclass: isSubclass13 } = foundry.utils;
+
+class ChatLayer {
+  constructor(options) {
+    if (!options.src || !options.targetUsers)
+      throw new Error('You must pass a valid "src" and "array of user ids" to instantiate the class "ChatLayer".');
+    this.options = { ...options };
+  }
+  static MEDIA_FLAG_KEY = "media";
+  async render() {
+    const isVideo2 = game.modules.shareMedia.utils.isVideo(this.options.src);
+    const template = await renderTemplate2("modules/share-media/templates/layers/[layer]-media.hbs", {
+      icons: CONFIG.shareMedia.CONST.ICONS,
+      media: this.options.src,
+      clickable: true,
+      isVideo: isVideo2,
+      ...isVideo2 && { metadata: true },
+      ...this.options.caption && { caption: this.options.caption }
+    });
+    const { src, ...settings2 } = {
+      ...this.options,
+      mode: CONFIG.shareMedia.CONST.LAYERS_MODES.chat
+    };
+    return ChatMessage.create({
+      content: template,
+      whisper: this.#getRecipients(),
+      speaker: { alias: game.user.name },
+      flags: { "share-media": { [this.constructor.MEDIA_FLAG_KEY]: { src, settings: settings2 } } }
+    });
+  }
+  #getRecipients() {
+    if (this.options.optionValue === CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.value)
+      return [];
+    const players = this.options.targetUsers.filter((userId) => !game.users.get(userId)?.isGM);
+    return players.length ? players : this.options.targetUsers;
+  }
+  static get implementation() {
+    let Class = CONFIG.shareMedia.layers.ChatLayer;
+    if (!isSubclass13(Class, ChatLayer)) {
+      console.warn("Configured ChatLayer override must be a subclass of ChatLayer.");
+      Class = ChatLayer;
+    }
+    return Class;
+  }
+}
+// scripts/layers/scene-layer.mjs
+var { isSubclass: isSubclass14 } = foundry.utils;
+
+class SceneLayer {
+  constructor(options) {
+    if (!options.src || !options.targetArea)
+      throw new Error('You must pass a valid "src" and "area document uuid" to instantiate the class "SceneLayer".');
+    this.options = { ...options };
+  }
+  async render() {
+    const { targetArea, ...data } = this.options;
+    return game.canvas["shm-media-layer"].createAreaMediaData(targetArea, data);
+  }
+  static get implementation() {
+    let Class = CONFIG.shareMedia.layers.SceneLayer;
+    if (!isSubclass14(Class, SceneLayer)) {
+      console.warn("Configured SceneLayer override must be a subclass of SceneLayer.");
+      Class = SceneLayer;
+    }
+    return Class;
   }
 }
 // scripts/layers/mixins/_module.mjs
@@ -2406,7 +3270,9 @@ function MediaMixin(Base) {
       return {
         ...await super._prepareContext(options),
         isVideo: this.isVideo,
-        media: this.options.src
+        media: this.options.src,
+        passthrough: true,
+        autoplay: true
       };
     }
     _prepareHookContext() {
@@ -2456,17 +3322,64 @@ function MediaMixin(Base) {
     }
   };
 }
+// scripts/layers/_module.mjs
+var registerChatMessageActions = () => {
+  Hooks.on("getChatMessageContextOptions", (_application, menuItems) => {
+    const { MEDIA_FLAG_KEY } = game.modules.shareMedia.layers.chat;
+    const entry = {
+      label: "share-media.layers.chat.share",
+      icon: `<i class="fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}"></i>`,
+      visible: (target) => {
+        if (!game.user.isGM)
+          return false;
+        const message = game.messages.get(target.dataset.messageId);
+        return message.getFlag("share-media", MEDIA_FLAG_KEY);
+      },
+      onClick: async (_event, target) => {
+        const message = game.messages.get(target.dataset.messageId);
+        const flags = message.getFlag("share-media", MEDIA_FLAG_KEY);
+        await new game.modules.shareMedia.shareables.apps.shareSelector(flags).render({
+          force: true
+        });
+      }
+    };
+    menuItems.splice(0, 0, entry);
+  });
+  Hooks.on("renderChatMessageHTML", async (message, html, _context) => {
+    const { MEDIA_FLAG_KEY } = game.modules.shareMedia.layers.chat;
+    const flags = message.getFlag("share-media", MEDIA_FLAG_KEY);
+    if (!flags)
+      return;
+    html.classList.add("shm");
+    const media = html.querySelector(".media");
+    if (!media)
+      return;
+    media.addEventListener("click", async (_event) => {
+      const mode = CONFIG.shareMedia.CONST.LAYERS_MODES.popout;
+      const settings2 = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSettings);
+      game.modules.shareMedia.utils.applySettingsToMediaOptions(mode, { settings: settings2 }, flags.settings);
+      const optionsSettings = game.modules.shareMedia.utils.getMediaSettings(flags.src, mode, settings2);
+      const layer = new game.modules.shareMedia.layers[mode]({
+        src: flags.src,
+        ...optionsSettings
+      });
+      await layer.render({ force: true });
+    });
+  });
+};
+
 // scripts/shareables/_module.mjs
 var exports__module9 = {};
 __export(exports__module9, {
+  registerEntitySharingActions: () => registerEntitySharingActions,
   mixins: () => exports__module8,
   apps: () => exports__module7,
-  applyEntitySharingSettings: () => applyEntitySharingSettings,
   ShareablesManager: () => ShareablesManager
 });
 
 // scripts/shareables/shareables-manager.mjs
-var { isSubclass: isSubclass12 } = foundry.utils;
+var { isSubclass: isSubclass15 } = foundry.utils;
+var { queryMany: queryMany3 } = User;
 
 class ShareablesManager {
   constructor() {
@@ -2474,29 +3387,35 @@ class ShareablesManager {
       throw new Error("You may not re-construct the singleton ShareablesManager.");
     this._registerUserQueries();
   }
-  static PIPELINE_STEPS = [
-    { name: "is-gm", condition: (_options) => true },
-    {
-      name: "all-users",
-      condition: (options) => options.optionName === CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.name && options.optionValue === CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.value || options.mode === CONFIG.shareMedia.CONST.LAYERS_MODES.scene
-    },
-    { name: "user-selection", condition: (options) => options.optionName === CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.name && options.optionValue === CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.value },
-    {
-      name: "blacklist-filter",
-      condition: (options) => options.mode !== CONFIG.shareMedia.CONST.LAYERS_MODES.scene
-    },
-    {
-      name: "area-selection",
-      condition: (options) => options.mode === CONFIG.shareMedia.CONST.LAYERS_MODES.scene
-    },
-    {
-      name: "has-darkness",
-      condition: (options) => options.darkness && options.mode !== CONFIG.shareMedia.CONST.LAYERS_MODES.scene
-    },
-    { name: "create-area-flag", condition: (options) => options.mode === CONFIG.shareMedia.CONST.LAYERS_MODES.scene },
-    { name: "create-layer", condition: (options) => options.mode !== CONFIG.shareMedia.CONST.LAYERS_MODES.scene },
-    { name: "store-media", condition: (_options) => true }
-  ];
+  static get PIPELINE_STEPS() {
+    const { LAYERS_MODES: modes, LAYERS_OPTIONS: opts } = CONFIG.shareMedia.CONST;
+    return [
+      { name: "is-gm", condition: (_options) => true },
+      {
+        name: "all-users",
+        condition: (options) => options.optionName === opts.usersAll.name && options.optionValue === opts.usersAll.value || options.mode === modes.scene
+      },
+      {
+        name: "user-selection",
+        condition: (options) => options.optionName === opts.usersSelection.name && options.optionValue === opts.usersSelection.value
+      },
+      { name: "blacklist-filter", condition: (options) => options.mode !== modes.scene },
+      { name: "area-selection", condition: (options) => options.mode === modes.scene },
+      {
+        name: "has-darkness",
+        condition: (options) => options.darkness && options.mode !== modes.scene
+      },
+      {
+        name: "create-local-layer",
+        condition: (options) => options.mode === modes.chat || options.mode === modes.scene
+      },
+      {
+        name: "create-remote-layer",
+        condition: (options) => options.mode === modes.popout || options.mode === modes.fullscreen
+      },
+      { name: "store-media", condition: (_options) => true }
+    ];
+  }
   static PIPELINE_HANDLERS = {
     "is-gm": ShareablesManager._handleIsGm,
     "all-users": ShareablesManager._handleAllUsers,
@@ -2504,8 +3423,8 @@ class ShareablesManager {
     "blacklist-filter": ShareablesManager._handleBlackListFilter,
     "area-selection": ShareablesManager._handleAreaSelection,
     "has-darkness": ShareablesManager._handleHasDarkness,
-    "create-area-flag": ShareablesManager._handleCreateAreaFlag,
-    "create-layer": ShareablesManager._handleCreatelayer,
+    "create-local-layer": ShareablesManager._handleCreateLocallayer,
+    "create-remote-layer": ShareablesManager._handleCreateRemotelayer,
     "store-media": ShareablesManager._handleStoreMedia
   };
   async dispatch(options = {}) {
@@ -2549,7 +3468,7 @@ class ShareablesManager {
     return handler.bind(this);
   }
   static async _handleIsGm(context) {
-    if (!game.users.current.isGM) {
+    if (!game.user.isGM) {
       ui.notifications.warn("Only Gamemasters are able to share media!");
       return null;
     }
@@ -2560,7 +3479,10 @@ class ShareablesManager {
     return { ...context, targetUsers };
   }
   static async _handleUserSelection(context) {
-    const targetUsers = await game.modules.shareMedia.shareables.apps.userSelector.wait();
+    const options = {};
+    if (context.targetUsers)
+      options.targetUsers = context.targetUsers;
+    const targetUsers = await game.modules.shareMedia.shareables.apps.userSelector.wait(options);
     if (!targetUsers)
       return null;
     return { ...context, targetUsers };
@@ -2582,7 +3504,7 @@ class ShareablesManager {
     }
     const availableAreas = game.modules.shareMedia.utils.getAvailableAreas();
     if (availableAreas.length === 1) {
-      return { ...context, targetArea: availableAreas[0].uuid };
+      return { ...context, targetArea: availableAreas.at(0).uuid };
     }
     const options = {};
     if (context.targetArea)
@@ -2598,41 +3520,39 @@ class ShareablesManager {
     context.sceneId = game.canvas.scene?.id ?? null;
     return context;
   }
-  static async _handleCreateAreaFlag(context) {
-    const { users: _users, mode: _mode, targetArea, ...data } = context;
-    const result = await game.canvas["shm-media-layer"].createAreaMediaData(targetArea, data);
+  static async _handleCreateLocallayer(context) {
+    const result = await this._renderLayer(context);
     return result ? context : null;
   }
-  static async _handleCreatelayer(context) {
-    const { users: _users, targetUsers, ...data } = context;
+  static async _handleCreateRemotelayer(context) {
+    const { targetUsers, ...data } = context;
     if (!targetUsers || !targetUsers.length)
       return null;
-    for (const userId of targetUsers) {
-      game.users.get(userId).query("share-media.renderLayer", data);
-    }
-    return context;
+    const usersToQuery = targetUsers.map((id) => game.users.get(id));
+    const result = await queryMany3(usersToQuery, "share-media.renderLayer", data);
+    return result ? context : null;
   }
   static async _handleStoreMedia(context) {
-    const { src, targetUsers, ...settings2 } = context;
+    const { src, ...settings2 } = context;
     const mediaSidebarSettings = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.mediaSidebarSettings);
     if (mediaSidebarSettings.layers[settings2.mode])
-      ui["shm-media-sidebar"].storeMedia(src, targetUsers, settings2);
+      ui["shm-media-sidebar"].storeMedia(src, settings2);
     return context;
   }
   _registerUserQueries() {
     CONFIG.queries["share-media.renderLayer"] = this._renderLayer.bind(this);
   }
-  _renderLayer(data) {
+  async _renderLayer(data) {
     const { mode, ...options } = data;
     const LayerClass = game.modules.shareMedia.layers[mode];
     if (!LayerClass)
-      throw new Error(`Unknown layer mode received via query: ${mode}`);
+      throw new Error(`Unknown layer mode: ${mode}`);
     const layer = new LayerClass(options);
-    layer.render({ force: true });
+    return layer.render({ force: true });
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.shareables.ShareablesManager;
-    if (!isSubclass12(Class, ShareablesManager)) {
+    if (!isSubclass15(Class, ShareablesManager)) {
       console.warn("Configured ShareablesManager override must be a subclass of ShareablesManager.");
       Class = ShareablesManager;
     }
@@ -2648,10 +3568,10 @@ __export(exports__module7, {
 });
 
 // scripts/shareables/apps/user-selector.mjs
-var { HandlebarsApplicationMixin: HandlebarsApplicationMixin9, ApplicationV2: ApplicationV29 } = foundry.applications.api;
-var { isSubclass: isSubclass13 } = foundry.utils;
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin10, ApplicationV2: ApplicationV210 } = foundry.applications.api;
+var { isSubclass: isSubclass16 } = foundry.utils;
 
-class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
+class UserSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
   static DEFAULT_OPTIONS = {
     id: "shm-user-selector-{id}",
     tag: "form",
@@ -2659,7 +3579,10 @@ class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
       get title() {
         return "share-media.shareables.selector.user.label";
       },
-      contentClasses: ["standard-form"]
+      contentClasses: ["standard-form"],
+      get icon() {
+        return `far ${CONFIG.shareMedia.CONST.ICONS.popoutSelection}`;
+      }
     },
     position: {
       width: 400,
@@ -2673,6 +3596,9 @@ class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
   static PARTS = {
     form: { template: "modules/share-media/templates/shareables/user-selector.hbs", root: true }
   };
+  _canDetach() {
+    return false;
+  }
   async _prepareContext(options) {
     return {
       ...await super._prepareContext(options),
@@ -2685,7 +3611,8 @@ class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
       id: user.id,
       name: user.name,
       color: user.color,
-      isGM: user.isGM
+      isGM: user.isGM,
+      checked: user.isGM || this.options.targetUsers && this.options.targetUsers.includes(user.id)
     }));
   }
   static async#onSubmit(_event, _form, formData) {
@@ -2693,7 +3620,7 @@ class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.shareables.apps.UserSelector;
-    if (!isSubclass13(Class, UserSelector)) {
+    if (!isSubclass16(Class, UserSelector)) {
       console.warn("Configured UserSelector override must be a subclass of UserSelector.");
       Class = UserSelector;
     }
@@ -2702,16 +3629,19 @@ class UserSelector extends HandlebarsApplicationMixin9(ApplicationV29) {
   }
 }
 // scripts/shareables/apps/area-selector.mjs
-var { HandlebarsApplicationMixin: HandlebarsApplicationMixin10, ApplicationV2: ApplicationV210 } = foundry.applications.api;
-var { isSubclass: isSubclass14, fromUuid: fromUuid2 } = foundry.utils;
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin11, ApplicationV2: ApplicationV211 } = foundry.applications.api;
+var { isSubclass: isSubclass17, fromUuid: fromUuid2 } = foundry.utils;
 
-class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
+class AreaSelector extends HandlebarsApplicationMixin11(ApplicationV211) {
   static DEFAULT_OPTIONS = {
     id: "shm-area-selector-{id}",
     tag: "form",
     window: {
       title: "share-media.shareables.selector.area.label",
-      contentClasses: ["standard-form"]
+      contentClasses: ["standard-form"],
+      get icon() {
+        return `fa ${CONFIG.shareMedia.CONST.ICONS.sceneFit}`;
+      }
     },
     position: {
       width: 400,
@@ -2730,47 +3660,34 @@ class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
     }
   };
   #activeWindow = null;
-  #tileHighlight = null;
+  #areaHighlight = null;
   #canvasTearDownHookId = null;
+  _canDetach() {
+    return false;
+  }
   async _activateArea(uuid) {
     const area = await fromUuid2(uuid);
     const object = game.canvas[area?.collectionName].get(area?.id);
     if (!area || !object)
       return;
-    switch (area.documentName) {
-      case CONFIG.Region.documentClass.documentName:
-        if (area.visibility === CONST.REGION_VISIBILITY.LAYER)
-          object.visible = true;
-        break;
-      case CONFIG.Tile.documentClass.documentName:
-        if (!this.#tileHighlight) {
-          this.#tileHighlight = game.canvas.tiles.addChild(new PIXI.Graphics);
-          this.#tileHighlight.eventMode = "none";
-          this.#tileHighlight.visible = false;
-        }
-        this.#tileHighlight.clear();
-        this.#tileHighlight.visible = true;
-        this.#tileHighlight.beginFill(area.texture.tint, 0.5);
-        this.#tileHighlight.drawRect(object.bounds.x, object.bounds.y, object.bounds.width, object.bounds.height);
-        this.#tileHighlight.endFill();
-        break;
+    if (!this.#areaHighlight) {
+      this.#areaHighlight = game.canvas["shm-media-layer"].addChild(new PIXI.Graphics);
+      this.#areaHighlight.eventMode = "none";
+      this.#areaHighlight.visible = false;
     }
+    this.#areaHighlight.clear();
+    this.#areaHighlight.visible = true;
+    this.#areaHighlight.beginFill(area.color ?? area.texture.tint, 0.5);
+    (area.shape?.polygonTree ?? area.polygonTree).drawShape(this.#areaHighlight);
+    this.#areaHighlight.endFill();
   }
   async _deactivateArea(uuid) {
     const area = await fromUuid2(uuid);
     const object = game.canvas[area?.collectionName].get(area?.id);
     if (!area || !object)
       return;
-    switch (area.documentName) {
-      case CONFIG.Region.documentClass.documentName:
-        if (area.visibility === CONST.REGION_VISIBILITY.LAYER)
-          object.visible = false;
-        break;
-      case CONFIG.Tile.documentClass.documentName:
-        if (this.#tileHighlight)
-          this.#tileHighlight.clear();
-        break;
-    }
+    if (this.#areaHighlight)
+      this.#areaHighlight.clear();
   }
   async _prepareContext(options) {
     return {
@@ -2782,7 +3699,7 @@ class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
   #prepareAreas() {
     const areas = game.modules.shareMedia.utils.getAvailableAreas().map((area) => ({
       uuid: area.uuid,
-      name: area.name ?? area.getFlag("share-media", game.canvas["shm-media-layer"].constructor.MEDIA_TILE_NAME),
+      name: area.name,
       color: area.color ?? area.texture.tint,
       checked: area.uuid === this.options.targetArea
     }));
@@ -2826,7 +3743,7 @@ class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
   }
   async _preFirstRender(context, options) {
     super._preFirstRender(context, options);
-    if (ui.activeWindow && !ui.activeWindow.minimized) {
+    if (ui.activeWindow && !ui.activeWindow.minimized && !ui.activeWindow.window.windowId) {
       this.#activeWindow = ui.activeWindow;
       this.#activeWindow.minimize();
     }
@@ -2840,18 +3757,18 @@ class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
     if (this.#canvasTearDownHookId)
       Hooks.off("canvasTearDown", this.#canvasTearDownHookId);
     this.#canvasTearDownHookId = null;
-    if (this.#tileHighlight) {
-      this.#tileHighlight.parent.removeChild(this.#tileHighlight);
-      this.#tileHighlight.destroy();
+    if (this.#areaHighlight) {
+      this.#areaHighlight.parent.removeChild(this.#areaHighlight);
+      this.#areaHighlight.destroy();
     }
-    this.#tileHighlight = null;
+    this.#areaHighlight = null;
     if (this.#activeWindow)
       this.#activeWindow.maximize();
     this.#activeWindow = null;
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.shareables.apps.AreaSelector;
-    if (!isSubclass14(Class, AreaSelector)) {
+    if (!isSubclass17(Class, AreaSelector)) {
       console.warn("Configured AreaSelector override must be a subclass of AreaSelector.");
       Class = AreaSelector;
     }
@@ -2860,13 +3777,20 @@ class AreaSelector extends HandlebarsApplicationMixin10(ApplicationV210) {
   }
 }
 // scripts/shareables/apps/share-selector.mjs
-var { HandlebarsApplicationMixin: HandlebarsApplicationMixin11, ApplicationV2: ApplicationV211 } = foundry.applications.api;
-var { isSubclass: isSubclass15, debounce } = foundry.utils;
+var { HandlebarsApplicationMixin: HandlebarsApplicationMixin12, ApplicationV2: ApplicationV212 } = foundry.applications.api;
+var { isSubclass: isSubclass18, debounce } = foundry.utils;
 
-class ShareSelector extends HandlebarsApplicationMixin11(ApplicationV211) {
+class ShareSelector extends HandlebarsApplicationMixin12(ApplicationV212) {
   constructor(options = {}) {
     if (!options.link && (!options.src || typeof options.src !== "string"))
       throw new Error('You may note create a ShareSelector application without or with a malformated "options.src" option.');
+    if (options.link) {
+      options.settings = {
+        mode: CONFIG.shareMedia.CONST.LAYERS_MODES.popout,
+        optionName: CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.name,
+        optionValue: CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.value
+      };
+    }
     super(options);
   }
   static DEFAULT_OPTIONS = {
@@ -2876,10 +3800,13 @@ class ShareSelector extends HandlebarsApplicationMixin11(ApplicationV211) {
       get title() {
         return "share-media.shareables.selector.share.label";
       },
-      contentClasses: ["shm"]
+      contentClasses: ["shm"],
+      get icon() {
+        return `fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}`;
+      }
     },
     position: {
-      width: 460,
+      width: 520,
       height: "auto",
       top: 100
     },
@@ -2908,6 +3835,9 @@ class ShareSelector extends HandlebarsApplicationMixin11(ApplicationV211) {
   };
   #linkElement = null;
   #linkListener = null;
+  _canDetach() {
+    return false;
+  }
   _configureRenderOptions(options) {
     super._configureRenderOptions(options);
     if (options.isFirstRender) {
@@ -3037,7 +3967,7 @@ class ShareSelector extends HandlebarsApplicationMixin11(ApplicationV211) {
   }
   static get implementation() {
     let Class = CONFIG.shareMedia.shareables.apps.ShareSelector;
-    if (!isSubclass15(Class, ShareSelector)) {
+    if (!isSubclass18(Class, ShareSelector)) {
       console.warn("Configured ShareSelector override must be a subclass of ShareSelector.");
       Class = ShareSelector;
     }
@@ -3074,7 +4004,7 @@ function WaitableMixin(Base) {
   };
 }
 // scripts/shareables/_module.mjs
-var applyEntitySharingSettings = () => {
+var registerEntitySharingActions = () => {
   const entitySharingSettings = game.modules.shareMedia.settings.get(CONFIG.shareMedia.CONST.MODULE_SETTINGS.entitySharingSettings);
   for (const [entity, config] of Object.entries(entitySharingSettings)) {
     const baseName = entity.slice(0, -1);
@@ -3087,23 +4017,71 @@ var applyEntitySharingSettings = () => {
         optionValue: CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.value
       }
     };
-    if (config.sheet) {
+    if (config.sheetHeader) {
+      const hookNameV2 = `getHeaderControls${documentName}SheetV2`;
+      Hooks.on(hookNameV2, (application, controls) => {
+        if (!game.user.isGM)
+          return;
+        if (application.document?.collection !== game[entity])
+          return;
+        const document2 = application.document;
+        const entry = {
+          label: "share-media.shareables.selector.entities.label",
+          icon: `<i class="fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}"></i>`,
+          visible: (_target) => {
+            const { img } = document2.constructor.getDefaultArtwork(document2?._source);
+            return document2.img !== img;
+          },
+          onClick: (_event, _target) => {
+            options.src = document2.img;
+            if (config.caption)
+              options.settings.caption = document2.name;
+            new game.modules.shareMedia.shareables.apps.shareSelector(options).render({
+              force: true
+            });
+          }
+        };
+        controls.splice(0, 0, entry);
+      });
+      const hookNameV1 = `get${documentName}SheetHeaderButtons`;
+      Hooks.on(hookNameV1, (application, buttons) => {
+        if (!game.user.isGM)
+          return;
+        if (application.document?.collection !== game[entity])
+          return;
+        const document2 = application.document;
+        const entry = {
+          label: "share-media.shareables.selector.entities.label",
+          icon: `<i class="fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}"></i>`,
+          onClick: () => {
+            options.src = document2.img;
+            if (config.caption)
+              options.settings.caption = document2.name;
+            new game.modules.shareMedia.shareables.apps.shareSelector(options).render({
+              force: true
+            });
+          }
+        };
+        buttons.splice(0, 0, entry);
+      });
+    }
+    if (config.sheetMenu) {
       const hookName = `get${documentName}ContextOptions`;
       Hooks.on(hookName, (application, menuItems) => {
+        if (!game.user.isGM)
+          return;
         if (application.collection !== game[entity])
           return;
         const entry = {
-          name: "share-media.shareables.selector.entities.label",
-          icon: `<i class="${CONFIG.shareMedia.CONST.ICONS.shareAgain}"></i>`,
-          condition: (li) => {
-            if (!game.users.current.isGM)
-              return false;
-            const document2 = game[entity].get(li.dataset.entryId);
+          label: "share-media.shareables.selector.entities.label",
+          icon: `<i class="fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}"></i>`,
+          visible: (target) => {
+            const document2 = game[entity].get(target.dataset.entryId);
             const { img } = document2.constructor.getDefaultArtwork(document2._source);
             return document2.img !== img;
           },
-          callback: (li) => {
-            const document2 = game[entity].get(li.dataset.entryId);
+          onClick: (_event, target) => {
+            const document2 = game[entity].get(target.dataset.entryId);
             options.src = document2.img;
             if (config.caption)
               options.settings.caption = document2.name;
@@ -3119,7 +4097,7 @@ var applyEntitySharingSettings = () => {
       const entityName = entity === "actors" ? "Token" : documentName;
       const hookName = `render${entityName}HUD`;
       Hooks.on(hookName, (application, element, _context, _options) => {
-        if (!game.users.current.isGM)
+        if (!game.user.isGM)
           return;
         if (!application.object.document.texture.src)
           return;
@@ -3127,11 +4105,11 @@ var applyEntitySharingSettings = () => {
         button.type = "button";
         button.className = "control-icon";
         button.dataset.tooltipClass = "shm";
-        button.dataset.tooltipHtml = game.i18n.localize("share-media.shareables.selector.entities.label");
+        button.dataset.tooltipHtml = _loc("share-media.shareables.selector.entities.label");
         if (application.object[baseName]) {
-          button.dataset.tooltipHtml += "<br>" + game.i18n.localize("share-media.shareables.selector.entities.contextmenu");
+          button.dataset.tooltipHtml += "<br>" + _loc("share-media.shareables.selector.entities.contextmenu");
         }
-        button.innerHTML = `<i class="${CONFIG.shareMedia.CONST.ICONS.shareAgain}" inert></i>`;
+        button.innerHTML = `<i class="fa ${CONFIG.shareMedia.CONST.ICONS.shareAgain}" inert></i>`;
         button.addEventListener("click", () => {
           options.src = application.object.document.texture.src;
           if (config.caption)
@@ -3161,7 +4139,7 @@ var applyEntitySharingSettings = () => {
 // scripts/api.mjs
 class Api {
   static share(src, settings2 = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     const shareSelector = new game.modules.shareMedia.shareables.apps.shareSelector({
       src,
@@ -3170,7 +4148,7 @@ class Api {
     return shareSelector.render({ force: true });
   }
   static popoutToAllUsers(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.popout;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.name;
@@ -3178,7 +4156,7 @@ class Api {
     return game.modules.shareMedia.shareables.manager.dispatch(options);
   }
   static popoutToSomeUsers(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.popout;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.name;
@@ -3186,7 +4164,7 @@ class Api {
     return game.modules.shareMedia.shareables.manager.dispatch(options);
   }
   static fullscreenToAllUsers(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.fullscreen;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.name;
@@ -3194,15 +4172,31 @@ class Api {
     return game.modules.shareMedia.shareables.manager.dispatch(options);
   }
   static fullscreenToSomeUsers(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.fullscreen;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.name;
     options.optionValue = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.value;
     return game.modules.shareMedia.shareables.manager.dispatch(options);
   }
+  static chatToAllUsers(options = {}) {
+    if (!game.user.isGM)
+      return;
+    options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.chat;
+    options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.name;
+    options.optionValue = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersAll.value;
+    return game.modules.shareMedia.shareables.manager.dispatch(options);
+  }
+  static chatToSomeUsers(options = {}) {
+    if (!game.user.isGM)
+      return;
+    options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.chat;
+    options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.name;
+    options.optionValue = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.usersSelection.value;
+    return game.modules.shareMedia.shareables.manager.dispatch(options);
+  }
   static sceneFit(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.scene;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.displayFit.name;
@@ -3210,7 +4204,7 @@ class Api {
     return game.modules.shareMedia.shareables.manager.dispatch(options);
   }
   static sceneFill(options = {}) {
-    if (!game.users.current.isGM)
+    if (!game.user.isGM)
       return;
     options.mode = CONFIG.shareMedia.CONST.LAYERS_MODES.scene;
     options.optionName = CONFIG.shareMedia.CONST.LAYERS_OPTIONS.displayFill.name;
@@ -3252,7 +4246,8 @@ Hooks.once("init", () => {
   CONFIG.shareMedia.canvas.registerTileConfiguration();
   CONFIG.shareMedia.canvas.registerMediaLayer();
   CONFIG.shareMedia.ui.registerMediaSidebar();
-  CONFIG.shareMedia.shareables.applyEntitySharingSettings();
+  CONFIG.shareMedia.shareables.registerEntitySharingActions();
+  CONFIG.shareMedia.layers.registerChatMessageActions();
   CONFIG.shareMedia.utils.registerHandlebarsPartials();
 });
 Hooks.once("setup", () => {
@@ -3260,12 +4255,15 @@ Hooks.once("setup", () => {
   const module = game.modules.shareMedia;
   module.ui.detector = new config.ui.MediaDetector.implementation;
   module.ui.overlay = new config.ui.MediaOverlay.implementation;
+  module.ui.browser = config.ui.MediaBrowser.implementation;
   module.canvas.mediaSprite = config.canvas.MediaSprite.implementation;
   module.canvas.regionSprite = config.canvas.RegionSprite.implementation;
   module.canvas.tileSprite = config.canvas.TileSprite.implementation;
   module.canvas.apps.hud = config.canvas.apps.MediaHUD.implementation;
   module.layers.popout = config.layers.PopoutLayer.implementation;
   module.layers.fullscreen = config.layers.FullscreenLayer.implementation;
+  module.layers.chat = config.layers.ChatLayer.implementation;
+  module.layers.scene = config.layers.SceneLayer.implementation;
   module.shareables.manager = new config.shareables.ShareablesManager.implementation;
   module.shareables.apps.userSelector = config.shareables.apps.UserSelector.implementation;
   module.shareables.apps.areaSelector = config.shareables.apps.AreaSelector.implementation;

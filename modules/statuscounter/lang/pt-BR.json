@@ -6,7 +6,7 @@
         },
         "rebindMouseButtons": {
             "name": "Configurar Botões do Mouse",
-            "hint": "Substitui o comportamento padrão do botão do mouse para aumentar a contagem de acúmulos com o clique esquerdo e diminuí-la com o botão direito. A sobreposição de status pode ser definida com Shift + clique esquerdo. Uma quantidade específica de acúmulos pode ser definida com Alt + clique esquerdo."
+            "hint": "Substitui o comportamento padrão do botão do mouse para aumentar a contagem de acúmulos com o clique esquerdo e diminuí-la com o botão direito. A sobreposição de status pode ser definida com Shift + clique esquerdo. The counter can be configured with Ctrl + Left click."
         },
         "multiSelect": {
             "name": "Modificar Tokens Selecionados",
@@ -31,6 +31,14 @@
             "name": "Cor da Contagem Regressiva",
             "hint": "A cor das contagens regressivas de combate no formato RRGBBB."
         },
+        "defaultDurationUnit": {
+            "name": "Default duration unit",
+            "hint": "The duration unit for new statuses without their own defaults."
+        },
+        "defaultModifyDuration": {
+            "name": "Always modify duration",
+            "hint": "Change the duration (instead of the amount) with mouse and keyboard inputs for new statuses without their own defaults. Holding the Alt key temporarily inverts this setting."
+        },
         "counterDefaults": {
             "name": "Redefinir Padrões",
             "hint": "Abre uma janela para redefinir as configurações padrão para um ou mais efeitos de status.",
@@ -44,14 +52,16 @@
                 "name": "Tipo",
                 "default": "Simples"
             },
-            "durationType": {
+            "durationUnit": {
                 "name": "Duração",
                 "hint": "Determina como a duração restante do efeito é exibida.",
-                "none": "Nenhum",
-                "round": "Rodada",
-                "turn": "Turno"
+                "none": "Nenhum"
             },
             "localEffect": "Local effect {name} cannot be configured.",
+            "hideDuration": {
+                "name": "Hide duration",
+                "hint": "Don't display a duration, even when the effect is temporary."
+            },
             "modifyDuration": {
                 "name": "Modificar Duração",
                 "hint": "As entradas do mouse e teclado para o token alteram a duração (em vez da quantidade)."

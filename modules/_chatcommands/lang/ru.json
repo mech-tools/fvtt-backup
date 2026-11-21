@@ -22,6 +22,9 @@
                 "gm": "Мастера",
                 "players": "Игроки"
             },
+            "gm": "Send a private message to all gamemasters.",
+            "players": "Send a private message to all players that aren't gamemasters.",
+            "reply": "Reply to the most recent whisper.",
             "roll": {
                 "basic": "Бросьте несколько кубиков.",
                 "gm": "Бросьте несколько кубиков, которые будут видны только Вам и Мастеру.",
@@ -33,6 +36,12 @@
                 "modifierInfo": "Модификаторы: Смотри <a href='https://foundryvtt.com/article/dice-modifiers/'>Модификаторы бросков</a>.",
                 "advancedInfo": "Наборы бросков, переменные и функции: Смотри <a href='https://foundryvtt.com/article/dice-advanced/'>Продвинутые броски</a>.",
                 "recent": "Недавно использованный"
+            },
+            "macro": {
+                "description": "Execute a macro.",
+                "info": "Syntax: <span class='parameter'>Name</span> <span class='parameter'>Parameter</span>=<span class='parameter'>Value</span>",
+                "available": "Available macros",
+                "none": "No macros available."
             }
         }
     }

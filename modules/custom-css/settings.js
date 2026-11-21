@@ -85,6 +85,63 @@ export class Settings {
     }
 
     /**
+     * The World pane's share of the editor's height, remembered per client.
+     *
+     * @readonly
+     * @static
+     * @memberof Settings
+     */
+    static get split() {
+        return game.settings.get(mod, "split");
+    }
+
+    /**
+     * The editor's coding font: "maple" or "iosevka".
+     *
+     * @readonly
+     * @static
+     * @memberof Settings
+     */
+    static get font() {
+        return game.settings.get(mod, "font");
+    }
+
+    /**
+     * Swap the font setting's dropdown in Configure Settings for a switch between the two font names.
+     * The dropdown stays in the form (hidden), so Save Changes stores the choice as usual.
+     *
+     * @param {ApplicationV2} app - The SettingsConfig application
+     * @param {HTMLElement} html - Its rendered element
+     */
+    static async decorateSettingsConfig(app, html) {
+        const select = html.querySelector(`select[name="${mod}.font"]`);
+        if (!select || select.dataset.ccssPicker) return;
+        select.dataset.ccssPicker = "true";
+        const markup = await foundry.applications.handlebars.renderTemplate(
+            "modules/custom-css/templates/font-picker.hbs",
+            { iosevka: select.value === "iosevka" }
+        );
+        const picker = document.createRange().createContextualFragment(markup).firstElementChild;
+        const box = picker.querySelector("input");
+        const mark = () => {
+            picker.querySelector(".ccss-font-maple").classList.toggle("active", !box.checked);
+            picker.querySelector(".ccss-font-iosevka").classList.toggle("active", box.checked);
+        };
+        box.addEventListener("change", () => {
+            select.value = box.checked ? "iosevka" : "maple";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            mark();
+        });
+        select.hidden = true;
+        select.after(picker);
+    }
+
+    /** @param {number} split - The World pane's share to remember */
+    static async setSplit(split) {
+        return game.settings.set(mod, "split", split);
+    }
+
+    /**
      * Registers all of the necessary game settings for the module
      *
      * @static
@@ -110,6 +167,28 @@ export class Settings {
             config: false,
             type: String,
             default: "/* Custom CSS */"
+        });
+
+        game.settings.register(mod, "split", {
+            scope: "client",
+            config: false,
+            type: Number,
+            default: 0.5
+        });
+
+        game.settings.register(mod, "font", {
+            name: game.i18n.localize("CCSS.font.settingName"),
+            hint: game.i18n.localize("CCSS.font.settingHint"),
+            scope: "client",
+            config: true,
+            type: String,
+            choices: { maple: "Maple Mono", iosevka: "Iosevka" },
+            default: "maple",
+            onChange: font => {
+                for (const app of foundry.applications.instances.values()) {
+                    if (app instanceof CcssEditor) app.showFont(font);
+                }
+            }
         });
 
         game.settings.registerMenu(mod, 'settingsMenu', {

@@ -219,7 +219,8 @@ export class alienrpgActor extends Actor {
       switch (actor.type) {
         case "character":
           reRoll = false;
-          r2Data = actor.getRollData().header.stress.value + Number(actor.getRollData().header.stress.mod || 0) + Number(stressMod);
+          // r2Data = actor.getRollData().header.stress.value + Number(actor.getRollData().header.stress.mod || 0) + Number(stressMod);
+          r2Data = actor.getRollData().header.stress.value + Number(stressMod);
           break;
         case "synthetic":
           if (actor.system.header.synthstress) {
@@ -683,7 +684,7 @@ export class alienrpgActor extends Actor {
             speaker: { actor: actorId },
             content,
             whisper: selftarget,
-            // type: CONST.CHAT_MESSAGE_STYLES.OTHER,
+            rollMode: game.settings.get("core", "rollMode"),
             sound,
             blind: false,
           });
@@ -747,15 +748,25 @@ export class alienrpgActor extends Actor {
       speaker: ChatMessage.getSpeaker({
         actor: actor.id,
       }),
+      rollMode: game.settings.get("core", "rollMode"),
       content: chatMessage,
       whisper: whispertarget,
       rolls: customResults.roll,
       sound: CONFIG.sounds.dice,
     };
-    if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
-      chatData.whisper = ChatMessage.getWhisperRecipients("GM");
-    } else if (chatData.rollMode === "selfroll") {
-      chatData.whisper = [game.user];
+
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
     }
     ChatMessage.create(chatData);
   }
@@ -846,6 +857,8 @@ export class alienrpgActor extends Actor {
     let status = "";
     let effectid = "";
     let resolveModifier = 0;
+    let blind = false;
+
     if (!table) {
       return ui.notifications.error(game.i18n.localize("ALIENRPG.NoResolveTable"));
     }
@@ -1018,12 +1031,24 @@ export class alienrpgActor extends Actor {
       speaker: {
         actor: actor.id,
       },
+      rollMode: game.settings.get("core", "rollMode"),
       content: html,
       other: game.users.contents.filter((u) => u.isGM).map((u) => u.id),
       sound: CONFIG.sounds.dice,
     };
-
-    ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     return ChatMessage.create(chatData);
   }
 
@@ -1257,12 +1282,24 @@ export class alienrpgActor extends Actor {
       speaker: {
         actor: actor.id,
       },
+      rollMode: game.settings.get("core", "rollMode"),
       content: html,
       other: game.users.contents.filter((u) => u.isGM).map((u) => u.id),
       sound: CONFIG.sounds.dice,
     };
-
-    ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     return ChatMessage.create(chatData);
     // }
   }
@@ -1547,7 +1584,7 @@ export class alienrpgActor extends Actor {
       ChatMessage.create({
         speaker: { actor: actor.id },
         content: game.i18n.localize("ALIENRPG.RadiationReduced"),
-        // type: CONST.CHAT_MESSAGE_STYLES.OTHER,
+        rollMode: game.settings.get("core", "rollMode"),
       });
     }
   }
@@ -1584,10 +1621,13 @@ export class alienrpgActor extends Actor {
       });
     }
     await actor.removeCondition("panicked");
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     ChatMessage.create({
       speaker: { actor: actor.id },
       content: "Panic is over",
-      // type: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      rollMode: game.settings.get("core", "rollMode"),
     });
     itemDel = actor.items.getName(agilityModName);
     if (itemDel) {
@@ -1602,6 +1642,182 @@ export class alienrpgActor extends Actor {
     // await actor.update({ 'system.general.panic.value': 1 });
     await actor.addCondition("panicked");
     return;
+  }
+
+  async consumablesCheck(actor, consUme, label, tItem, dataset, supplyModifier) {
+    // If it's a power roll it will have an item number so test if it's zero
+    // If this is a power roll get the exact id of the item to process
+    const item = actor.items.get(tItem);
+
+    const r1Data = 0;
+    let r2Data = 0;
+    if (!supplyModifier) {
+      supplyModifier = 0;
+    }
+    if (dataset.spbutt === "ammo") {
+      r2Data = item.system.attributes.rounds.value + supplyModifier;
+      // this.update({ "system.attributes.rounds.value": itemData.attributes.rounds.value - 1 })
+    } else {
+      r2Data = actor.system.consumables[`${consUme}`].value + supplyModifier;
+    }
+
+    const reRoll = true;
+    // let hostile = actor.system.type;
+    let blind = false;
+    if (actor.token?.disposition === -1) {
+      blind = true;
+    }
+    if (r2Data <= 0) {
+      return ui.notifications.warn(game.i18n.localize("ALIENRPG.NoSupplys"));
+    }
+    await yze.yzeRoll("supply", blind, reRoll, label, r1Data, game.i18n.localize("ALIENRPG.Black"), r2Data, game.i18n.localize("ALIENRPG.Yellow"), actor.id);
+    if (game.alienrpg.rollArr.r2One) {
+      getItems(actor, consUme, tItem);
+    }
+
+    async function getItems(aActor, aconsUme, atItem) {
+      let bRoll = game.alienrpg.rollArr.r2One;
+      let tNum = 0;
+      let pValue = "";
+      let pItem = "";
+      let iConsUme = "";
+      let field = `system.attributes.${aconsUme}.value`;
+      const aField = `system.consumables.${aconsUme}.value`;
+
+      switch (aconsUme) {
+        case "power":
+          pItem = aActor.items.get(atItem);
+          pValue = pItem.system.attributes.power.value ?? 0;
+          field = "system.attributes.power.value";
+          if (pValue - game.alienrpg.rollArr.r2One <= "0") {
+            await pItem.update({ [field]: "0" });
+            await aActor.update({
+              "system.consumables.power.value": aActor.system.consumables.power.value - pValue,
+            });
+          } else {
+            await pItem.update({
+              [field]: pValue - game.alienrpg.rollArr.r2One,
+            });
+            await aActor.update({
+              "system.consumables.power.value": aActor.system.consumables.power.value - game.alienrpg.rollArr.r2One,
+            });
+          }
+          break;
+        case "ammo":
+          pItem = aActor.items.get(atItem);
+          pValue = pItem.system.attributes.rounds.value ?? 0;
+          field = "system.attributes.rounds.value";
+          if (pValue - game.alienrpg.rollArr.r2One <= "0") {
+            await pItem.update({ [field]: "0" });
+            await aActor.update({
+              "system.consumables.rounds.value": aActor.system.consumables.rounds.value - pValue,
+            });
+          } else {
+            await pItem.update({
+              [field]: pValue - game.alienrpg.rollArr.r2One,
+            });
+            await aActor.update({
+              "system.consumables.rounds.value": aActor.system.consumables.rounds.value - game.alienrpg.rollArr.r2One,
+            });
+          }
+          break;
+        case "air": {
+          iConsUme = "airsupply";
+          field = `system.attributes.${iConsUme}.value`;
+          break;
+        }
+        default:
+          iConsUme = aconsUme;
+          break;
+      } // while (bRoll > 0) {
+      for (const key in aActor.items.contents) {
+        if (bRoll <= 0) {
+          break;
+        }
+
+        if (aActor.items.contents[key].type === "item" && aActor.items.contents[key].system.header.active) {
+          if (Object.hasOwn(aActor.items.contents, key) && bRoll > 0) {
+            const element = aActor.items.contents[key];
+            if (element.system.attributes[iConsUme].value) {
+              const mitem = aActor.items.get(element.id);
+              const iVal = element.system.attributes[iConsUme].value;
+              if (iVal - bRoll < 0) {
+                tNum = iVal;
+                // bRoll -= iVal;
+              } else {
+                tNum = bRoll;
+              }
+              await mitem.update({
+                [field]: element.system.attributes[iConsUme].value - tNum,
+              });
+            }
+          }
+          bRoll -= tNum;
+        }
+
+        if (aActor.items.contents[key].type === "armor" && aconsUme === "air" && aActor.items.contents[key].system.header.active) {
+          if (Object.hasOwn(aActor.items.contents, key) && bRoll > 0) {
+            const element = aActor.items.contents[key];
+            if (element.system.attributes[iConsUme].value) {
+              const mitem = aActor.items.get(element.id);
+              const iVal = element.system.attributes[iConsUme].value;
+              if (iVal - bRoll < 0) {
+                tNum = iVal;
+                // bRoll -= iVal;
+              } else {
+                tNum = bRoll;
+              }
+              await mitem.update({
+                [field]: element.system.attributes[iConsUme].value - tNum,
+              });
+            }
+          }
+          bRoll -= tNum;
+        }
+      }
+      const cValue = aActor.getRollData().consumables[aconsUme];
+      if (cValue.value - tNum <= 0) {
+        await aActor.update({ [aField]: 0 });
+      } else {
+        await aActor.update({
+          [aField]: Number(`system.consumables.${aconsUme}.value` - tNum || 0),
+        });
+      }
+    }
+  }
+  async consumablesCheckMod(actor, consUme, label, tItem, dataset, supplyModifier) {
+    const config = CONFIG.ALIENRPG;
+    const content = await foundry.applications.handlebars.renderTemplate("systems/alienrpg/templates/dialog/roll-supplymod-dialog.hbs", actor, dataset.dataset);
+    let response = "";
+    const title = game.i18n.localize("ALIENRPG.DialTitle1") + " " + dataset.label + " " + game.i18n.localize("ALIENRPG.DialTitle2");
+    let modifier = 0;
+    response = await foundry.applications.api.DialogV2.wait({
+      window: { title: title },
+      content,
+      rejectClose: false,
+      buttons: [
+        {
+          label: "ALIENRPG.DialRoll",
+          callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object,
+        },
+        {
+          label: "ALIENRPG.DialCancel",
+          action: "cancel",
+        },
+      ],
+    });
+
+    if (!response || response === "cancel") return "cancelled";
+    if (response) {
+      if (!response.supplyMod) {
+        supplyMod = 0;
+      } else modifier = Number(response.supplyMod);
+      if (Number.isNaN(response.supplyMod)) modifier = 0;
+
+      supplyModifier = modifier;
+
+      this.consumablesCheck(actor, consUme, label, tItem, dataset, supplyModifier);
+    }
   }
   async rollCrit(actor, type, dataset, manCrit) {
     const config = CONFIG.ALIENRPG;
@@ -1629,6 +1845,8 @@ export class alienrpgActor extends Actor {
     let stamina = 0;
     let comtech = 0;
     let command = 0;
+    let blind = false;
+
     switch (type) {
       case "character":
         {
@@ -2003,6 +2221,7 @@ export class alienrpgActor extends Actor {
       content: html,
       other: game.users.contents.filter((u) => u.isGM).map((u) => u.id),
       sound: CONFIG.sounds.dice,
+      rollMode: game.settings.get("core", "rollMode"),
     };
 
     switch (type) {
@@ -2030,8 +2249,19 @@ export class alienrpgActor extends Actor {
       default:
         break;
     }
-
-    ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     return ChatMessage.create(chatData);
   }
   async rollCritMan(actor, type, dataset) {
@@ -2139,17 +2369,30 @@ export class alienrpgActor extends Actor {
   }
   async createChatMessage(message, actorID) {
     const config = CONFIG.ALIENRPG;
+    let blind = false;
     const chatData = {
       user: game.user.id,
       speaker: {
         actor: actorID,
       },
+      rollMode: game.settings.get("core", "rollMode"),
       content: new Handlebars.SafeString(message),
       other: game.users.contents.filter((u) => u.isGM).map((u) => u.id),
       sound: CONFIG.sounds.lock,
     };
-
-    ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
+    }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
     return ChatMessage.create(chatData);
   }
 
@@ -2313,6 +2556,7 @@ export class alienrpgActor extends Actor {
     let chatMessage = "";
     let customResults = "";
     let roll = "";
+    let blind = false;
     const targetTable = dataset.atttype;
     if (targetTable === "None") {
       logger.warn(game.i18n.localize("ALIENRPG.NoCharCrit"));
@@ -2337,16 +2581,25 @@ export class alienrpgActor extends Actor {
       speaker: ChatMessage.getSpeaker({
         actor: actor.id,
       }),
-      rolls: [customResults.roll],
       rollMode: game.settings.get("core", "rollMode"),
+      rolls: [customResults.roll],
       content: chatMessage,
       sound: CONFIG.sounds.dice,
     };
-    if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
-      chatData.whisper = ChatMessage.getWhisperRecipients("GM");
-    } else if (chatData.rollMode === "selfroll") {
-      chatData.whisper = [game.user];
+    if (game.release.generation < 14) {
+      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+      } else if (chatData.rollMode === "selfroll") {
+        chatData.whisper = [game.user];
+      } else if (blind) {
+        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        chatData.blind = true;
+      }
     }
+    if (game.release.generation >= 14) {
+      ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
+    }
+
     ChatMessage.create(chatData);
     return;
   }
@@ -2384,6 +2637,8 @@ export class alienrpgActor extends Actor {
     let r2Data = 0;
     const reRoll = true;
     const hostile = "creature";
+    let blind = false;
+
     if (dataset.dataset.roll !== 0) {
       if (dataset.dataset.spbutt === "armor" && r1Data < 1) {
         return;
@@ -2424,6 +2679,7 @@ export class alienrpgActor extends Actor {
       let chatMessage = "";
       chatMessage += "<h2>" + game.i18n.localize("ALIENRPG.AcidAttack") + "</h2>";
       chatMessage += "<h4><i>" + game.i18n.localize("ALIENRPG.AcidBlood") + "</i></h4>";
+
       const chatData = {
         user: game.user.id,
         speaker: ChatMessage.getSpeaker({
@@ -2432,10 +2688,18 @@ export class alienrpgActor extends Actor {
         rollMode: game.settings.get("core", "rollMode"),
         content: chatMessage,
       };
-      if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
-        chatData.whisper = ChatMessage.getWhisperRecipients("GM");
-      } else if (chatData.rollMode === "selfroll") {
-        chatData.whisper = [game.user];
+      if (game.release.generation < 14) {
+        if (["gmroll", "blindroll"].includes(chatData.rollMode)) {
+          chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+        } else if (chatData.rollMode === "selfroll") {
+          chatData.whisper = [game.user];
+        } else if (blind) {
+          chatData.whisper = ChatMessage.getWhisperRecipients("GM");
+          chatData.blind = true;
+        }
+      }
+      if (game.release.generation >= 14) {
+        ChatMessage.applyMode(chatData, game.settings.get("core", "rollMode"));
       }
       ChatMessage.create(chatData);
     }

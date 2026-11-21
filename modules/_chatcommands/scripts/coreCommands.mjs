@@ -8,6 +8,7 @@ export const registerCoreCommands = function () {
     const commands = game.chatCommands;
     registerMessageCommands(commands);
     registerRollCommands(commands);
+    registerMacroCommands(commands);
 }
 
 /**
@@ -19,29 +20,47 @@ function registerMessageCommands(commands) {
     commands.register({
         name: "/ic",
         module: "core",
-        icon: "<i class='fas fa-id-badge'></i>",
+        icon: "<i class='fas fa-comment'></i>",
         description: game.i18n.localize("_chatcommands.coreCommands.ic")
     });
     commands.register({
         name: "/ooc",
         module: "core",
-        icon: "<i class='fas fa-chalkboard-user'></i>",
+        icon: "<i class='fas fa-comment-dots'></i>",
         description: game.i18n.localize("_chatcommands.coreCommands.ooc")
     });
     commands.register({
         name: "/emote",
         module: "core",
         aliases: ["/em", "/me"],
-        icon: "<i class='fas fa-address-card'></i>",
+        icon: "<i class='fas fa-comment-medical'></i>",
         description: game.i18n.localize("_chatcommands.coreCommands.emote")
     });
     commands.register({
         name: "/whisper",
         module: "core",
         aliases: ["/w", "@"],
-        icon: "<i class='fas fa-message'></i>",
+        icon: "<i class='fas fa-envelope'></i>",
         description: game.i18n.localize("_chatcommands.coreCommands.whisper.description"),
         autocompleteCallback: game.modules.get("autocomplete-whisper")?.active ? () => [] : completeWhisper
+    });
+    commands.register({
+        name: "/gm",
+        module: "core",
+        icon: "<i class='fas fa-envelope'></i>",
+        description: game.i18n.localize("_chatcommands.coreCommands.gm")
+    });
+    commands.register({
+        name: "/players",
+        module: "core",
+        icon: "<i class='fas fa-envelope-open'></i>",
+        description: game.i18n.localize("_chatcommands.coreCommands.players")
+    });
+    commands.register({
+        name: "/reply",
+        module: "core",
+        icon: "<i class='fas fa-envelope-circle-check'></i>",
+        description: game.i18n.localize("_chatcommands.coreCommands.reply")
     });
 }
 
@@ -230,8 +249,8 @@ function completeDice(menu, alias, parameters) {
             commands.createInfoElement(game.i18n.localize("_chatcommands.coreCommands.roll.advancedInfo"))
         ];
         if (!recentRolls.length) return info;
-        info.push(commands.createInfoElement(`<hr><p class="notes">
-                ${game.i18n.localize("_chatcommands.coreCommands.roll.recent")}</p>`));
+        info.push(commands.createSeparatorElement());
+        info.push(commands.createInfoElement(`<p class="notes">${game.i18n.localize("_chatcommands.coreCommands.roll.recent")}</p>`));
     } else if (menu.maxEntries > 5) {
         info = [commands.createInfoElement(game.i18n.localize("_chatcommands.coreCommands.roll.simpleInfo"))];
     } else {
@@ -239,4 +258,68 @@ function completeDice(menu, alias, parameters) {
     }
 
     return info.concat(recentRolls);
+}
+
+/**
+ * Registers core commands for running macros.
+ * @param {ChatCommands} commands The game's chat command API instance.
+ * @private
+ */
+function registerMacroCommands(commands) {
+    commands.register({
+        name: "/macro",
+        module: "core",
+        aliases: ["/m"],
+        icon: "<i class='fas fa-code'></i>",
+        description: game.i18n.localize("_chatcommands.coreCommands.macro.description"),
+        autocompleteCallback: completeMacro,
+        closeOnComplete: false
+    });
+}
+
+/**
+ * Creates entries for completing macro names and parameter syntax.
+ * @param {string} alias The alias of the command.
+ * @param {string} parameters The parameters of the command.
+ * @returns {HTMLElement[]} The HTML elements containing available macros.
+ */
+function completeMacro(_menu, alias, parameters) {
+    const commands = game.chatCommands;
+    const macros = getAvailableMacros(parameters);
+
+    const entries = [commands.createInfoElement(game.i18n.localize("_chatcommands.coreCommands.macro.info"))];
+    if (!macros) {
+        return entries;
+    }
+
+    entries.push(commands.createSeparatorElement());
+    if (!macros.length) {
+        entries.push(commands.createInfoElement(`<p class="notes">${game.i18n.localize("_chatcommands.coreCommands.macro.none")}</p>`));
+        return entries;
+    }
+
+    entries.push(commands.createInfoElement(`<p class="notes">${game.i18n.localize("_chatcommands.coreCommands.macro.available")}</p>`));
+    const macroEntries = macros.map(m => commands.createCommandElement(alias + " " + m.name, m.name));
+    return entries.concat(macroEntries);
+}
+
+/**
+ * Retrieves macros matching the given parameters.
+ * @param {string} parameters The raw parameters of the command.
+ * @returns {Macro[]?} The matching macros or null when an exact match was found.
+ */
+function getAvailableMacros(parameters) {
+    parameters = parameters.trim();
+    const nameParts = parameters.toLowerCase().split(" ");
+
+    const result = [];
+    for (const macro of game.macros) {
+        if (!macro.isOwner) continue;
+        if (parameters.startsWith(macro.name)) return null;
+
+        const lcName = macro.name.toLowerCase();
+        if (nameParts.every(part => lcName.includes(part))) result.push(macro);
+    }
+
+    return result;
 }

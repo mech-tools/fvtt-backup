@@ -22,6 +22,9 @@
                 "gm": "Spielleiter",
                 "players": "Spieler"
             },
+            "gm": "Sendet eine private Nachricht an alle Spielleiter.",
+            "players": "Sendet eine private Nachricht an alle Spieler, die keine Spielleiter sind.",
+            "reply": "Beantwortet die letzte private Nachricht.",
             "roll": {
                 "basic": "Rollt ein paar Würfel.",
                 "gm": "Rollt ein paar Würfel, die nur dir und dem Spielleiter angezeigt werden.",
@@ -33,6 +36,12 @@
                 "modifierInfo": "Modifikatoren: Siehe <a href='https://foundryvtt.com/article/dice-modifiers/'>Dice Modifiers</a>.",
                 "advancedInfo": "Pools, Variablen & Funktionen: Siehe <a href='https://foundryvtt.com/article/dice-advanced/'>Advanced Dice</a>.",
                 "recent": "Zuletzt verwendet"
+            },
+            "macro": {
+                "description": "Führt ein Makro aus.",
+                "info": "Format: <span class='parameter'>Name</span> <span class='parameter'>Parameter</span>=<span class='parameter'>Wert</span>",
+                "available": "Verfügbare Makros",
+                "none": "Keine Makros verfügbar."
             }
         }
     }

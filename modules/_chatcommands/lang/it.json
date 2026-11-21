@@ -22,6 +22,9 @@
                 "gm": "Game Master",
                 "players": "Giocatori"
             },
+            "gm": "Send a private message to all gamemasters.",
+            "players": "Send a private message to all players that aren't gamemasters.",
+            "reply": "Reply to the most recent whisper.",
             "roll": {
                 "basic": "Tira dei dadi.",
                 "gm": "Tira dei dadi visibili solo a te e al Game Master.",
@@ -33,6 +36,12 @@
                 "modifierInfo": "Modificatori: Vedi <a href='https://foundryvtt.com/article/dice-modifiers/'>Modificatori dei dadi</a>.",
                 "advancedInfo": "Pool, variabili e funzioni: Vedi <a href='https://foundryvtt.com/article/dice-advanced/'>Dadi Avanzati</a>.",
                 "recent": "Usati di recente"
+            },
+            "macro": {
+                "description": "Execute a macro.",
+                "info": "Syntax: <span class='parameter'>Name</span> <span class='parameter'>Parameter</span>=<span class='parameter'>Value</span>",
+                "available": "Available macros",
+                "none": "No macros available."
             }
         }
     }

@@ -18,13 +18,21 @@
     </div>
 
     <div class="form-group">
-        <label>{{localize "statuscounter.config.durationType.name"}}</label>
+        <label>{{localize "statuscounter.config.durationUnit.name"}}</label>
         <div class="form-fields">
-            <select name="flags.statuscounter.config.durationType" data-dtype="Number">
-                {{selectOptions durationTypes selected=data.config.durationType}}
+            <select name="duration.units">
+                {{selectOptions durationUnits selected=durationUnit}}
             </select>
         </div>
-        <p class="hint">{{localize 'statuscounter.config.durationType.hint'}}</p>
+        <p class="hint">{{localize 'statuscounter.config.durationUnit.hint'}}</p>
+    </div>
+
+    <div class="form-group">
+        <label>{{localize "statuscounter.config.hideDuration.name"}}</label>
+        <div class="form-fields">
+            <input type="checkbox" name="flags.statuscounter.config.hideDuration" {{checked data.config.hideDuration}} />
+        </div>
+        <p class="hint">{{localize 'statuscounter.config.hideDuration.hint'}}</p>
     </div>
 
     <div class="form-group">

@@ -1,6 +1,7 @@
 const CONSTANTS = {
   MODULE_NAME: "sequencer",
   EFFECTS_FLAG_NAME: "effects",
+  MOTIONS_FLAG_NAME: "motions",
   SOUNDS_FLAG_NAME: "sounds",
   EFFECTS_LAYER: "sequencerEffects",
   DATABASE_NAME: "sequencerDatabase",
@@ -116,6 +117,8 @@ CONSTANTS.TOOLS = {
 };
 CONSTANTS.EFFECTS_FLAG = `flags.${CONSTANTS.MODULE_NAME}.${CONSTANTS.EFFECTS_FLAG_NAME}`;
 CONSTANTS.REMOVE_EFFECTS_FLAG = `flags.${CONSTANTS.MODULE_NAME}.-=${CONSTANTS.EFFECTS_FLAG_NAME}`;
+CONSTANTS.MOTIONS_FLAG = `flags.${CONSTANTS.MODULE_NAME}.${CONSTANTS.MOTIONS_FLAG_NAME}`;
+CONSTANTS.REMOVE_MOTIONS_FLAG = `flags.${CONSTANTS.MODULE_NAME}.-=${CONSTANTS.MOTIONS_FLAG_NAME}`;
 CONSTANTS.SOUNDS_FLAG = `flags.${CONSTANTS.MODULE_NAME}.${CONSTANTS.SOUNDS_FLAG_NAME}`;
 function registerEase(easeName, easeFunction, overwrite = false) {
   if (typeof easeName !== "string")
@@ -505,10 +508,10 @@ function throttled_custom_warning(inClassName, warning, delay = 1e4, notify = fa
     delete throttledWarnings[warning];
   }, delay);
 }
-function custom_error(inClassName, error) {
+function custom_error(inClassName, error, quietError = false) {
   inClassName = inClassName !== "Sequencer" ? "Sequencer | Module: " + inClassName : inClassName;
   error = `${inClassName} | ${error}`;
-  ui.notifications.error(error, { console: false });
+  if (!quietError) ui.notifications.error(error, { console: false });
   return new Error(error.replace("<br>", "\n"));
 }
 function user_can_do(inSetting) {
@@ -575,6 +578,95 @@ function parseColor(inColor) {
     hexadecimal: is_real_number(inColor) ? inColor.toString(16) : inColor,
     decimal: typeof inColor === "string" && inColor.startsWith("#") ? parseInt(inColor.slice(1), 16) : inColor
   };
+}
+function lerpColor(from, to, progress) {
+  const fromR = from >> 16 & 255;
+  const fromG = from >> 8 & 255;
+  const fromB = from & 255;
+  const toR = to >> 16 & 255;
+  const toG = to >> 8 & 255;
+  const toB = to & 255;
+  const r = Math.round(fromR + (toR - fromR) * progress);
+  const g = Math.round(fromG + (toG - fromG) * progress);
+  const b = Math.round(fromB + (toB - fromB) * progress);
+  return r << 16 | g << 8 | b;
+}
+function rgbIntToHsv(packed) {
+  const r = (packed >> 16 & 255) / 255;
+  const g = (packed >> 8 & 255) / 255;
+  const b = (packed & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const value = max;
+  const saturation = max === 0 ? 0 : delta / max;
+  let hue;
+  if (delta === 0) hue = NaN;
+  else if (max === r) hue = ((g - b) / delta + (g < b ? 6 : 0)) * 60;
+  else if (max === g) hue = ((b - r) / delta + 2) * 60;
+  else hue = ((r - g) / delta + 4) * 60;
+  return { h: hue, s: saturation, v: value };
+}
+function hsvToRgbInt({ h, s, v }) {
+  const safeHue = Number.isNaN(h) ? 0 : (h % 360 + 360) % 360;
+  const chroma = v * s;
+  const huePrime = safeHue / 60;
+  const x = chroma * (1 - Math.abs(huePrime % 2 - 1));
+  let rPrime;
+  let gPrime;
+  let bPrime;
+  if (huePrime < 1) {
+    rPrime = chroma;
+    gPrime = x;
+    bPrime = 0;
+  } else if (huePrime < 2) {
+    rPrime = x;
+    gPrime = chroma;
+    bPrime = 0;
+  } else if (huePrime < 3) {
+    rPrime = 0;
+    gPrime = chroma;
+    bPrime = x;
+  } else if (huePrime < 4) {
+    rPrime = 0;
+    gPrime = x;
+    bPrime = chroma;
+  } else if (huePrime < 5) {
+    rPrime = x;
+    gPrime = 0;
+    bPrime = chroma;
+  } else {
+    rPrime = chroma;
+    gPrime = 0;
+    bPrime = x;
+  }
+  const offset2 = v - chroma;
+  const r = Math.max(0, Math.min(255, Math.round((rPrime + offset2) * 255)));
+  const g = Math.max(0, Math.min(255, Math.round((gPrime + offset2) * 255)));
+  const b = Math.max(0, Math.min(255, Math.round((bPrime + offset2) * 255)));
+  return r << 16 | g << 8 | b;
+}
+function lerpColorHSV(from, to, progress) {
+  const fromHsv = rgbIntToHsv(from);
+  const toHsv = rgbIntToHsv(to);
+  const fromHueDefined = !Number.isNaN(fromHsv.h);
+  const toHueDefined = !Number.isNaN(toHsv.h);
+  let hue;
+  if (fromHueDefined && toHueDefined) {
+    let delta = toHsv.h - fromHsv.h;
+    if (delta > 180) delta -= 360;
+    else if (delta < -180) delta += 360;
+    hue = fromHsv.h + delta * progress;
+  } else if (fromHueDefined) {
+    hue = fromHsv.h;
+  } else if (toHueDefined) {
+    hue = toHsv.h;
+  } else {
+    hue = 0;
+  }
+  const saturation = fromHsv.s + (toHsv.s - fromHsv.s) * progress;
+  const value = fromHsv.v + (toHsv.v - fromHsv.v) * progress;
+  return hsvToRgbInt({ h: hue, s: saturation, v: value });
 }
 function getCanvasMouse() {
   return canvas?.app?.renderer?.events?.pointer ?? canvas?.app?.renderer?.plugins?.interaction?.pointer;
@@ -7016,7 +7108,7 @@ const SequencerDatabase = new Database();
 var root_1$8 = /* @__PURE__ */ from_html(`<a class="svelte-sequencer-uyryhb"><i></i></a>`);
 var root_3$4 = /* @__PURE__ */ from_html(`<a class="database-entry-button svelte-sequencer-uyryhb"><i></i></a>`);
 var root_2$6 = /* @__PURE__ */ from_html(`<!> <a class="database-entry-button svelte-sequencer-uyryhb"><i></i></a> <a class="database-entry-button svelte-sequencer-uyryhb"><i class="fas fa-play svelte-sequencer-uyryhb"></i></a>`, 1);
-var root$l = /* @__PURE__ */ from_html(`<div class="database-entry svelte-sequencer-uyryhb"><div class="database-entry-text-container svelte-sequencer-uyryhb"><!> <!> <div class="database-entry-text svelte-sequencer-uyryhb"><div class="database-entry-text-highlight svelte-sequencer-uyryhb"></div> </div></div></div>`);
+var root$m = /* @__PURE__ */ from_html(`<div class="database-entry svelte-sequencer-uyryhb"><div class="database-entry-text-container svelte-sequencer-uyryhb"><!> <!> <div class="database-entry-text svelte-sequencer-uyryhb"><div class="database-entry-text-highlight svelte-sequencer-uyryhb"></div> </div></div></div>`);
 function TreeViewEntry($$anchor, $$props) {
   push($$props, false);
   const $searchRegex = () => store_get(searchRegex, "$searchRegex", $$stores);
@@ -7032,7 +7124,7 @@ function TreeViewEntry($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init();
-  var div = root$l();
+  var div = root$m();
   var div_1 = child(div);
   var node = child(div_1);
   {
@@ -7133,10 +7225,10 @@ function TreeViewEntry($$anchor, $$props) {
   pop();
   $$cleanup();
 }
-var root$k = /* @__PURE__ */ from_html(`<div style="margin-bottom: 0.3rem;"></div>`);
+var root$l = /* @__PURE__ */ from_html(`<div style="margin-bottom: 0.3rem;"></div>`);
 function TreeViewSeparator($$anchor, $$props) {
   prop($$props, "data", 8);
-  var div = root$k();
+  var div = root$l();
   append($$anchor, div);
 }
 const viewSize = 320;
@@ -7481,7 +7573,7 @@ function recurseTree(tree, path = "", depth = 0) {
     return leaf;
   });
 }
-var root$j = /* @__PURE__ */ from_html(`<div class="database-entry svelte-sequencer-1yjg93f"><button type="button" class="btn_play svelte-sequencer-1yjg93f"><i class="fas fa-play svelte-sequencer-1yjg93f"></i></button> <button type="button" class="btn_copy_filepath svelte-sequencer-1yjg93f"><i></i></button> <button type="button" class="btn_copy_databasepath svelte-sequencer-1yjg93f"><i></i></button> <div class="database-entry-text svelte-sequencer-1yjg93f"><div class="database-entry-text-highlight svelte-sequencer-1yjg93f"></div> </div></div>`);
+var root$k = /* @__PURE__ */ from_html(`<div class="database-entry svelte-sequencer-1yjg93f"><button type="button" class="btn_play svelte-sequencer-1yjg93f"><i class="fas fa-play svelte-sequencer-1yjg93f"></i></button> <button type="button" class="btn_copy_filepath svelte-sequencer-1yjg93f"><i></i></button> <button type="button" class="btn_copy_databasepath svelte-sequencer-1yjg93f"><i></i></button> <div class="database-entry-text svelte-sequencer-1yjg93f"><div class="database-entry-text-highlight svelte-sequencer-1yjg93f"></div> </div></div>`);
 function DatabaseEntry($$anchor, $$props) {
   push($$props, false);
   const $searchRegex = () => store_get(searchRegex, "$searchRegex", $$stores);
@@ -7498,7 +7590,7 @@ function DatabaseEntry($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init();
-  var div = root$j();
+  var div = root$k();
   var button = child(div);
   var button_1 = sibling(button, 2);
   var i = child(button_1);
@@ -7801,7 +7893,7 @@ class Virtual {
 function isBrowser() {
   return typeof document !== "undefined";
 }
-var root$i = /* @__PURE__ */ from_html(`<div class="virtual-scroll-item"><!></div>`);
+var root$j = /* @__PURE__ */ from_html(`<div class="virtual-scroll-item"><!></div>`);
 function Item($$anchor, $$props) {
   push($$props, false);
   let horizontal = prop($$props, "horizontal", 8, false);
@@ -7832,7 +7924,7 @@ function Item($$anchor, $$props) {
     dispatch("resize", { id: uniqueKey(), size, type: type() });
   }
   init();
-  var div = root$i();
+  var div = root$j();
   var node = child(div);
   slot(node, $$props, "default", {});
   bind_this(div, ($$value) => set(itemDiv, $$value), () => get(itemDiv));
@@ -8121,7 +8213,7 @@ var $$_import_databaseStore = reactive_import(() => databaseStore);
 var root_1$6 = /* @__PURE__ */ from_html(`<option> </option>`);
 var root_2$5 = /* @__PURE__ */ from_html(`<div class="sequencer-database-entries svelte-sequencer-19800lr"><!></div>`);
 var root_4$1 = /* @__PURE__ */ from_html(`<div class="sequencer-database-entries-tree svelte-sequencer-19800lr"><!></div>`);
-var root$h = /* @__PURE__ */ from_html(`<div class="sequencer-database-content svelte-sequencer-19800lr"><div class="sequencer-database-header svelte-sequencer-19800lr"><select name="pack-select" class="svelte-sequencer-19800lr"><option> </option><!></select> <select name="file-select" class="svelte-sequencer-19800lr"><option> </option><option> </option><option> </option></select> <input class="ml-2 svelte-sequencer-19800lr" type="text"/> <input class="ml-2" id="database-all-ranges" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="database-all-ranges"> </label> <input class="ml-2" id="include-sub-lists" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="include-sub-lists"> </label> <input class="ml-2" id="treeview" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="treeview"> </label></div> <div class="sequencer-database-entries-container svelte-sequencer-19800lr"><!> <div class="sequencer-database-player-container svelte-sequencer-19800lr"><div class="sequencer-database-player-content svelte-sequencer-19800lr"><video autoplay="" class="database-player svelte-sequencer-19800lr" crossorigin="anonymous" height="335" loop="" preload="" width="335"></video> <img class="database-image hidden svelte-sequencer-19800lr"/> <audio controls="" autoplay="" class="database-audio hidden svelte-sequencer-19800lr"><source type="audio"/></audio></div> <div class="sequencer-database-metadata-footer svelte-sequencer-19800lr"><!></div></div></div></div>`, 2);
+var root$i = /* @__PURE__ */ from_html(`<div class="sequencer-database-content svelte-sequencer-19800lr"><div class="sequencer-database-header svelte-sequencer-19800lr"><select name="pack-select" class="svelte-sequencer-19800lr"><option> </option><!></select> <select name="file-select" class="svelte-sequencer-19800lr"><option> </option><option> </option><option> </option></select> <input class="ml-2 svelte-sequencer-19800lr" type="text"/> <input class="ml-2" id="database-all-ranges" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="database-all-ranges"> </label> <input class="ml-2" id="include-sub-lists" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="include-sub-lists"> </label> <input class="ml-2" id="treeview" type="checkbox"/> <label class="all-ranges-label svelte-sequencer-19800lr" for="treeview"> </label></div> <div class="sequencer-database-entries-container svelte-sequencer-19800lr"><!> <div class="sequencer-database-player-container svelte-sequencer-19800lr"><div class="sequencer-database-player-content svelte-sequencer-19800lr"><video autoplay="" class="database-player svelte-sequencer-19800lr" crossorigin="anonymous" height="335" loop="" preload="" width="335"></video> <img class="database-image hidden svelte-sequencer-19800lr"/> <audio controls="" autoplay="" class="database-audio hidden svelte-sequencer-19800lr"><source type="audio"/></audio></div> <div class="sequencer-database-metadata-footer svelte-sequencer-19800lr"><!></div></div></div></div>`, 2);
 function Database_shell($$anchor, $$props) {
   push($$props, false);
   const $listView = () => store_get(listView, "$listView", $$stores);
@@ -8187,7 +8279,7 @@ function Database_shell($$anchor, $$props) {
   );
   legacy_pre_effect_reset();
   init();
-  var div = root$h();
+  var div = root$i();
   var div_1 = child(div);
   var select = child(div_1);
   var option = child(select);
@@ -8444,7 +8536,7 @@ class DatabaseViewerApp extends SvelteApplicationMixin(foundry.applications.api.
   root = Database_shell;
 }
 var root_1$5 = /* @__PURE__ */ from_html(`<p></p> <button type="button" class="w-100 open-module-settings"><i class="fas fa-plug"></i> <!></button>`, 1);
-var root$g = /* @__PURE__ */ from_html(`<div class="howto-container svelte-sequencer-1gfsmnk"><p></p> <p></p> <!> <p></p> <p></p> <ol><li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong></li></ol></div>`);
+var root$h = /* @__PURE__ */ from_html(`<div class="howto-container svelte-sequencer-1gfsmnk"><p></p> <p></p> <!> <p></p> <p></p> <ol><li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong><br/> <!></li> <li class="svelte-sequencer-1gfsmnk"><strong></strong></li></ol></div>`);
 function HowTo($$anchor, $$props) {
   push($$props, false);
   let localize = game.i18n.localize.bind(game.i18n);
@@ -8464,7 +8556,7 @@ function HowTo($$anchor, $$props) {
     focusElement.parentNode.parentNode.style.transition = "none";
   }
   init();
-  var div = root$g();
+  var div = root$h();
   var p = child(div);
   html$1(p, () => localize("SEQUENCER.HowTo.Welcome"), true);
   var p_1 = sibling(p, 2);
@@ -8519,7 +8611,7 @@ function HowTo($$anchor, $$props) {
 var root_2$4 = /* @__PURE__ */ from_html(`<div style="border-right: 1px solid rgba(0,0,0,0.5); margin: 0 10px;"></div>`);
 var root_3$3 = /* @__PURE__ */ from_html(`<i></i>`);
 var root_1$4 = /* @__PURE__ */ from_html(`<!> <div data-tab="rest"><!> </div>`, 1);
-var root$f = /* @__PURE__ */ from_html(`<nav class="tabs svelte-sequencer-123fyp" data-group="primary"></nav>`);
+var root$g = /* @__PURE__ */ from_html(`<nav class="tabs svelte-sequencer-123fyp" data-group="primary"></nav>`);
 function Tabs($$anchor, $$props) {
   const $$sanitized_props = legacy_rest_props($$props, ["children", "$$slots", "$$events", "$$legacy"]);
   push($$props, false);
@@ -8529,7 +8621,7 @@ function Tabs($$anchor, $$props) {
   let underscore = prop($$props, "underscore", 8, false);
   let separateElements = prop($$props, "separateElements", 8, false);
   init();
-  var nav = root$f();
+  var nav = root$g();
   each(
     nav,
     7,
@@ -8586,6 +8678,7 @@ function Tabs($$anchor, $$props) {
 const SequenceManager = {
   VisibleEffects: writable({}),
   RunningSounds: writable({}),
+  RunningMotions: writable({}),
   RunningSequences: writable({})
 };
 SequenceManager.VisibleEffects.get = (id) => {
@@ -8627,6 +8720,27 @@ SequenceManager.RunningSounds.values = () => {
 SequenceManager.RunningSounds.keys = () => {
   return Object.keys(get$1(SequenceManager.RunningSounds));
 };
+SequenceManager.RunningMotions.get = (id) => {
+  return get$1(SequenceManager.RunningMotions)[id];
+};
+SequenceManager.RunningMotions.add = (id, data) => {
+  SequenceManager.RunningMotions.update((motions) => {
+    motions[id] = data;
+    return motions;
+  });
+};
+SequenceManager.RunningMotions.delete = (id) => {
+  SequenceManager.RunningMotions.update((motions) => {
+    delete motions[id];
+    return motions;
+  });
+};
+SequenceManager.RunningMotions.values = () => {
+  return Object.values(get$1(SequenceManager.RunningMotions));
+};
+SequenceManager.RunningMotions.keys = () => {
+  return Object.keys(get$1(SequenceManager.RunningMotions));
+};
 SequenceManager.RunningSequences.get = (id) => {
   return get$1(SequenceManager.RunningSequences)[id];
 };
@@ -8662,6 +8776,21 @@ SequenceManager.RunningSequences.stopAll = () => {
 };
 SequenceManager.RunningSequences.values = () => {
   return Object.values(get$1(SequenceManager.RunningSequences));
+};
+let viewerOpenCount = 0;
+let pruneTimer = null;
+SequenceManager.RunningSequences.openViewer = () => {
+  viewerOpenCount++;
+};
+SequenceManager.RunningSequences.closeViewer = () => {
+  viewerOpenCount = Math.max(0, viewerOpenCount - 1);
+};
+SequenceManager.RunningSequences.startPruneTimer = () => {
+  if (pruneTimer !== null) return;
+  pruneTimer = setInterval(() => {
+    if (viewerOpenCount > 0) return;
+    SequenceManager.RunningSequences.clearFinishedSequences();
+  }, 1e4);
 };
 class ColorMatrixFilter extends globalThis.PIXI.ColorMatrixFilter {
   /**
@@ -9005,7 +9134,7 @@ class MaskFilter extends foundry.canvas.rendering.filters.AbstractBaseFilter {
     );
     const renderer = filterManager.renderer;
     for (const mask of this.masks) {
-      if (mask?.obj?.destroyed) continue;
+      if (!mask || mask.destroyed || mask.obj?.destroyed) continue;
       const renderable = mask.renderable;
       mask.renderable = true;
       mask.render(renderer);
@@ -9277,7 +9406,9 @@ const SequencerAnimationEngine = {
 const flagManager = {
   flagAddBuffer: /* @__PURE__ */ new Map(),
   flagRemoveBuffer: /* @__PURE__ */ new Map(),
-  _latestFlagVersion: false,
+  _latestEffectFlagVersion: false,
+  _latestSoundFlagVersion: false,
+  _latestMotionFlagVersion: false,
   _databaseId: null,
   get database() {
     if (this._databaseId) {
@@ -9323,57 +9454,32 @@ const flagManager = {
   getDatabaseFlags() {
     return {
       effects: this._getDatabaseData(CONSTANTS.EFFECTS_FLAG),
+      motions: this._getDatabaseData(CONSTANTS.MOTIONS_FLAG),
       sounds: this._getDatabaseData(CONSTANTS.SOUNDS_FLAG)
     };
   },
-  get latestFlagVersion() {
-    if (!this._latestFlagVersion) {
-      const versions = Object.keys(this.effectMigrations);
+  _latestFlagVersion(key, migrations2) {
+    if (!this[key]) {
+      const versions = Object.keys(migrations2);
       versions.sort((a, b) => {
         return foundry.utils.isNewerVersion(a, b) ? -1 : 1;
       });
-      this._latestFlagVersion = versions[0];
+      if (versions.length) {
+        this[key] = versions[0];
+      } else {
+        this[key] = "1.0.0";
+      }
     }
-    return this._latestFlagVersion;
+    return this[key];
   },
-  /**
-   * Sanitizes the effect data, accounting for changes to the structure in previous versions
-   *
-   * @param inDocument
-   * @returns {array}
-   */
-  getEffectFlags(inDocument) {
-    if (!inDocument?.uuid) return [];
-    let effects = this.getDatabaseFlags().effects[inDocument.uuid] ?? [];
-    if (!effects?.length) return [];
-    effects = foundry.utils.deepClone(effects);
-    const changes = [];
-    for (let [effectId, effectData] of effects) {
-      let effectVersion = effectData?.flagVersion ?? "1.0.0";
-      let changesAdded = false;
-      if (effectData._id !== effectId) {
-        changesAdded = true;
-        effectData._id = effectId;
-        changes.push(effectData);
-        debug(
-          `Fixed effect with broken ID ${effectId}`
-        );
-      }
-      if (effectData.flagVersion === this.latestFlagVersion) continue;
-      for (let [version, migration] of Object.entries(this.effectMigrations)) {
-        if (!foundry.utils.isNewerVersion(version, effectVersion)) continue;
-        effectData = migration(inDocument, effectData);
-      }
-      debug(
-        `Migrated effect with ID ${effectId} from version ${effectVersion} to version ${this.latestFlagVersion}`
-      );
-      effectData.flagVersion = this.latestFlagVersion;
-      if (!changesAdded) changes.push(effectData);
-    }
-    if (changes.length) {
-      flagManager.addFlags(inDocument.uuid, { effects: changes });
-    }
-    return effects;
+  get latestEffectFlagVersion() {
+    return this._latestFlagVersion("_latestEffectFlagVersion", this.effectMigrations);
+  },
+  get latestSoundFlagVersion() {
+    return this._latestFlagVersion("_latestSoundFlagVersion", this.soundMigrations);
+  },
+  get latestMotionFlagVersion() {
+    return this._latestFlagVersion("_latestMotionFlagVersion", this.motionMigrations);
   },
   effectMigrations: {
     "2.0.0": (inDocument, effectData) => {
@@ -9512,20 +9618,64 @@ const flagManager = {
       return effectData;
     }
   },
+  soundMigrations: {},
+  motionMigrations: {},
+  /**
+   * Sanitizes the effect data, accounting for changes to the structure in previous versions
+   *
+   * @param inDocument
+   * @returns {array}
+   */
+  getEffectFlags(inDocument) {
+    if (!inDocument?.uuid) return [];
+    let effects = this.getDatabaseFlags().effects[inDocument.uuid] ?? [];
+    if (!effects?.length) return [];
+    effects = foundry.utils.deepClone(effects);
+    const changes = [];
+    for (let [effectId, effectData] of effects) {
+      let effectVersion = effectData?.flagVersion ?? "1.0.0";
+      let changesAdded = false;
+      if (effectData._id !== effectId) {
+        changesAdded = true;
+        effectData._id = effectId;
+        changes.push(effectData);
+        debug(
+          `Fixed effect with broken ID ${effectId}`
+        );
+      }
+      if (effectData.flagVersion === this.latestEffectFlagVersion) continue;
+      for (let [version, migration] of Object.entries(this.effectMigrations)) {
+        if (!foundry.utils.isNewerVersion(version, effectVersion)) continue;
+        effectData = migration(inDocument, effectData);
+      }
+      debug(
+        `Migrated effect with ID ${effectId} from version ${effectVersion} to version ${this.latestEffectFlagVersion}`
+      );
+      effectData.flagVersion = this.latestEffectFlagVersion;
+      if (!changesAdded) changes.push(effectData);
+    }
+    if (changes.length) {
+      flagManager.addFlags(inDocument.uuid, { effects: changes });
+    }
+    return effects;
+  },
   /**
    * Adds effects and/or sounds to a given document
    *
    * @param inObjectUUID
    * @param effects
+   * @param motions
    * @param sounds
    */
-  addFlags: (inObjectUUID, { effects = [], sounds = [] } = {}) => {
+  addFlags: (inObjectUUID, { effects = [], motions = [], sounds = [] } = {}) => {
     if (!Array.isArray(effects)) effects = [effects];
     if (!Array.isArray(sounds)) sounds = [sounds];
+    if (!Array.isArray(motions)) motions = [motions];
     sequencerSocket.executeAsMainUser(
       SOCKET_HANDLERS.ADD_FLAGS,
       inObjectUUID,
       effects,
+      motions,
       sounds
     );
   },
@@ -9535,40 +9685,71 @@ const flagManager = {
    * @param inObjectUUID
    * @param effects
    * @param removeAllEffects
+   * @param motions
+   * @param removeAllMotions
    * @param sounds
    * @param removeAllSounds
    */
-  removeFlags: (inObjectUUID, { effects = [], removeAllEffects = false, sounds = [], removeAllSounds = false } = []) => {
+  removeFlags: (inObjectUUID, {
+    effects = [],
+    removeAllEffects = false,
+    motions = [],
+    removeAllMotions = false,
+    sounds = [],
+    removeAllSounds = false
+  } = {}) => {
     if (!Array.isArray(effects)) effects = [effects];
+    if (!Array.isArray(motions)) motions = [motions];
     if (!Array.isArray(sounds)) sounds = [sounds];
     sequencerSocket.executeAsMainUser(
       SOCKET_HANDLERS.REMOVE_FLAGS,
       inObjectUUID,
-      { effects, removeAllEffects, sounds, removeAllSounds }
+      {
+        effects,
+        removeAllEffects,
+        motions,
+        removeAllMotions,
+        sounds,
+        removeAllSounds
+      }
     );
   },
-  _addFlags: (inObjectUUID, effects, sounds) => {
+  _addFlags: (inObjectUUID, effects, motions, sounds) => {
     if (!Array.isArray(effects)) effects = [effects];
+    if (!Array.isArray(motions)) motions = [motions];
     if (!Array.isArray(sounds)) sounds = [sounds];
     let flagsToSet = flagManager.flagAddBuffer.get(inObjectUUID) ?? {
       effects: [],
+      motions: [],
       sounds: []
     };
     flagsToSet.effects.push(...effects);
+    flagsToSet.motions.push(...motions);
     flagsToSet.sounds.push(...sounds);
     flagManager.flagAddBuffer.set(inObjectUUID, flagsToSet);
     flagManager.updateFlags();
   },
-  _removeFlags: (inObjectUUID, { effects = [], removeAllEffects = false, sounds = [], removeAllSounds = false }) => {
+  _removeFlags: (inObjectUUID, {
+    effects = [],
+    removeAllEffects = false,
+    motions = [],
+    removeAllMotions = false,
+    sounds = [],
+    removeAllSounds = false
+  } = {}) => {
     if (effects && !Array.isArray(effects)) effects = [effects];
+    if (motions && !Array.isArray(motions)) motions = [motions];
     if (sounds && !Array.isArray(sounds)) sounds = [sounds];
     let flagsToSet = flagManager.flagRemoveBuffer.get(inObjectUUID) ?? {
       effects: [],
+      motions: [],
       sounds: [],
       removeAllEffects,
+      removeAllMotions,
       removeAllSounds
     };
     if (effects) flagsToSet.effects.push(...effects);
+    if (motions) flagsToSet.motions.push(...motions);
     if (sounds) flagsToSet.sounds.push(...sounds);
     flagManager.flagRemoveBuffer.set(inObjectUUID, flagsToSet);
     flagManager.updateFlags();
@@ -9590,22 +9771,31 @@ const flagManager = {
     flagsToAdd = new Map(flagsToAdd);
     flagsToRemove = new Map(flagsToRemove);
     const effectUpdate = {};
+    const motionUpdate = {};
     const soundUpdate = {};
     const allEffectFlags = flagManager.getDatabaseFlags().effects;
+    const allMotionFlags = flagManager.getDatabaseFlags().motions;
     const allSoundFlags = flagManager.getDatabaseFlags().sounds;
     for (let objectUUID of objects) {
       let object = fromUuidSync(objectUUID);
       if (!object) {
         forceDeletionKeyWrapper(effectUpdate, "-=" + objectUUID.replaceAll(".", "-"));
+        forceDeletionKeyWrapper(motionUpdate, "-=" + objectUUID.replaceAll(".", "-"));
         forceDeletionKeyWrapper(soundUpdate, "-=" + objectUUID.replaceAll(".", "-"));
         continue;
       }
       const isLinkedToken = object instanceof TokenDocument && object.actorLink;
       const isLinkedActor = object instanceof Actor && object.prototypeToken.actorLink;
-      let toAdd = flagsToAdd.get(objectUUID) ?? { effects: [], sounds: [] };
+      let toAdd = flagsToAdd.get(objectUUID) ?? {
+        effects: [],
+        motions: [],
+        sounds: []
+      };
       let toRemove = flagsToRemove.get(objectUUID) ?? {
         effects: [],
         removeAllEffects: false,
+        motions: [],
+        removeAllMotions: false,
         sounds: [],
         removeAllSounds: false
       };
@@ -9619,8 +9809,13 @@ const flagManager = {
         origExistingSoundFlags = origExistingSoundFlags.concat(allSoundFlags[object?.actor?.uuid] ?? []);
       }
       const existingSoundFlags = new Map(origExistingSoundFlags);
+      const origExistingMotionFlags = allMotionFlags[object.uuid] ?? [];
+      const existingMotionFlags = new Map(origExistingMotionFlags);
       if (toRemove?.removeAllEffects) {
         toRemove.effects = Array.from(existingEffectFlags).map((entry) => entry[0]);
+      }
+      if (toRemove?.removeAllMotions) {
+        toRemove.motions = Array.from(existingMotionFlags).map((entry) => entry[0]);
       }
       if (toRemove?.removeAllSounds) {
         toRemove.sounds = Array.from(existingSoundFlags).map((entry) => entry[0]);
@@ -9631,6 +9826,13 @@ const flagManager = {
           if (!effect2) continue;
         }
         existingEffectFlags.set(effect2._id, effect2);
+      }
+      for (let motion of toAdd.motions) {
+        if (typeof motion === "string") {
+          motion = existingMotionFlags.get(motion);
+          if (!motion) continue;
+        }
+        existingMotionFlags.set(motion._id, motion);
       }
       for (let sound of toAdd.sounds) {
         if (typeof sound === "string") {
@@ -9653,8 +9855,16 @@ const flagManager = {
         }
         existingSoundFlags.delete(sound._id);
       }
+      for (let motion of toRemove.motions) {
+        if (typeof motion === "string") {
+          motion = existingMotionFlags.get(motion);
+          if (!motion) continue;
+        }
+        existingMotionFlags.delete(motion._id);
+      }
       let effectFlagsToSet = Array.from(existingEffectFlags);
       let soundFlagsToSet = Array.from(existingSoundFlags);
+      let motionFlagsToSet = Array.from(existingMotionFlags);
       let actorEffectFlags = [];
       let actorSoundFlags = [];
       let actor = object?.actor ?? object;
@@ -9683,6 +9893,11 @@ const flagManager = {
       } else {
         forceDeletionKeyWrapper(soundUpdate, "-=" + objectSanitizedUuid);
       }
+      if (motionFlagsToSet.length) {
+        motionUpdate[objectSanitizedUuid] = motionFlagsToSet;
+      } else {
+        forceDeletionKeyWrapper(motionUpdate, "-=" + objectSanitizedUuid);
+      }
       if (actor instanceof foundry.documents.Actor) {
         let actorSanitizedUuid = actor.uuid.replaceAll(".", "-");
         if (actorEffectFlags.length) {
@@ -9699,10 +9914,41 @@ const flagManager = {
     }
     await database.update({
       [CONSTANTS.EFFECTS_FLAG]: effectUpdate,
+      [CONSTANTS.MOTIONS_FLAG]: motionUpdate,
       [CONSTANTS.SOUNDS_FLAG]: soundUpdate
     });
   }, 250),
-  soundMigrations: {},
+  /**
+   * Returns the persistent-motion flags stored on the given document,
+   * running them through any registered motion migrations.
+   *
+   * @param inDocument
+   * @returns {array}
+   */
+  getMotionFlags(inDocument) {
+    if (!inDocument?.uuid) return [];
+    let motions = this.getDatabaseFlags().motions[inDocument.uuid] ?? [];
+    if (!motions?.length) return [];
+    motions = foundry.utils.deepClone(motions);
+    const changes = [];
+    for (let [motionId, motionData] of motions) {
+      let motionVersion = motionData?.flagVersion ?? "1.0.0";
+      if (motionData.flagVersion === this.latestMotionFlagVersion) continue;
+      for (let [version, migration] of Object.entries(this.motionMigrations)) {
+        if (!foundry.utils.isNewerVersion(version, motionVersion)) continue;
+        motionData = migration(inDocument, motionData);
+      }
+      debug(
+        `Migrated motion with ID ${motionId} from version ${motionVersion} to version ${this.latestMotionFlagVersion}`
+      );
+      motionData.flagVersion = this.latestMotionFlagVersion;
+      changes.push(motionData);
+    }
+    if (changes.length) {
+      flagManager.addFlags(inDocument.uuid, { motions: changes });
+    }
+    return motions;
+  },
   /**
    * Sanitizes the sound data, accounting for changes to the structure in previous versions
    *
@@ -9717,15 +9963,15 @@ const flagManager = {
     const changes = [];
     for (let [soundId, soundData] of sounds) {
       let soundVersion = soundData?.flagVersion ?? "1.0.0";
-      if (soundData.flagVersion === this.latestFlagVersion) continue;
+      if (soundData.flagVersion === this.latestSoundFlagVersion) continue;
       for (let [version, migration] of Object.entries(this.soundMigrations)) {
         if (!foundry.utils.isNewerVersion(version, soundVersion)) continue;
         soundData = migration(inDocument, soundData);
       }
       debug(
-        `Migrated sound with ID ${soundId} from version ${soundVersion} to version ${this.latestFlagVersion}`
+        `Migrated sound with ID ${soundId} from version ${soundVersion} to version ${this.latestSoundFlagVersion}`
       );
-      soundData.flagVersion = this.latestFlagVersion;
+      soundData.flagVersion = this.latestSoundFlagVersion;
       changes.push(soundData);
     }
     if (changes.length) {
@@ -10210,7 +10456,7 @@ class SequencerSound {
   get sourcePosition() {
     if (this.data.attachTo?.active) {
       if (!this.isSourceDestroyed) {
-        let position = get_object_position(this.source);
+        let position = get_object_position(this.source, { ignoreMotion: this.data.ignoreSourceMotion });
         let offset2 = getOffsetFromData(this.data, { type: "source", twister: this.twister });
         let elevation2 = this.data.attachTo.bindElevation ? position.elevation ?? 0 : 0;
         this._sourcePosition = {
@@ -10655,7 +10901,9 @@ class SequencerSoundManager {
           });
         }
       } else if (doc) {
-        docSoundsMap[uuid] = sounds;
+        if (doc.parent?.id === canvas.scene.id) {
+          docSoundsMap[uuid] = sounds;
+        }
       } else {
         soundsToRemove[uuid] = sounds;
       }
@@ -11358,6 +11606,898 @@ const SequencerPreloader = {
     });
   }
 };
+const PROPERTY_NAMES = ["x", "y", "rotation", "scale", "alpha", "tint"];
+function lerp(from, to, progress) {
+  return from + (to - from) * progress;
+}
+function resolveAttachedTo(track, motion) {
+  const placeable = fromUuidSync(track.attachToUuid)?.object ?? null;
+  if (!placeable) return null;
+  const pos = get_object_position(placeable, {
+    exact: true,
+    ignoreMotion: track.attachIgnoreMotion
+  });
+  const documentValue = track.attachAxis === "y" ? pos?.y : pos?.x;
+  if (typeof documentValue !== "number") return null;
+  const offset2 = track.attachAxis === "y" ? motion.meshOriginOffset.y : motion.meshOriginOffset.x;
+  return documentValue + offset2;
+}
+function resolveTowardsComponent(track, motion) {
+  const target = fromUuidSync(track.towardsUuid)?.object ?? null;
+  const mover = fromUuidSync(motion.uuid)?.object ?? null;
+  if (!target || !mover) return track.lastTowardsComponent ?? 0;
+  const targetPosition = get_object_position(target, {
+    ignoreMotion: track.towardsIgnoreMotion
+  });
+  const moverPosition = get_object_position(mover, {
+    ignoreMotion: true
+  });
+  if (typeof targetPosition?.x !== "number" || typeof targetPosition?.y !== "number" || typeof moverPosition?.x !== "number" || typeof moverPosition?.y !== "number") {
+    return track.lastTowardsComponent ?? 0;
+  }
+  const angle = Math.atan2(
+    targetPosition.y - moverPosition.y,
+    targetPosition.x - moverPosition.x
+  );
+  const component2 = track.towardsAxis === "y" ? Math.sin(angle) : Math.cos(angle);
+  track.lastTowardsComponent = component2;
+  return component2;
+}
+function sampleFrames(frames, elapsed, lerpFn = lerp) {
+  if (elapsed < 0) return null;
+  let cumulative = 0;
+  for (let index2 = 1; index2 < frames.length; index2++) {
+    const segmentDuration = frames[index2].segmentDuration;
+    if (elapsed < cumulative + segmentDuration) {
+      const segmentProgress = (elapsed - cumulative) / segmentDuration;
+      const easeFunction = easeFunctions[frames[index2].segmentEase] ?? easeFunctions.linear;
+      const easedProgress = easeFunction(segmentProgress);
+      return lerpFn(frames[index2 - 1].v, frames[index2].v, easedProgress);
+    }
+    cumulative += segmentDuration;
+  }
+  return null;
+}
+function sampleTrack(track, motion, now) {
+  if (motion.done) return null;
+  const lerpFn = track.lerpFn ?? lerp;
+  const elapsed = now - track.startTime - (track.delay ?? 0);
+  if (elapsed < 0) return null;
+  if (track.form === "single") {
+    let effectiveTo = track.to;
+    if (track.attached) {
+      const liveTo = resolveAttachedTo(track, motion);
+      if (liveTo !== null) {
+        effectiveTo = liveTo;
+      } else {
+        const offset2 = track.attachAxis === "y" ? motion.meshOriginOffset.y : motion.meshOriginOffset.x;
+        effectiveTo = track.to + offset2;
+      }
+    }
+    const returnFromValue = track.interruptedFrom ?? track.attachedOutwardValue ?? effectiveTo;
+    if (elapsed < track.duration && motion.returnTriggeredAt === void 0) {
+      const easeFunction = easeFunctions[track.ease] ?? easeFunctions.linear;
+      const progress = easeFunction(elapsed / track.duration);
+      if (track.attached) track.attachedOutwardValue = effectiveTo;
+      return lerpFn(track.from, effectiveTo, progress);
+    }
+    if (motion.returnTriggeredAt !== void 0) {
+      if (!track.return) return null;
+      const returnElapsed = now - motion.returnTriggeredAt;
+      const returnDuration = motion.settleOverride ?? track.returnDuration;
+      if (returnElapsed < returnDuration) {
+        const easeOutFunction = easeFunctions[track.easeOut] ?? easeFunctions.linear;
+        const returnProgress = easeOutFunction(returnElapsed / returnDuration);
+        return lerpFn(returnFromValue, track.from, returnProgress);
+      }
+      return null;
+    }
+    if (motion.persistUntilUpdate || motion.persist) {
+      if (track.attached) track.attachedOutwardValue = effectiveTo;
+      return effectiveTo;
+    }
+    if (track.return) {
+      if (elapsed < track.duration + track.returnDuration) {
+        const easeOutFunction = easeFunctions[track.easeOut] ?? easeFunctions.linear;
+        const returnElapsed = elapsed - track.duration;
+        const returnProgress = easeOutFunction(returnElapsed / track.returnDuration);
+        return lerpFn(returnFromValue, track.from, returnProgress);
+      }
+      return null;
+    }
+    return null;
+  }
+  const outwardDuration = track.outwardDuration;
+  const lastFrame = track.frames[track.frames.length - 1];
+  const firstFrame = track.frames[0];
+  if (motion.returnTriggeredAt !== void 0) {
+    const returnElapsed = now - motion.returnTriggeredAt;
+    const returnDuration = motion.settleOverride ?? track.returnDuration;
+    if (track.returnFrames) {
+      return sampleFrames(track.effectiveReturnFrames, returnElapsed, lerpFn);
+    }
+    if (track.defaultReturn) {
+      if (returnElapsed >= returnDuration) return null;
+      const easeFunction = easeFunctions[track.defaultReturnEase] ?? easeFunctions.linear;
+      const progress = easeFunction(returnElapsed / returnDuration);
+      return lerpFn(lastFrame.v, firstFrame.v, progress);
+    }
+    return null;
+  }
+  if (elapsed < outwardDuration) {
+    return sampleFrames(track.frames, elapsed, lerpFn);
+  }
+  if (motion.persistUntilUpdate || motion.persist) {
+    return lastFrame.v;
+  }
+  if (track.returnFrames) {
+    const returnElapsed = elapsed - outwardDuration;
+    return sampleFrames(track.effectiveReturnFrames, returnElapsed, lerpFn);
+  }
+  if (track.defaultReturn) {
+    const returnElapsed = elapsed - outwardDuration;
+    if (returnElapsed >= track.returnDuration) return null;
+    const easeFunction = easeFunctions[track.defaultReturnEase] ?? easeFunctions.linear;
+    const progress = easeFunction(returnElapsed / track.returnDuration);
+    return lerpFn(lastFrame.v, firstFrame.v, progress);
+  }
+  return null;
+}
+function motionHasReturningTracks(motion) {
+  for (const propertyName of PROPERTY_NAMES) {
+    const tracks = motion.tracks[propertyName];
+    if (!tracks) continue;
+    for (const track of tracks) {
+      if (track.form === "single" && track.return) return true;
+      if (track.form === "keyframe" && (track.returnFrames || track.defaultReturn)) return true;
+    }
+  }
+  return false;
+}
+const MOTION_REGISTRY = /* @__PURE__ */ new Map();
+class Motion {
+  constructor(config, restState, meshOriginOffset) {
+    this._id = config._id;
+    this.sequenceId = config.sequenceId ?? null;
+    this.name = config.name ?? null;
+    this.persist = !!config.persist;
+    this.persistUntilUpdate = !!config.persistUntilUpdate;
+    this.zIndex = config.zIndex ?? null;
+    this.done = false;
+    this.returnTriggeredAt = void 0;
+    this.settleOverride = void 0;
+    this.actualCreationTime = Date.now();
+    this.creationTimeDelta = this.actualCreationTime - config.creationTimestamp;
+    this.startTime = performance.now();
+    this.meshOriginOffset = meshOriginOffset;
+    this.uuid = config.uuid;
+    this.finished = new Promise((resolve) => {
+      this._resolveFinished = resolve;
+    });
+    this.oscillate = config.oscillate ?? [];
+    this.noise = (config.noise ?? []).map((noise, noiseIndex) => ({
+      ...noise,
+      waveform: buildNoiseWaveform(
+        noise,
+        createMersenneTwister(config.creationTimestamp + noiseIndex)
+      )
+    }));
+    this.tracks = {
+      x: [],
+      y: [],
+      rotation: [],
+      scale: [],
+      alpha: [],
+      tint: []
+    };
+    for (const propertyName of PROPERTY_NAMES) {
+      const sourceTracks = config.tracks?.[propertyName] ?? [];
+      for (const sourceTrack of sourceTracks) {
+        this.tracks[propertyName].push(
+          this.#buildTrack(sourceTrack, propertyName, restState, meshOriginOffset)
+        );
+      }
+    }
+  }
+  /**
+   * Build a runtime track from the section's TrackConfig: clone, fill in
+   * `startTime`, for additive scale tracks convert the signed scale
+   * changes into multipliers of the rest scale, and for absolute
+   * position/rotation tracks resolve `from` to the rest state and convert
+   * document-space targets to mesh-space via `meshOriginOffset`.
+   */
+  #buildTrack(sourceTrack, propertyName, restState, meshOriginOffset) {
+    const track = { ...sourceTrack, startTime: this.startTime - this.creationTimeDelta };
+    if (propertyName === "tint") {
+      track.lerpFn = track.colorSpace === "hsv" ? lerpColorHSV : lerpColor;
+    }
+    if (propertyName === "scale" && track.scaleAdditive) {
+      const restScale = Math.abs(
+        track.scaleAxis === "y" ? restState.documentScaleY : restState.documentScaleX
+      ) || 1;
+      const toMultiplier = (delta) => Math.max(0, (restScale + delta) / restScale);
+      if (track.form === "single") {
+        track.to = toMultiplier(track.to);
+      } else {
+        track.frames = track.frames.map((frame) => ({
+          ...frame,
+          v: toMultiplier(frame.v)
+        }));
+        if (track.returnFrames) {
+          track.returnFrames = track.returnFrames.map((frame) => ({
+            ...frame,
+            v: toMultiplier(frame.v)
+          }));
+        }
+      }
+    }
+    if ((propertyName === "x" || propertyName === "y") && track.gridUnits) {
+      const gridSize = canvas?.grid?.size ?? 1;
+      if (track.form === "single") {
+        track.to = track.to * gridSize;
+      } else {
+        track.frames = track.frames.map((frame) => ({
+          ...frame,
+          v: frame.v * gridSize
+        }));
+        if (track.returnFrames) {
+          track.returnFrames = track.returnFrames.map((frame) => ({
+            ...frame,
+            v: frame.v * gridSize
+          }));
+        }
+      }
+    }
+    if (!track.absolute) {
+      this.#finalizeKeyframeTrack(track);
+      return track;
+    }
+    if (propertyName === "x") {
+      track.from = restState.x;
+      if (track.form === "single") {
+        if (!track.attached) track.to = track.to + meshOriginOffset.x;
+      } else {
+        track.frames = track.frames.map((frame) => ({
+          ...frame,
+          v: frame.v + meshOriginOffset.x
+        }));
+        if (track.returnFrames) {
+          track.returnFrames = track.returnFrames.map((frame) => ({
+            ...frame,
+            v: frame.v + meshOriginOffset.x
+          }));
+        }
+      }
+    } else if (propertyName === "y") {
+      track.from = restState.y;
+      if (track.form === "single") {
+        if (!track.attached) track.to = track.to + meshOriginOffset.y;
+      } else {
+        track.frames = track.frames.map((frame) => ({
+          ...frame,
+          v: frame.v + meshOriginOffset.y
+        }));
+        if (track.returnFrames) {
+          track.returnFrames = track.returnFrames.map((frame) => ({
+            ...frame,
+            v: frame.v + meshOriginOffset.y
+          }));
+        }
+      }
+    } else if (propertyName === "rotation") {
+      track.from = restState.angle;
+    } else if (propertyName === "alpha") {
+      track.from = restState.alpha;
+    } else if (propertyName === "tint") {
+      track.from = restState.tint;
+    }
+    this.#finalizeKeyframeTrack(track);
+    return track;
+  }
+  /**
+   * Precompute the per-frame invariants of a keyframe-form track once its
+   * frames are in their final values: the summed outward duration and the
+   * return-frame list prefixed with the last outward frame. `sampleTrack`
+   * reads these instead of recomputing them every frame.
+   */
+  #finalizeKeyframeTrack(track) {
+    if (track.form !== "keyframe") return;
+    track.outwardDuration = track.frames.reduce(
+      (sum, frame) => sum + frame.segmentDuration,
+      0
+    );
+    if (track.returnFrames) {
+      track.effectiveReturnFrames = [
+        track.frames[track.frames.length - 1],
+        ...track.returnFrames
+      ];
+    }
+  }
+  sampleAt(now) {
+    if (this.done) return null;
+    let deltaX = 0;
+    let deltaY = 0;
+    let deltaAngle = 0;
+    let deltaAlpha = 0;
+    let scaleMultiplierX = 1;
+    let scaleMultiplierY = 1;
+    let alphaMultiplier = 1;
+    let tintR = 1;
+    let tintG = 1;
+    let tintB = 1;
+    let anyAlive = false;
+    const pendingIsAlive = this.returnTriggeredAt === void 0;
+    for (const propertyName of PROPERTY_NAMES) {
+      for (const track of this.tracks[propertyName]) {
+        if (now - track.startTime - (track.delay ?? 0) < 0) {
+          if (pendingIsAlive) anyAlive = true;
+          continue;
+        }
+        const sample = sampleTrack(track, this, now);
+        if (sample === null) continue;
+        anyAlive = true;
+        switch (propertyName) {
+          case "x": {
+            const contributionX = track.towardsUuid ? sample * resolveTowardsComponent(track, this) : sample;
+            deltaX += track.absolute ? contributionX - track.from : contributionX;
+            break;
+          }
+          case "y": {
+            const contributionY = track.towardsUuid ? sample * resolveTowardsComponent(track, this) : sample;
+            deltaY += track.absolute ? contributionY - track.from : contributionY;
+            break;
+          }
+          case "rotation":
+            deltaAngle += track.absolute ? sample - track.from : sample;
+            break;
+          case "scale":
+            if (track.scaleAxis === "y") scaleMultiplierY *= sample;
+            else scaleMultiplierX *= sample;
+            break;
+          case "alpha":
+            deltaAlpha += track.absolute ? sample - track.from : sample;
+            break;
+          case "tint": {
+            const sR = sample >> 16 & 255;
+            const sG = sample >> 8 & 255;
+            const sB = sample & 255;
+            const fR = track.from >> 16 & 255;
+            const fG = track.from >> 8 & 255;
+            const fB = track.from & 255;
+            tintR *= fR === 0 ? 1 : sR / fR;
+            tintG *= fG === 0 ? 1 : sG / fG;
+            tintB *= fB === 0 ? 1 : sB / fB;
+            break;
+          }
+        }
+      }
+    }
+    for (const oscillate of this.oscillate) {
+      if (now - this.startTime - (oscillate.delay ?? 0) + this.creationTimeDelta < 0) {
+        if (pendingIsAlive) anyAlive = true;
+        continue;
+      }
+      const oscillateSample = sampleOscillation(oscillate, this, now);
+      if (oscillateSample === null) continue;
+      anyAlive = true;
+      deltaX += oscillateSample.deltaX;
+      deltaY += oscillateSample.deltaY;
+      deltaAngle += oscillateSample.deltaAngle;
+      scaleMultiplierX *= oscillateSample.scaleMultiplier;
+      scaleMultiplierY *= oscillateSample.scaleMultiplier;
+      alphaMultiplier *= oscillateSample.alphaMultiplier;
+    }
+    for (const noise of this.noise) {
+      if (now - this.startTime - (noise.delay ?? 0) + this.creationTimeDelta < 0) {
+        if (pendingIsAlive) anyAlive = true;
+        continue;
+      }
+      const noiseSample = sampleNoise(noise, this, now);
+      if (noiseSample === null) continue;
+      anyAlive = true;
+      deltaX += noiseSample.deltaX;
+      deltaY += noiseSample.deltaY;
+      deltaAngle += noiseSample.deltaAngle;
+    }
+    if (this.zIndex !== null && (this.persist || this.persistUntilUpdate) && this.returnTriggeredAt === void 0) {
+      anyAlive = true;
+    }
+    if (!anyAlive) return null;
+    return {
+      deltaX,
+      deltaY,
+      deltaAngle,
+      deltaAlpha,
+      scaleMultiplierX,
+      scaleMultiplierY,
+      alphaMultiplier,
+      tintR,
+      tintG,
+      tintB
+    };
+  }
+  triggerReturn(settleOverride) {
+    if (this.returnTriggeredAt !== void 0) return;
+    this.returnTriggeredAt = performance.now();
+    this.settleOverride = settleOverride;
+    for (const propertyName of PROPERTY_NAMES) {
+      for (const track of this.tracks[propertyName]) {
+        if (track.form !== "single") continue;
+        const elapsed = this.returnTriggeredAt - track.startTime - (track.delay ?? 0);
+        if (elapsed >= 0 && elapsed < track.duration) {
+          const easeFunction = easeFunctions[track.ease] ?? easeFunctions.linear;
+          const progress = easeFunction(elapsed / track.duration);
+          const lerpFn = track.lerpFn ?? lerp;
+          let snapshotTo = track.to;
+          if (track.attached) {
+            const liveTo = resolveAttachedTo(track, this);
+            if (liveTo !== null) {
+              snapshotTo = liveTo;
+            } else {
+              const offset2 = track.attachAxis === "y" ? this.meshOriginOffset.y : this.meshOriginOffset.x;
+              snapshotTo = track.to + offset2;
+            }
+          }
+          track.interruptedFrom = lerpFn(track.from, snapshotTo, progress);
+        }
+      }
+    }
+  }
+  markDone() {
+    this.done = true;
+  }
+  /**
+   * Resolve the `finished` promise the section is awaiting. Called from
+   * every aggregator path that removes this motion from its set, so a
+   * `.waitUntilFinished()` on a persistent motion knows when to release
+   * the rest of the sequence.
+   */
+  _finish() {
+    this._resolveFinished();
+    SequenceManager.RunningMotions.delete(this._id);
+  }
+  /**
+   * Removes this motion's persisted flag, if it was persisted. Called
+   * from every Motion end path in PlaceableMotionAggregator so the flag
+   * does not survive natural completion, explicit endMotions, or scene
+   * teardown. Non-persistent motions skip this safely because their
+   * flag was never written.
+   */
+  _removeFlag(uuid) {
+    if (!this.persist && !this.persistUntilUpdate) return;
+    flagManager.removeFlags(uuid, { motions: [this._id] });
+  }
+}
+class PlaceableMotionAggregator {
+  constructor(uuid, placeable, target) {
+    this.uuid = uuid;
+    this.placeable = placeable;
+    this.target = target;
+    this.motions = /* @__PURE__ */ new Set();
+    this.restState = {
+      x: target.position.x,
+      y: target.position.y,
+      angle: target.angle,
+      scaleX: target.scale.x,
+      scaleY: target.scale.y,
+      alpha: target.alpha,
+      tint: target.tint ?? 16777215,
+      sort: target.sort ?? 0
+    };
+    const documentTexture = placeable.document.texture;
+    this.restState.documentScaleX = documentTexture?.scaleX ?? 1;
+    this.restState.documentScaleY = documentTexture?.scaleY ?? 1;
+    const documentRestState = getDocumentRestState(placeable);
+    this.lastDocumentState = {
+      x: documentRestState.x,
+      y: documentRestState.y,
+      rotation: documentRestState.rotation
+    };
+    this.meshOriginOffset = {
+      x: this.restState.x - this.lastDocumentState.x,
+      y: this.restState.y - this.lastDocumentState.y
+    };
+    this.cache = {
+      deltaX: 0,
+      deltaY: 0,
+      deltaAngle: 0,
+      deltaAlpha: 0,
+      scaleMultiplierX: 1,
+      scaleMultiplierY: 1,
+      alphaMultiplier: 1,
+      tintR: 1,
+      tintG: 1,
+      tintB: 1
+    };
+    this.tick = this.tick.bind(this);
+    this.tornDown = false;
+  }
+  addMotion(motion) {
+    this.motions.add(motion);
+  }
+  tick() {
+    if (this.tornDown) return;
+    try {
+      const placeable = fromUuidSync(this.uuid)?.object ?? null;
+      const target = placeable ? getMotionTarget(placeable) : null;
+      if (!target || target.destroyed) {
+        this.teardown(false);
+        return;
+      }
+      this.placeable = placeable;
+      this.target = target;
+      const documentRestState = getDocumentRestState(placeable);
+      const documentChangedX = documentRestState.x !== this.lastDocumentState.x;
+      const documentChangedY = documentRestState.y !== this.lastDocumentState.y;
+      const documentChangedRotation = documentRestState.rotation !== this.lastDocumentState.rotation;
+      if (documentChangedX || documentChangedY || documentChangedRotation) {
+        for (const motion of this.motions) {
+          if (motion.persistUntilUpdate) motion.markDone();
+        }
+        let deltaRestX = 0;
+        let deltaRestY = 0;
+        let deltaRestAngle = 0;
+        if (documentChangedX) {
+          deltaRestX = target.position.x - this.restState.x;
+          this.restState.x = target.position.x;
+          this.lastDocumentState.x = documentRestState.x;
+        }
+        if (documentChangedY) {
+          deltaRestY = target.position.y - this.restState.y;
+          this.restState.y = target.position.y;
+          this.lastDocumentState.y = documentRestState.y;
+        }
+        if (documentChangedRotation) {
+          deltaRestAngle = target.angle - this.restState.angle;
+          this.restState.angle = target.angle;
+          this.lastDocumentState.rotation = documentRestState.rotation;
+        }
+        for (const motion of this.motions) {
+          if (motion.done) continue;
+          for (const propertyName of PROPERTY_NAMES) {
+            for (const track of motion.tracks[propertyName]) {
+              if (!track.absolute) continue;
+              let axisDelta;
+              if (propertyName === "x") axisDelta = deltaRestX;
+              else if (propertyName === "y") axisDelta = deltaRestY;
+              else if (propertyName === "rotation") axisDelta = deltaRestAngle;
+              else continue;
+              if (axisDelta === 0) continue;
+              track.from += axisDelta;
+              if (track.form === "single") {
+                if (!track.attached) track.to += axisDelta;
+                if (track.interruptedFrom !== void 0) {
+                  track.interruptedFrom += axisDelta;
+                }
+                if (track.attachedOutwardValue !== void 0) {
+                  track.attachedOutwardValue += axisDelta;
+                }
+              } else {
+                for (const frame of track.frames) frame.v += axisDelta;
+                if (track.returnFrames) {
+                  for (const frame of track.returnFrames) frame.v += axisDelta;
+                }
+              }
+            }
+          }
+        }
+      }
+      const now = performance.now();
+      let deltaX = 0;
+      let deltaY = 0;
+      let deltaAngle = 0;
+      let deltaAlpha = 0;
+      let scaleMultiplierX = 1;
+      let scaleMultiplierY = 1;
+      let alphaMultiplier = 1;
+      let tintR = 1;
+      let tintG = 1;
+      let tintB = 1;
+      let sortOverride = null;
+      for (const motion of [...this.motions]) {
+        const sample = motion.sampleAt(now);
+        if (sample === null) {
+          this.motions.delete(motion);
+          motion._finish();
+          motion._removeFlag(this.uuid);
+          continue;
+        }
+        if (motion.zIndex !== null) sortOverride = motion.zIndex;
+        deltaX += sample.deltaX;
+        deltaY += sample.deltaY;
+        deltaAngle += sample.deltaAngle;
+        deltaAlpha += sample.deltaAlpha;
+        scaleMultiplierX *= sample.scaleMultiplierX;
+        scaleMultiplierY *= sample.scaleMultiplierY;
+        alphaMultiplier *= sample.alphaMultiplier;
+        tintR *= sample.tintR;
+        tintG *= sample.tintG;
+        tintB *= sample.tintB;
+      }
+      this.cache.deltaX = deltaX;
+      this.cache.deltaY = deltaY;
+      this.cache.deltaAngle = deltaAngle;
+      this.cache.deltaAlpha = deltaAlpha;
+      this.cache.scaleMultiplierX = scaleMultiplierX;
+      this.cache.scaleMultiplierY = scaleMultiplierY;
+      this.cache.alphaMultiplier = alphaMultiplier;
+      this.cache.tintR = tintR;
+      this.cache.tintG = tintG;
+      this.cache.tintB = tintB;
+      if (this.motions.size === 0) {
+        this.teardown(true);
+        return;
+      }
+      target.position.set(
+        this.restState.x + deltaX,
+        this.restState.y + deltaY
+      );
+      target.angle = this.restState.angle + deltaAngle;
+      if (scaleMultiplierX !== 1 || scaleMultiplierY !== 1) {
+        target.scale.set(
+          this.restState.scaleX * scaleMultiplierX,
+          this.restState.scaleY * scaleMultiplierY
+        );
+      }
+      if (deltaAlpha !== 0 || alphaMultiplier !== 1) {
+        const composedAlpha = (this.restState.alpha + deltaAlpha) * alphaMultiplier;
+        target.alpha = Math.max(0, Math.min(1, composedAlpha));
+      }
+      if (tintR !== 1 || tintG !== 1 || tintB !== 1) {
+        const restR = this.restState.tint >> 16 & 255;
+        const restG = this.restState.tint >> 8 & 255;
+        const restB = this.restState.tint & 255;
+        const finalR = Math.max(0, Math.min(255, Math.round(restR * tintR)));
+        const finalG = Math.max(0, Math.min(255, Math.round(restG * tintG)));
+        const finalB = Math.max(0, Math.min(255, Math.round(restB * tintB)));
+        target.tint = finalR << 16 | finalG << 8 | finalB;
+      }
+      if (sortOverride !== null && target.sort !== sortOverride) {
+        target.sort = sortOverride;
+        if (target.parent) target.parent.sortDirty = true;
+      }
+    } catch (error) {
+      console.error("Sequencer | motion aggregator threw; removing handler", error);
+      this.teardown(false);
+    }
+  }
+  teardown(triggerRefresh) {
+    if (this.tornDown) return;
+    this.tornDown = true;
+    canvas.app?.ticker?.remove(this.tick);
+    MOTION_REGISTRY.delete(this.uuid);
+    for (const motion of this.motions) {
+      motion._finish();
+    }
+    this.motions.clear();
+    if (!triggerRefresh) return;
+    const placeable = this.placeable;
+    const target = this.target;
+    if (!placeable || placeable._destroyed || !target || target.destroyed) return;
+    if (placeable.renderFlags) {
+      placeable.renderFlags.set({
+        refreshPosition: true,
+        refreshRotation: true
+      });
+    }
+    target.scale.set(this.restState.scaleX, this.restState.scaleY);
+    target.alpha = this.restState.alpha;
+    target.tint = this.restState.tint;
+    if (target.sort !== this.restState.sort) {
+      target.sort = this.restState.sort;
+      if (target.parent) target.parent.sortDirty = true;
+    }
+  }
+}
+class SequencerMotionManager {
+  static registerHooks() {
+    Hooks.on("canvasTearDown", () => {
+      for (const aggregator of [...MOTION_REGISTRY.values()]) {
+        aggregator.teardown(false);
+      }
+      MOTION_REGISTRY.clear();
+    });
+  }
+  /**
+   * Reads persisted motion flags from the journal and replays each
+   * motion locally via _startMotion. Called on canvasReady after the
+   * scene's documents have finished loading. Stale flags (the target
+   * placeable no longer exists) are removed.
+   */
+  static async initializePersistentMotions() {
+    SequencerMotionManager.tearDownPersistentMotions();
+    const allMotionFlags = flagManager.getDatabaseFlags().motions;
+    const motionsToRemove = {};
+    for (const [uuid, motions] of Object.entries(allMotionFlags)) {
+      const doc = fromUuidSync(uuid);
+      if (!doc) {
+        motionsToRemove[uuid] = motions;
+        continue;
+      }
+      if (doc.parent?.id && doc.parent.id !== canvas.scene?.id) continue;
+      for (const [, motionData] of flagManager.getMotionFlags(doc)) {
+        SequencerMotionManager._startMotion(motionData);
+      }
+    }
+    for (const [uuid, motions] of Object.entries(motionsToRemove)) {
+      flagManager.removeFlags(uuid, {
+        motions: motions.map(([id]) => id),
+        removeAllMotions: true
+      });
+    }
+  }
+  /**
+   * Tears down all in-memory motion aggregators without touching flags.
+   * Called from the canvasTearDown hook. Mirrors
+   * SequencerEffectManager.tearDownPersistentEffects.
+   */
+  static tearDownPersistentMotions() {
+    for (const aggregator of [...MOTION_REGISTRY.values()]) {
+      aggregator.teardown(false);
+    }
+    MOTION_REGISTRY.clear();
+  }
+  /**
+   * Start a motion. `data` is the serializable payload built by
+   * MotionSection. Returns `{ duration, finished }`: `duration` is the
+   * outward (+ return) span the section uses for its non-persistent wait;
+   * `finished` is a promise that resolves when the motion is removed
+   * from the aggregator. The section awaits `finished` for persistent
+   * motions so `.waitUntilFinished()` releases when the motion actually
+   * ends (matching the effect-section convention).
+   */
+  static startMotion(data, push2 = true) {
+    if (push2) {
+      sequencerSocket.executeForOthers(SOCKET_HANDLERS.START_MOTION, data);
+      if (data.persist || data.persistUntilUpdate) {
+        flagManager.addFlags(data.uuid, { motions: data });
+      }
+    }
+    return SequencerMotionManager._startMotion(data);
+  }
+  static _startMotion(data) {
+    const noop2 = { duration: 0, finished: Promise.resolve() };
+    if (game.user.viewedScene !== data.sceneId) return noop2;
+    if (Array.isArray(data.users) && data.users.length && !data.users.includes(game.userId)) return noop2;
+    const document2 = fromUuidSync(data.uuid);
+    const placeable = document2?.object ?? null;
+    if (!placeable) return noop2;
+    const target = getMotionTarget(placeable);
+    if (!target) return noop2;
+    let aggregator = MOTION_REGISTRY.get(data.uuid);
+    if (!aggregator) {
+      aggregator = new PlaceableMotionAggregator(data.uuid, placeable, target);
+      MOTION_REGISTRY.set(data.uuid, aggregator);
+      canvas.app.ticker.add(aggregator.tick, void 0, PIXI.UPDATE_PRIORITY.NORMAL + 1);
+    }
+    const motion = new Motion(data, aggregator.restState, aggregator.meshOriginOffset);
+    aggregator.addMotion(motion);
+    SequenceManager.RunningMotions.add(motion._id, { id: motion._id, data });
+    return { duration: data.overallDuration ?? 0, finished: motion.finished };
+  }
+  /**
+   * End motions matching the given target and filter. Mirrors
+   * `SequencerEffectManager.endEffects` in shape: user-facing arguments in,
+   * normalized internal data out, then dispatch through the socket.
+   *
+   * Two calling forms are accepted:
+   *   - Positional: `endMotions(target, options)` where `target` is a
+   *     placeable, document, or uuid string.
+   *   - Single options object: `endMotions({ object, name, sequenceId,
+   *     settle, sceneId })`, where `object` (or `target`) is the
+   *     placeable / document / uuid string.
+   *
+   * The unscoped "end every motion on the scene" path has exactly one
+   * entry point: a `null`/omitted first argument (used by `endAllMotions`).
+   * A non-null first argument that resolves to neither a target nor a
+   * recognized options object throws, rather than silently ending every
+   * motion.
+   *
+   * @param {object|string|null} target  A placeable, document, uuid string,
+   *   an options object, or `null` to match every aggregator.
+   * @param {object} [options]           Optional filter (ignored when the
+   *   first argument is itself an options object):
+   *   - `sequenceId`: only end motions from this sequence.
+   *   - `name`: only end motions whose `.name()` matches.
+   *   - `settle`: override the configured returnDuration for the wind-down.
+   *   - `sceneId`: defaults to the viewer's current scene.
+   * @param {boolean} [push=true]        Whether to broadcast to other clients.
+   */
+  static endMotions(target, options = {}, push2 = true) {
+    const extractUuid = (candidate) => {
+      if (typeof candidate === "string") return candidate;
+      return candidate?.uuid ?? candidate?.document?.uuid ?? null;
+    };
+    let uuid = null;
+    let resolvedOptions = options;
+    if (target === null || target === void 0) ;
+    else if (typeof target === "string") {
+      uuid = target;
+    } else if (target?.uuid !== void 0 || target?.document !== void 0) {
+      uuid = extractUuid(target);
+      if (uuid === null) {
+        throw custom_error(
+          "Sequencer",
+          "MotionManager | endMotions | could not resolve a uuid from the given target"
+        );
+      }
+    } else if (typeof target === "object" && ("object" in target || "target" in target || "name" in target || "sequenceId" in target)) {
+      resolvedOptions = target;
+      const bagTarget = target.object ?? target.target ?? null;
+      if (bagTarget !== null && bagTarget !== void 0) {
+        uuid = extractUuid(bagTarget);
+        if (uuid === null) {
+          throw custom_error(
+            "Sequencer",
+            "MotionManager | endMotions | the options object's `object`/`target` did not resolve to a uuid"
+          );
+        }
+      }
+    } else {
+      throw custom_error(
+        "Sequencer",
+        "MotionManager | endMotions | no target specified; pass a placeable, document, uuid string, an options object, or null to end all motions"
+      );
+    }
+    const data = {
+      sceneId: resolvedOptions.sceneId ?? game.user.viewedScene,
+      uuid,
+      sequenceId: resolvedOptions.sequenceId ?? null,
+      name: resolvedOptions.name ?? null,
+      settle: resolvedOptions.settle ?? 0
+    };
+    if (push2) {
+      sequencerSocket.executeForOthers(SOCKET_HANDLERS.END_MOTION, data);
+    }
+    return SequencerMotionManager._endMotions(data);
+  }
+  /** Shorthand for `endMotions(null, options, push)`. Matches every uuid. */
+  static endAllMotions(options = {}, push2 = true) {
+    return SequencerMotionManager.endMotions(null, options, push2);
+  }
+  static _endMotions(data) {
+    if (game.user.viewedScene !== data.sceneId) return 0;
+    const aggregators = data.uuid ? [MOTION_REGISTRY.get(data.uuid)].filter(Boolean) : Array.from(MOTION_REGISTRY.values());
+    let count = 0;
+    for (const aggregator of aggregators) {
+      for (const motion of [...aggregator.motions]) {
+        if (data.sequenceId && motion.sequenceId !== data.sequenceId) continue;
+        if (data.name && motion.name !== data.name) continue;
+        if (motion.persist) {
+          motion._removeFlag(aggregator.uuid);
+          motion.triggerReturn(data.settle);
+        } else if (motion.persistUntilUpdate) {
+          aggregator.motions.delete(motion);
+          motion._finish();
+          motion._removeFlag(aggregator.uuid);
+        } else if (data.settle > 0 && motionHasReturningTracks(motion)) {
+          motion.triggerReturn(data.settle);
+        } else {
+          aggregator.motions.delete(motion);
+          motion._finish();
+          motion._removeFlag(aggregator.uuid);
+        }
+        count++;
+      }
+    }
+    return count;
+  }
+  /**
+   * Read the current per-frame displacement for the given target. Used by
+   * the canvas-lib chokepoint to make `.atLocation(token)` and friends
+   * motion-aware. Returns `null` if no motion is active on the target.
+   *
+   * @param {object|string} target  A placeable, document, or uuid string.
+   * @returns {object|null}
+   */
+  static getDisplacement(target) {
+    const uuid = target?.uuid ?? target?.document?.uuid ?? target;
+    if (typeof uuid !== "string") return null;
+    const aggregator = MOTION_REGISTRY.get(uuid);
+    if (!aggregator) return null;
+    return { ...aggregator.cache };
+  }
+}
 const RECIPIENT_TYPES = {
   GM: 0,
   SUPERUSER: 1,
@@ -11383,7 +12523,9 @@ const SOCKET_HANDLERS = {
   REMOVE_SOUND_FLAGS: "removeSoundFlags",
   CREATE_SCROLLING_TEXT: "createScrollingText",
   PAN_CANVAS: "panCanvas",
-  RUN_SEQUENCE_LOCALLY: "runSequenceLocally"
+  RUN_SEQUENCE_LOCALLY: "runSequenceLocally",
+  START_MOTION: "startMotion",
+  END_MOTION: "endMotion"
 };
 const SOCKET_CALLBACKS = {
   [SOCKET_HANDLERS.PLAY_EFFECT]: (data) => {
@@ -11448,6 +12590,12 @@ const SOCKET_CALLBACKS = {
   [SOCKET_HANDLERS.RUN_SEQUENCE_LOCALLY]: (data) => {
     debug("Playing remote Sequence");
     new Sequence().fromJSON(data.payload).play();
+  },
+  [SOCKET_HANDLERS.START_MOTION]: (data) => {
+    return SequencerMotionManager._startMotion(...data.payload);
+  },
+  [SOCKET_HANDLERS.END_MOTION]: (data) => {
+    return SequencerMotionManager._endMotions(...data.payload);
   }
 };
 class SequencerSocket {
@@ -11927,15 +13075,14 @@ class SequencerEffectManager {
         for (let token of doc.getActiveTokens()) {
           let tokenEffects = foundry.utils.deepClone(effects);
           docEffectsMap[token.document.uuid] = tokenEffects.map(([id, effect2]) => {
-            if (is_UUID(effect2.source)) {
-              effect2.source = token.document.uuid;
-            }
-            effect2.sceneId = canvas.scene.id;
+            this._repointEffectDataToDocument(effect2, token.document.uuid);
             return [id, effect2];
           });
         }
       } else if (doc) {
-        docEffectsMap[uuid] = effects;
+        if (doc.parent?.id === canvas.scene.id) {
+          docEffectsMap[uuid] = effects;
+        }
       } else {
         effectsToRemove[uuid] = effects;
       }
@@ -11971,19 +13118,22 @@ class SequencerEffectManager {
     Hooks.on("createMeasuredTemplate", this._documentCreated.bind(this));
     Hooks.on("createRegion", this._documentCreated.bind(this));
   }
+  static _repointEffectDataToDocument(effectData, inDocumentUuid) {
+    if (is_UUID(effectData.source)) {
+      const maskIndex = effectData.masks?.indexOf(effectData.source) ?? -1;
+      if (maskIndex !== -1) {
+        effectData.masks[maskIndex] = inDocumentUuid;
+      }
+      effectData.source = inDocumentUuid;
+    }
+    effectData.sceneId = inDocumentUuid.split(".")[1];
+  }
   static _patchEffectDataForDocument(inDocumentUuid, effects) {
     return effects.map((effect2) => {
       effect2[0] = foundry.utils.randomID();
       const effectData = effect2[1];
       effectData._id = effect2[0];
-      if (is_UUID(effectData.source)) {
-        if (effectData.masks.includes(effectData.source)) {
-          const index2 = effectData.masks.indexOf(effectData.source);
-          effectData.masks[index2] = inDocumentUuid;
-        }
-        effectData.source = inDocumentUuid;
-      }
-      effectData.sceneId = inDocumentUuid.split(".")[1];
+      this._repointEffectDataToDocument(effectData, inDocumentUuid);
       return effect2;
     });
   }
@@ -15055,7 +16205,10 @@ class CanvasEffect extends PIXI.Container {
     if (this.destroyed || this._ended || this._isEnding || !this.sprite) {
       return;
     }
-    await this.sprite.play();
+    const initialization = this._initialization;
+    const sprite = this.sprite;
+    await sprite.play();
+    if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
     this._setupTimestampHook(this.mediaCurrentTime * 1e3);
   }
   updateTexture() {
@@ -15254,7 +16407,7 @@ class CanvasEffect extends PIXI.Container {
     let crosshairPos = this.source instanceof CrosshairsPlaceable ? this.sourceDocument.getOrientation() : false;
     crosshairPos = crosshairPos?.source;
     const positionSource = this.source instanceof foundry.canvas.placeables.PlaceableObject && !this.isSourceTemporary ? this.source : this.sourceDocument ?? this.source;
-    let position = crosshairPos || (positionSource ? get_object_position(positionSource) : null) || this.source?.worldPosition || this.source?.center || this.source;
+    let position = crosshairPos || (positionSource ? get_object_position(positionSource, { ignoreMotion: this.data.ignoreSourceMotion }) : null) || this.source?.worldPosition || this.source?.center || this.source;
     const { width, height } = crosshairPos || get_object_dimensions(positionSource);
     position = PluginsManager.sourcePosition({ effect: this, position, height });
     if (position !== void 0) {
@@ -15309,7 +16462,7 @@ class CanvasEffect extends PIXI.Container {
     let crosshairPos = this.target instanceof CrosshairsPlaceable ? this.targetDocument.getOrientation() : false;
     crosshairPos = crosshairPos?.target ?? crosshairPos?.source;
     const positionTarget = this.target instanceof foundry.canvas.placeables.PlaceableObject && !this.isTargetTemporary && !this.isTargetDestroyed ? this.target : this.targetDocument ?? this.target;
-    let position = crosshairPos || (positionTarget ? get_object_position(positionTarget, { measure: true }) : null) || this.target?.worldPosition || this.target?.center || this.target;
+    let position = crosshairPos || (positionTarget ? get_object_position(positionTarget, { measure: true, ignoreMotion: this.data.ignoreTargetMotion }) : null) || this.target?.worldPosition || this.target?.center || this.target;
     const { width, height } = crosshairPos || get_object_dimensions(positionTarget);
     position = PluginsManager.targetPosition({ effect: this, position, height });
     if (width !== void 0 && height !== void 0) {
@@ -15621,29 +16774,46 @@ class CanvasEffect extends PIXI.Container {
    * @private
    */
   async _initialize() {
+    const initialization = this._initialization = {};
+    const durationResolve = this._durationResolve;
+    const resolve = this._resolve;
+    const isCurrent = (sprite) => this._initialization === initialization && !this._ended && !this.destroyed && (!sprite || this.sprite === sprite && !sprite.destroyed);
+    const settle = () => {
+      if (this._initialization !== initialization) return;
+      if (this._durationResolve === durationResolve) {
+        this._durationResolve = null;
+        durationResolve?.(0);
+      }
+      if (this._resolve === resolve) {
+        this._resolve = null;
+        resolve?.(this.data);
+      }
+    };
     try {
       this.ready = false;
       this._initializeVariables();
       this._addToContainer();
       await this._createFile();
+      if (!isCurrent()) return settle();
       this._updateCurrentFilePath(false, true);
-      await this._createSprite();
+      const sprite = await this._createSprite();
+      if (!sprite || !isCurrent(sprite)) return settle();
       this._calculateDuration();
       this._createShapes();
       await this._setupMasks();
+      if (!isCurrent(sprite)) return settle();
       await this._transformSprite();
+      if (!isCurrent(sprite)) return settle();
       this._playPresetAnimations();
       this._playCustomAnimations();
       this._setEndTimeout();
       this._registerTickers();
       this._timeoutVisibility();
       await this._startEffect();
+      if (!isCurrent(sprite)) return settle();
       this.ready = true;
     } catch (err) {
-      this._durationResolve?.(0);
-      this._durationResolve = null;
-      this._resolve?.(this.data);
-      this._resolve = null;
+      settle();
       throw err;
     }
   }
@@ -15778,6 +16948,10 @@ class CanvasEffect extends PIXI.Container {
     this._wallMaskGraphics = null;
     this.sprite?.destroy();
     this.sprite = null;
+    if (this._renderTexture) {
+      this._renderTexture.destroy(true);
+      this._renderTexture = null;
+    }
     if (this.data.screenSpaceAboveUI) {
       SequencerAboveUILayer.removeContainerByEffect(this);
     }
@@ -16114,7 +17288,7 @@ class CanvasEffect extends PIXI.Container {
     if (this.data.persist) {
       this.mediaLooping = (!this.data.time || this._startTime === 0 && this._endTime === this.mediaDuration) && this._animationTimes.loopStart === void 0 && this._animationTimes.loopEnd === void 0 && !this.loops && !this.loopDelay;
     } else {
-      this.mediaLooping = this._startTime === 0 && this._endTime > this.mediaDuration && !(this.loops && this.loopDelay);
+      this.mediaLooping = this._startTime === 0 && this._endTime > this.mediaDuration && !this.loops;
     }
     this._durationResolve?.(this._totalDuration);
     this._durationResolve = null;
@@ -16189,11 +17363,16 @@ class CanvasEffect extends PIXI.Container {
     }
   }
   async _createFile() {
+    const initialization = this._initialization;
     if (this.data.copySprite) {
       let targetDocument = fromUuidSync(this.data.copySprite.uuid);
       if (targetDocument?.ring?.enabled && targetDocument.object) {
         let clonedObject = targetDocument.object.clone();
         await clonedObject.draw();
+        if (this._initialization !== initialization || this._ended || this.destroyed) {
+          clonedObject.destroy();
+          return;
+        }
         let clonedMesh = clonedObject.mesh;
         clonedMesh.position.set(0, 0);
         clonedMesh.setShaderClass(CONFIG.Token.ring.shaderClass);
@@ -16271,43 +17450,45 @@ class CanvasEffect extends PIXI.Container {
       xray: this.data.xray || this.data.screenSpace || this.data.screenSpaceAboveUI,
       isPersisted: this.data.persist && !this.data.loopOptions?.endOnLastLoop
     };
-    this.sprite = new SequencerSpriteManager(this._file, spriteData);
-    this.spriteContainer.addChild(this.sprite);
-    this.sprite.id = this.id + "-sprite";
-    this.sprite.loopDelay = this.loopDelay;
-    this.sprite.currentTime = this._startTime;
-    this.sprite.loop = this.loops;
-    await this.sprite.activate(this._currentFilePath);
+    const sprite = this.sprite = new SequencerSpriteManager(this._file, spriteData);
+    const spriteContainer = this.spriteContainer;
+    spriteContainer.addChild(sprite);
+    sprite.id = this.id + "-sprite";
+    sprite.loopDelay = this.loopDelay;
+    sprite.currentTime = this._startTime;
+    sprite.loop = this.loops;
+    await sprite.activate(this._currentFilePath);
+    if (this._ended || this.destroyed || sprite.destroyed || this.sprite !== sprite || this.spriteContainer !== spriteContainer) return;
     if (this.data.copySprite && !this._renderTexture && !this.data.time?.start) {
       const sourcePlaceable = fromUuidSync(this.data.copySprite.uuid)?.object ?? null;
       const sourceTime = sourcePlaceable?.sourceElement?.currentTime;
       if (Number.isFinite(sourceTime) && sourceTime > 0) {
-        this.sprite.currentTime = sourceTime;
+        sprite.currentTime = sourceTime;
       }
     }
-    this.sprite.volume = (this.data.volume ?? 0) * game.settings.get("core", "globalInterfaceVolume");
+    sprite.volume = (this.data.volume ?? 0) * game.settings.get("core", "globalInterfaceVolume");
     if (this._isRangeFind && this.data.stretchTo && (this.data.attachTo?.active || this.data.stretchTo?.attachTo?.active)) {
-      this.sprite.preloadVariants();
+      sprite.preloadVariants();
     }
     if (this.data.text) {
       const text2 = this.data.text.text;
       const fontSettings = foundry.utils.deepClone(this.data.text);
       fontSettings.fontSize = (fontSettings?.fontSize ?? 26) * (150 / canvas.grid.size);
-      const textSprite = this.sprite.addText({ text: text2, textStyle: fontSettings });
+      const textSprite = sprite.addText({ text: text2, textStyle: fontSettings });
       textSprite.zIndex = 1;
       const textAnchor = this.data.text.anchor;
       textSprite.anchor.set(textAnchor?.x ?? 0.5, textAnchor?.y ?? 0.5);
     }
-    this.sprite.filters = [];
+    sprite.filters = [];
     if (this.data.filters) {
       for (let index2 = 0; index2 < this.data.filters.length; index2++) {
         const filterData = this.data.filters[index2];
         const filter2 = new filters[filterData.className](filterData.data);
         filter2.id = this.id + "-" + filterData.className + "-" + index2.toString();
         if (filter2 instanceof PIXI.ColorMatrixFilter) {
-          this.sprite.colorMatrixFilter = filter2;
+          sprite.colorMatrixFilter = filter2;
         } else {
-          this.sprite.filters.push(filter2);
+          sprite.filters.push(filter2);
         }
         const filterKeyName = filterData.name || filterData.className;
         this.effectFilters[filterKeyName] = filter2;
@@ -16320,8 +17501,8 @@ class CanvasEffect extends PIXI.Container {
       spriteOffsetX *= canvas.grid.size;
       spriteOffsetY *= canvas.grid.size;
     }
-    this.sprite.position.set(spriteOffsetX, spriteOffsetY);
-    this.sprite.anchor?.set(
+    sprite.position.set(spriteOffsetX, spriteOffsetY);
+    sprite.anchor?.set(
       this.data.spriteAnchor?.x ?? 0.5,
       this.data.spriteAnchor?.y ?? 0.5
     );
@@ -16329,7 +17510,7 @@ class CanvasEffect extends PIXI.Container {
     if (this.data.randomSpriteRotation) {
       spriteRotation += random_float_between(-360, 360, this._twister);
     }
-    this.sprite.rotation = Math.normalizeRadians(
+    sprite.rotation = Math.normalizeRadians(
       Math.toRadians(spriteRotation)
     );
     this._customAngle = this.data.angle ?? 0;
@@ -16343,15 +17524,15 @@ class CanvasEffect extends PIXI.Container {
     if (offsetMap?.randomRotation) {
       this._customAngle += random_float_between(-360, 360, offsetMap.twister);
     }
-    this.spriteContainer.rotation = -Math.normalizeRadians(
+    spriteContainer.rotation = -Math.normalizeRadians(
       Math.toRadians(this._customAngle)
     );
     PluginsManager.createSprite({ effect: this });
     if (this.data.tint) {
-      this.sprite.tint = this.data.tint;
+      sprite.tint = this.data.tint;
     }
     if (this.data.blendMode != null) {
-      this.sprite.blendMode = this.data.blendMode;
+      sprite.blendMode = this.data.blendMode;
     }
     if (this.shouldShowFadedVersion) {
       this.alpha = game.settings.get(CONSTANTS.MODULE_NAME, "user-effect-opacity") / 100;
@@ -16362,6 +17543,7 @@ class CanvasEffect extends PIXI.Container {
       ];
     }
     this.updateElevation();
+    return sprite;
   }
   _createShapes() {
     const nonMaskShapes = (this.data?.shapes ?? []).filter(
@@ -16491,11 +17673,13 @@ class CanvasEffect extends PIXI.Container {
     return out;
   }
   updateElevation() {
-    let targetElevation = Math.max(
-      get_object_elevation(this.source ?? {}),
-      get_object_elevation(this.target ?? {})
+    let sourceElevation = get_object_elevation(this.source ?? {});
+    let targetElevation = get_object_elevation(this.target ?? {});
+    let maxElevation = Math.max(
+      is_real_number(sourceElevation) ? sourceElevation : 0,
+      is_real_number(targetElevation) ? targetElevation : 0
     );
-    const offset2 = this.data.elevation?.absolute ? 0 : targetElevation;
+    const offset2 = this.data.elevation?.absolute ? 0 : maxElevation;
     const bottom = (this.data.elevation?.elevation ?? 0) + offset2;
     const top = typeof this.data.elevation?.top === "number" ? this.data.elevation.top + offset2 : null;
     this.elevationBottom = bottom;
@@ -16612,6 +17796,22 @@ class CanvasEffect extends PIXI.Container {
         shapeToAdd.uuid = uuid;
         canvas.stage.addChild(shapeToAdd);
         this._stageMasks.push(shapeToAdd);
+      } else if (docName === "Token" || docName === "Tile") {
+        let currentMesh = obj?.mesh ?? null;
+        if (currentMesh) maskFilter.masks.push(currentMesh);
+        hooksManager.addHook(this.uuid, "draw" + docName, (placeable) => {
+          if (placeable.document !== documentObj) return;
+          const newMesh = placeable.mesh;
+          if (!newMesh || newMesh === currentMesh) return;
+          const staleIndex = currentMesh ? maskFilter.masks.indexOf(currentMesh) : -1;
+          if (staleIndex === -1) {
+            maskFilter.masks.push(newMesh);
+          } else {
+            maskFilter.masks[staleIndex] = newMesh;
+          }
+          currentMesh = newMesh;
+        });
+        continue;
       } else if (docName === "MeasuredTemplate" || docName === "Drawing") {
         if (obj) {
           shape = obj?.shape?.geometry?.graphicsData?.[0]?.shape ?? obj?.shape;
@@ -16986,13 +18186,17 @@ class CanvasEffect extends PIXI.Container {
    * @private
    */
   async _applyDistanceScaling() {
+    const initialization = this._initialization;
+    const sprite = this.sprite;
     const ray = new foundry.canvas.geometry.Ray(this.sourcePosition, this.targetPosition);
     this._rotateTowards(ray);
     const distance = ray.distance / (this.data.scale.x ?? 1);
     this._updateCurrentFilePath(distance);
-    await this.sprite.activate(this._currentFilePath);
-    const texture = this.sprite.texture;
+    await sprite.activate(this._currentFilePath);
+    if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
+    const texture = sprite.texture;
     let { scaleX, scaleY } = await this._getDistanceScaling(distance, texture.width);
+    if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
     if (this.data.attachTo?.active) {
       const { x, y } = this.sourcePosition;
       this.position.set(x, y);
@@ -17000,14 +18204,14 @@ class CanvasEffect extends PIXI.Container {
     if (this.data.tilingTexture) {
       const scaleX2 = this.data.scale.x ?? 1;
       const scaleY2 = this.data.scale.y ?? 1;
-      this.sprite.scale.set(scaleX2 * this.flipX, scaleY2 * this.flipY);
-      this.sprite.width = distance * scaleX2;
-      this.sprite.height = texture.height * scaleY2;
-      this.sprite.tileScale.x = this.data.tilingTexture.scale.x * scaleX2;
-      this.sprite.tileScale.y = this.data.tilingTexture.scale.y * scaleY2;
-      this.sprite.tilePosition = this.data.tilingTexture.position;
+      sprite.scale.set(scaleX2 * this.flipX, scaleY2 * this.flipY);
+      sprite.width = distance * scaleX2;
+      sprite.height = texture.height * scaleY2;
+      sprite.tileScale.x = this.data.tilingTexture.scale.x * scaleX2;
+      sprite.tileScale.y = this.data.tilingTexture.scale.y * scaleY2;
+      sprite.tilePosition = this.data.tilingTexture.position;
     } else {
-      this.sprite.scale.set(
+      sprite.scale.set(
         scaleX * (this.data.scale.x ?? 1) * this.flipX,
         scaleY * (this.data.scale.y ?? 1) * this.flipY
       );
@@ -17074,8 +18278,11 @@ class CanvasEffect extends PIXI.Container {
    * @private
    */
   async _transformSprite() {
+    const initialization = this._initialization;
+    const sprite = this.sprite;
     if (this.data.stretchTo) {
       await this._applyDistanceScaling();
+      if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
     }
     if (!this.data.stretchTo) {
       this._transformNoStretchSprite();
@@ -17697,6 +18904,8 @@ class CanvasEffect extends PIXI.Container {
    */
   async _startEffect() {
     if (!this.hasAnimatedMedia) return;
+    const initialization = this._initialization;
+    const sprite = this.sprite;
     let creationTimeDifference = this.data.persist ? this.actualCreationTime - this.creationTimestamp : 0;
     creationTimeDifference *= this.mediaPlaybackRate;
     this._currentLoops = Math.floor(creationTimeDifference / this._totalDuration) + 1;
@@ -17705,6 +18914,7 @@ class CanvasEffect extends PIXI.Container {
         return this.endEffect();
       }
       await this.pauseMedia();
+      if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
       this.mediaCurrentTime = this._endTime;
       if (this.sprite.texture) {
         this._pauseRenderable = false;
@@ -17729,6 +18939,8 @@ class CanvasEffect extends PIXI.Container {
    * @private
    */
   async _startLoop(creationTimeDifference) {
+    const initialization = this._initialization;
+    const sprite = this.sprite;
     if (!this._animationTimes.loopStart) {
       this._loopOffset = creationTimeDifference % this._animationDuration / 1e3;
     } else if (creationTimeDifference / 1e3 > this._animationTimes.loopStart) {
@@ -17739,13 +18951,14 @@ class CanvasEffect extends PIXI.Container {
       this.mediaCurrentTime = this._loopOffset;
     }
     await this.playMedia();
+    if (this._initialization !== initialization || this._ended || this.destroyed || this.sprite !== sprite || sprite.destroyed) return;
     this._addToTicker(this.loopHandler);
   }
   async loopHandler() {
     if (this._ended || this._isEnding) {
       return;
     }
-    const endTime = this.data.persist ? this._animationTimes.loopEnd ?? this._endTime : this._endTime;
+    const endTime = this.data.persist ? this._animationTimes.loopEnd ?? this._endTime : this.loops ? Math.min(this._endTime, this.mediaDuration) : this._endTime;
     if (this.mediaCurrentTime < endTime) {
       return;
     }
@@ -17755,7 +18968,8 @@ class CanvasEffect extends PIXI.Container {
     this.pauseMedia();
     this.mediaCurrentTime = this._endTime;
     if ((this.loops || !this.data.persist) && this._currentLoops >= this.loops) {
-      if (!this.data.persist || this.data.persist && this.data.loopOptions?.endOnLastLoop) {
+      const holdsLastFrame = !this.data.persist && this._endTime > this.mediaDuration;
+      if (!holdsLastFrame && (!this.data.persist || this.data.loopOptions?.endOnLastLoop)) {
         this.endEffect();
       }
       this._ticker?.remove(this.loopHandler, this);
@@ -18004,7 +19218,7 @@ function calculate_missed_position(source2, target, twister) {
     y: random_float_between(y * 1.5, y * 2.5, twister)
   };
 }
-function get_object_position(obj, { measure = false, exact = false } = {}) {
+function get_object_position(obj, { measure = false, exact = false, ignoreMotion = false } = {}) {
   if (obj instanceof CanvasEffect) {
     return obj.worldPosition;
   }
@@ -18052,9 +19266,11 @@ function get_object_position(obj, { measure = false, exact = false } = {}) {
       x: obj.document.x,
       y: obj.document.y
     };
-    if (!exact) {
-      pos.x += Math.abs(obj.document.width / 2);
-      pos.y += Math.abs(obj.document.height / 2);
+    if (!foundry.utils.isNewerVersion(game.version, "14")) {
+      if (!exact) {
+        pos.x += Math.abs(obj.document.width / 2);
+        pos.y += Math.abs(obj.document.height / 2);
+      }
     }
   } else if (obj instanceof foundry.canvas.placeables.Token) {
     const halfSize = get_object_dimensions(obj, true);
@@ -18101,6 +19317,13 @@ function get_object_position(obj, { measure = false, exact = false } = {}) {
   if (pos.x === null) delete pos["x"];
   if (pos.y === null) delete pos["y"];
   if (pos.elevation === null) delete pos["elevation"];
+  if (!ignoreMotion && pos.x !== void 0 && pos.y !== void 0) {
+    const displacement = SequencerMotionManager.getDisplacement(obj);
+    if (displacement) {
+      pos.x += displacement.deltaX;
+      pos.y += displacement.deltaY;
+    }
+  }
   return pos;
 }
 function get_random_offset(target, randomOffset, twister = false) {
@@ -18135,7 +19358,10 @@ function get_object_dimensions(inObj, half = false) {
             height: (firstShape.radius + firstShape.outerWidth - firstShape.innerWidth / 2) / (half ? 1 : 0.5)
           };
         default:
-          return {
+          return "radius" in firstShape ? {
+            width: firstShape.radius / (half ? 1 : 0.5),
+            height: firstShape.radius / (half ? 1 : 0.5)
+          } : {
             width: firstShape.width / (half ? 2 : 1),
             height: firstShape.height / (half ? 2 : 1)
           };
@@ -18492,10 +19718,10 @@ function is_object_canvas_data(inObj) {
   keys.sort();
   return keys.includes("x") && keys.includes("y") || keys.includes("height") && keys.includes("width") && keys.includes("x") && keys.includes("y");
 }
-function get_object_canvas_data(inObject, { measure = false, uuid = true } = {}) {
+function get_object_canvas_data(inObject, { measure = false, uuid = true, ignoreMotion = false } = {}) {
   inObject = inObject?.object ?? inObject;
   const data = {
-    ...get_object_position(inObject, { measure }),
+    ...get_object_position(inObject, { measure, ignoreMotion }),
     ...get_object_dimensions(inObject?.mesh ?? inObject?.tile ?? inObject),
     elevation: get_object_elevation(inObject),
     cachedLocation: true
@@ -18545,7 +19771,8 @@ function validateObject(inObject, sceneId) {
 }
 function getPositionFromData(data, type = "source", twister = false) {
   const source2 = data.nameOffsetMap[data[type]] ? data.nameOffsetMap[data[type]][type] : validateObject(data[type], data.sceneId);
-  const position = source2 instanceof foundry.canvas.placeables.PlaceableObject ? get_object_position(source2) : source2?.worldPosition || source2?.center || source2;
+  const ignoreMotion = type === "target" ? data.ignoreTargetMotion : data.ignoreSourceMotion;
+  const position = source2 instanceof foundry.canvas.placeables.PlaceableObject ? get_object_position(source2, { ignoreMotion }) : source2?.worldPosition || source2?.center || source2;
   let offset2 = getOffsetFromData(data, { source: source2, type, twister });
   const result = {
     x: position.x - offset2.x,
@@ -18750,6 +19977,9 @@ function validateLoopingAnimation(inTarget, inPropertyName, inOptions) {
       return `if inOptions.gridUnits is true, inPropertyName must be position.x, position.y, scale.x, scale.y, width, or height`;
     }
   }
+  if (inOptions?.absolute !== void 0 && typeof inOptions.absolute !== "boolean") {
+    return `inOptions.absolute must be of type boolean`;
+  }
   return {
     target: inTarget,
     propertyName: inPropertyName,
@@ -18762,7 +19992,181 @@ function validateLoopingAnimation(inTarget, inPropertyName, inOptions) {
     indefinite: inOptions?.loops === void 0 || !is_real_number(inOptions?.loops),
     pingPong: inOptions?.pingPong ?? false,
     gridUnits: inOptions?.gridUnits ?? false,
+    absolute: inOptions?.absolute ?? false,
     screenSpace: inOptions?.screenSpace ?? false
+  };
+}
+function getMotionTarget(placeable) {
+  if (!placeable) return null;
+  if (placeable instanceof foundry.canvas.placeables.Token) return placeable.mesh ?? null;
+  if (placeable instanceof foundry.canvas.placeables.Tile) return placeable.mesh ?? placeable.bg ?? null;
+  if (placeable instanceof foundry.canvas.placeables.Drawing) return placeable.shape ?? null;
+  return null;
+}
+function getDocumentRestState(placeable) {
+  if (!placeable?.document) return null;
+  if (placeable instanceof foundry.canvas.placeables.Token || placeable instanceof foundry.canvas.placeables.Drawing) {
+    return {
+      x: placeable.document.x,
+      y: placeable.document.y,
+      rotation: placeable.document.rotation ?? 0
+    };
+  }
+  if (placeable instanceof foundry.canvas.placeables.Tile) {
+    const shape = placeable.document.shape;
+    return {
+      x: shape.x,
+      y: shape.y,
+      rotation: shape.rotation ?? 0
+    };
+  }
+  return null;
+}
+const OSCILLATE_WAVEFORMS = {
+  sine: (cyclePosition) => Math.sin(2 * Math.PI * cyclePosition),
+  triangle: (cyclePosition) => {
+    if (cyclePosition < 0.25) return 4 * cyclePosition;
+    if (cyclePosition < 0.75) return 2 - 4 * cyclePosition;
+    return 4 * (cyclePosition - 1);
+  },
+  square: (cyclePosition) => cyclePosition < 0.5 ? 1 : -1
+};
+const OSCILLATE_WAVEFORM_NAMES = Object.keys(OSCILLATE_WAVEFORMS);
+const MOTION_DEFAULT_DURATION = 1e3;
+function sampleOscillation(config, motion, now) {
+  const elapsed = now - motion.startTime - (config.delay ?? 0) + motion.creationTimeDelta;
+  if (elapsed < 0) return null;
+  const persistent = motion.persist || motion.persistUntilUpdate;
+  const fadeInDuration = config.fadeInDuration ?? 0;
+  const fadeOutDuration = config.fadeOutDuration ?? 0;
+  let fade;
+  if (motion.returnTriggeredAt !== void 0) {
+    const returnElapsed = now - motion.returnTriggeredAt;
+    if (returnElapsed >= fadeOutDuration) return null;
+    fade = fadeOutDuration > 0 ? 1 - returnElapsed / fadeOutDuration : 0;
+  } else if (persistent) {
+    fade = fadeInDuration > 0 ? Math.min(1, elapsed / fadeInDuration) : 1;
+  } else {
+    const duration = config.duration ?? MOTION_DEFAULT_DURATION;
+    if (elapsed >= duration) return null;
+    let fadeIn = 1;
+    if (fadeInDuration > 0 && elapsed < fadeInDuration) {
+      fadeIn = elapsed / fadeInDuration;
+    }
+    let fadeOut = 1;
+    if (fadeOutDuration > 0 && elapsed > duration - fadeOutDuration) {
+      fadeOut = (duration - elapsed) / fadeOutDuration;
+    }
+    fade = fadeIn * fadeOut;
+  }
+  const waveformFn = OSCILLATE_WAVEFORMS[config.waveform];
+  const period = config.period;
+  let deltaX = 0;
+  let deltaY = 0;
+  let deltaAngle = 0;
+  let scaleMultiplier = 1;
+  let alphaMultiplier = 1;
+  const sampleAxis = (axisConfig) => {
+    const phase = axisConfig.phase ?? 0;
+    const cyclePosition = (elapsed / period + phase / (2 * Math.PI)) % 1;
+    return waveformFn(cyclePosition);
+  };
+  if (config.x) {
+    deltaX = config.x.amplitude * sampleAxis(config.x) * fade;
+  }
+  if (config.y) {
+    deltaY = config.y.amplitude * sampleAxis(config.y) * fade;
+  }
+  if (config.rotation) {
+    deltaAngle = config.rotation.amplitude * sampleAxis(config.rotation) * fade;
+  }
+  if (config.scale) {
+    const baseline = config.scale.baseline ?? 1;
+    scaleMultiplier = baseline + config.scale.amplitude * sampleAxis(config.scale) * fade;
+  }
+  if (config.alpha) {
+    const baseline = config.alpha.baseline ?? 1;
+    alphaMultiplier = baseline + config.alpha.amplitude * sampleAxis(config.alpha) * fade;
+  }
+  return { deltaX, deltaY, deltaAngle, scaleMultiplier, alphaMultiplier };
+}
+function buildNoiseWaveform(config, twister) {
+  const frequency = config.frequency;
+  const duration = config.duration;
+  const sampleCount = Math.max(2, Math.floor(duration / frequency) + 1);
+  const hasRotation = (config.rotationStrength ?? 0) > 0;
+  const magnitudes = [random_float_between(-1, 1, twister)];
+  const rotations = [hasRotation ? random_float_between(-1, 1, twister) : 0];
+  for (let index2 = 1; index2 < sampleCount; index2++) {
+    magnitudes.push(flip_negate(magnitudes[index2 - 1], twister.random()));
+    rotations.push(
+      hasRotation ? flip_negate(rotations[index2 - 1], twister.random()) : 0
+    );
+  }
+  magnitudes[0] = flip_negate(magnitudes[sampleCount - 1], twister.random());
+  if (hasRotation) {
+    rotations[0] = flip_negate(rotations[sampleCount - 1], twister.random());
+  }
+  const directionMinRadians = (config.directionMin ?? 0) * (Math.PI / 180);
+  const directionMaxRadians = (config.directionMax ?? 360) * (Math.PI / 180);
+  const samples = [];
+  for (let index2 = 0; index2 < sampleCount; index2++) {
+    const angle = random_float_between(directionMinRadians, directionMaxRadians, twister);
+    samples.push({
+      x: magnitudes[index2] * Math.cos(angle),
+      y: magnitudes[index2] * Math.sin(angle),
+      rot: rotations[index2]
+    });
+  }
+  return { samples, frequency, duration };
+}
+function sampleNoise(noise, motion, now) {
+  const elapsed = now - motion.startTime - (noise.delay ?? 0) + motion.creationTimeDelta;
+  if (elapsed < 0) return null;
+  const persistent = motion.persist || motion.persistUntilUpdate;
+  const fadeInDuration = noise.fadeInDuration ?? 0;
+  const fadeOutDuration = noise.fadeOutDuration ?? 0;
+  const duration = noise.duration ?? MOTION_DEFAULT_DURATION;
+  let fade;
+  if (motion.returnTriggeredAt !== void 0) {
+    const returnElapsed = now - motion.returnTriggeredAt;
+    if (returnElapsed >= fadeOutDuration) return null;
+    fade = fadeOutDuration > 0 ? 1 - returnElapsed / fadeOutDuration : 0;
+  } else if (persistent) {
+    fade = fadeInDuration > 0 ? Math.min(1, elapsed / fadeInDuration) : 1;
+  } else {
+    if (elapsed >= duration) return null;
+    let fadeIn = 1;
+    if (fadeInDuration > 0 && elapsed < fadeInDuration) {
+      fadeIn = elapsed / fadeInDuration;
+    }
+    let fadeOut = 1;
+    if (fadeOutDuration > 0 && elapsed > duration - fadeOutDuration) {
+      fadeOut = (duration - elapsed) / fadeOutDuration;
+    }
+    fade = fadeIn * fadeOut;
+  }
+  const { samples, frequency } = noise.waveform;
+  const sampleCount = samples.length;
+  const cyclePosition = persistent ? elapsed % duration / frequency : elapsed / frequency;
+  const lowerIndex = Math.floor(cyclePosition) % sampleCount;
+  const upperIndex = (lowerIndex + 1) % sampleCount;
+  const blend = cyclePosition - Math.floor(cyclePosition);
+  const lower = samples[lowerIndex];
+  const upper = samples[upperIndex];
+  const rawX = lower.x + (upper.x - lower.x) * blend;
+  const rawY = lower.y + (upper.y - lower.y) * blend;
+  const rawRotation = lower.rot + (upper.rot - lower.rot) * blend;
+  const strength = noise.strength;
+  const strengthX = typeof strength === "object" ? strength.x : strength;
+  const strengthY = typeof strength === "object" ? strength.y : strength;
+  const rotationStrength = noise.rotationStrength ?? 0;
+  return {
+    deltaX: rawX * strengthX * fade,
+    deltaY: rawY * strengthY * fade,
+    deltaAngle: rawRotation * rotationStrength * fade,
+    scaleMultiplier: 1,
+    alphaMultiplier: 1
   };
 }
 const PlayerSettings = {
@@ -19544,7 +20948,7 @@ const SelectionManager = {
   }
 };
 var $$_import_SelectionManager$1 = reactive_import(() => SelectionManager);
-var root$e = /* @__PURE__ */ from_html(`<div class="effect hover-highlight svelte-sequencer-1fyjvdk"><button class="btn_end svelte-sequencer-1fyjvdk" type="button"><i class="fas fa-times"></i></button> <div class="effect-text hover-text svelte-sequencer-1fyjvdk"> </div></div>`);
+var root$f = /* @__PURE__ */ from_html(`<div class="effect hover-highlight svelte-sequencer-1fyjvdk"><button class="btn_end svelte-sequencer-1fyjvdk" type="button"><i class="fas fa-times"></i></button> <div class="effect-text hover-text svelte-sequencer-1fyjvdk"> </div></div>`);
 function EffectEntry($$anchor, $$props) {
   push($$props, false);
   let localize = game.i18n.localize.bind(game.i18n);
@@ -19578,7 +20982,7 @@ function EffectEntry($$anchor, $$props) {
     SequencerEffectManager.endEffects({ effects: [effect2()] });
   }
   init();
-  var div = root$e();
+  var div = root$f();
   var button = child(div);
   var div_1 = sibling(button, 2);
   var text2 = child(div_1);
@@ -19592,7 +20996,7 @@ function EffectEntry($$anchor, $$props) {
   pop();
 }
 var $$_import_SelectionManager = reactive_import(() => SelectionManager);
-var root$d = /* @__PURE__ */ from_html(`<div class="sound hover-highlight svelte-sequencer-1tnr10c"><button class="btn_end svelte-sequencer-1tnr10c" type="button"><i class="fas fa-times"></i></button> <div class="sound-text hover-text svelte-sequencer-1tnr10c"> </div></div>`);
+var root$e = /* @__PURE__ */ from_html(`<div class="sound hover-highlight svelte-sequencer-1tnr10c"><button class="btn_end svelte-sequencer-1tnr10c" type="button"><i class="fas fa-times"></i></button> <div class="sound-text hover-text svelte-sequencer-1tnr10c"> </div></div>`);
 function SoundEntry($$anchor, $$props) {
   push($$props, false);
   let localize = game.i18n.localize.bind(game.i18n);
@@ -19627,7 +21031,7 @@ function SoundEntry($$anchor, $$props) {
     SequencerSoundManager.endSounds({ sounds: [sound().id] }, true);
   }
   init();
-  var div = root$d();
+  var div = root$e();
   var button = child(div);
   var div_1 = sibling(button, 2);
   var text2 = child(div_1);
@@ -19640,6 +21044,45 @@ function SoundEntry($$anchor, $$props) {
   append($$anchor, div);
   pop();
 }
+var root$d = /* @__PURE__ */ from_html(`<div class="effect hover-highlight svelte-sequencer-1fyjvdk"><button class="btn_end svelte-sequencer-1fyjvdk" type="button"><i class="fas fa-times"></i></button> <div class="effect-text hover-text svelte-sequencer-1fyjvdk"> </div></div>`);
+function MotionEntry($$anchor, $$props) {
+  push($$props, false);
+  let localize = game.i18n.localize.bind(game.i18n);
+  let motion = prop($$props, "motion", 8);
+  function getMotionName(motion2) {
+    const baseName = motion2.data.name ?? "Motion";
+    let targetDescription = "";
+    if (motion2.data.uuid) {
+      const target = fromUuidSync(motion2.data.uuid);
+      const targetName = target?.name ?? motion2.data.uuid;
+      targetDescription = ` on ${targetName}`;
+    }
+    let result = `${baseName}${targetDescription}`;
+    if (motion2.data.creatorUserId !== game.userId) {
+      let user_name = game.users.get(motion2.data.creatorUserId)?.name;
+      let formattedUsername = user_name ? localize("SEQUENCER.ManagerPlayersEffect", { user_name }) : localize("SEQUENCER.ManagerUnknownEffect");
+      result += ` (${formattedUsername})`;
+    }
+    return result;
+  }
+  function endMotion() {
+    SequencerMotionManager.endMotions(motion().data.uuid, {
+      name: motion().data.name,
+      sequenceId: motion().data.sequenceId
+    });
+  }
+  init();
+  var div = root$d();
+  var button = child(div);
+  var div_1 = sibling(button, 2);
+  var text2 = child(div_1);
+  template_effect(($0) => set_text(text2, $0), [
+    () => (deep_read_state(motion()), untrack(() => getMotionName(motion())))
+  ]);
+  event("click", button, endMotion);
+  append($$anchor, div);
+  pop();
+}
 var root_1$3 = /* @__PURE__ */ from_html(`<div class="no-effects"><h2> </h2></div>`);
 var root_3$2 = /* @__PURE__ */ from_html(`<h2> </h2> <div></div>`, 1);
 var root_5$1 = /* @__PURE__ */ from_html(`<hr/>`);
@@ -19649,19 +21092,28 @@ var root_9 = /* @__PURE__ */ from_html(`<h2> </h2> <div></div>`, 1);
 var root_11 = /* @__PURE__ */ from_html(`<hr/>`);
 var root_12 = /* @__PURE__ */ from_html(`<h2> </h2> <div></div>`, 1);
 var root_8 = /* @__PURE__ */ from_html(`<button class="w-100 end-all-effects mb-2 svelte-sequencer-1mx9u4v" type="button"> </button> <div><!> <!> <!></div>`, 1);
-var root$c = /* @__PURE__ */ from_html(`<div class="effects-container svelte-sequencer-1mx9u4v"><!> <!> <!></div>`);
+var root_15 = /* @__PURE__ */ from_html(`<h2> </h2> <div></div>`, 1);
+var root_17 = /* @__PURE__ */ from_html(`<hr/>`);
+var root_18 = /* @__PURE__ */ from_html(`<h2> </h2> <div></div>`, 1);
+var root_14 = /* @__PURE__ */ from_html(`<button class="w-100 end-all-effects mb-2 svelte-sequencer-1mx9u4v" type="button"> </button> <div><!> <!> <!></div>`, 1);
+var root$c = /* @__PURE__ */ from_html(`<div class="effects-container svelte-sequencer-1mx9u4v"><!> <!> <!> <!></div>`);
 function Manager($$anchor, $$props) {
   push($$props, false);
   const $VisibleEffects = () => store_get(VisibleEffects, "$VisibleEffects", $$stores);
   const $RunningSounds = () => store_get(RunningSounds, "$RunningSounds", $$stores);
+  const $RunningMotions = () => store_get(RunningMotions, "$RunningMotions", $$stores);
   const [$$stores, $$cleanup] = setup_stores();
   const effects = /* @__PURE__ */ mutable_source();
   const persistentEffects = /* @__PURE__ */ mutable_source();
   const temporaryEffects = /* @__PURE__ */ mutable_source();
   const persistentSounds = /* @__PURE__ */ mutable_source();
   const temporarySounds = /* @__PURE__ */ mutable_source();
+  const motions = /* @__PURE__ */ mutable_source();
+  const persistentMotions = /* @__PURE__ */ mutable_source();
+  const temporaryMotions = /* @__PURE__ */ mutable_source();
   const VisibleEffects = SequenceManager.VisibleEffects;
   const RunningSounds = SequenceManager.RunningSounds;
+  const RunningMotions = SequenceManager.RunningMotions;
   let localize = game.i18n.localize.bind(game.i18n);
   let sounds = /* @__PURE__ */ mutable_source([]);
   function endAllEffects() {
@@ -19671,6 +21123,9 @@ function Manager($$anchor, $$props) {
   }
   function endAllSounds() {
     SequencerSoundManager.endSounds({ sounds: Object.entries($RunningSounds()).map((e) => e[0]) });
+  }
+  function endAllMotions() {
+    SequencerMotionManager.endAllMotions();
   }
   legacy_pre_effect(() => $VisibleEffects(), () => {
     set(effects, Object.values($VisibleEffects()));
@@ -19690,6 +21145,15 @@ function Manager($$anchor, $$props) {
   legacy_pre_effect(() => get(sounds), () => {
     set(temporarySounds, get(sounds).filter((effect2) => !effect2.data.persist));
   });
+  legacy_pre_effect(() => $RunningMotions(), () => {
+    set(motions, Object.values($RunningMotions()));
+  });
+  legacy_pre_effect(() => get(motions), () => {
+    set(persistentMotions, get(motions).filter((motion) => motion.data.persist || motion.data.persistUntilUpdate));
+  });
+  legacy_pre_effect(() => get(motions), () => {
+    set(temporaryMotions, get(motions).filter((motion) => !motion.data.persist && !motion.data.persistUntilUpdate));
+  });
   legacy_pre_effect_reset();
   init();
   var div = root$c();
@@ -19705,7 +21169,7 @@ function Manager($$anchor, $$props) {
       append($$anchor2, div_1);
     };
     if_block(node, ($$render) => {
-      if (get(effects), get(sounds), untrack(() => !get(effects).length && !get(sounds).length)) $$render(consequent);
+      if (get(effects), get(sounds), get(motions), untrack(() => !get(effects).length && !get(sounds).length && !get(motions).length)) $$render(consequent);
     });
   }
   var node_1 = sibling(node, 2);
@@ -19852,6 +21316,79 @@ function Manager($$anchor, $$props) {
     };
     if_block(node_5, ($$render) => {
       if (get(sounds), untrack(() => get(sounds).length)) $$render(consequent_8);
+    });
+  }
+  var node_9 = sibling(node_5, 2);
+  {
+    var consequent_12 = ($$anchor2) => {
+      var fragment_10 = root_14();
+      var button_2 = first_child(fragment_10);
+      var text_7 = child(button_2);
+      var div_8 = sibling(button_2, 2);
+      var node_10 = child(div_8);
+      {
+        var consequent_9 = ($$anchor3) => {
+          var fragment_11 = root_15();
+          var h2_5 = first_child(fragment_11);
+          var text_8 = child(h2_5);
+          var div_9 = sibling(h2_5, 2);
+          each(div_9, 5, () => get(persistentMotions), (motion) => motion.id, ($$anchor4, motion) => {
+            MotionEntry($$anchor4, {
+              get motion() {
+                return get(motion);
+              }
+            });
+          });
+          template_effect(($0) => set_text(text_8, $0), [
+            () => untrack(() => localize("SEQUENCER.Manager.PersistentMotions"))
+          ]);
+          append($$anchor3, fragment_11);
+        };
+        if_block(node_10, ($$render) => {
+          if (get(persistentMotions), untrack(() => get(persistentMotions).length)) $$render(consequent_9);
+        });
+      }
+      var node_11 = sibling(node_10, 2);
+      {
+        var consequent_10 = ($$anchor3) => {
+          var hr_2 = root_17();
+          append($$anchor3, hr_2);
+        };
+        if_block(node_11, ($$render) => {
+          if (get(temporaryMotions), get(persistentMotions), untrack(() => get(temporaryMotions).length && get(persistentMotions).length)) $$render(consequent_10);
+        });
+      }
+      var node_12 = sibling(node_11, 2);
+      {
+        var consequent_11 = ($$anchor3) => {
+          var fragment_13 = root_18();
+          var h2_6 = first_child(fragment_13);
+          var text_9 = child(h2_6);
+          var div_10 = sibling(h2_6, 2);
+          each(div_10, 5, () => get(temporaryMotions), (motion) => motion.id, ($$anchor4, motion) => {
+            MotionEntry($$anchor4, {
+              get motion() {
+                return get(motion);
+              }
+            });
+          });
+          template_effect(($0) => set_text(text_9, $0), [
+            () => untrack(() => localize("SEQUENCER.Manager.TemporaryMotions"))
+          ]);
+          append($$anchor3, fragment_13);
+        };
+        if_block(node_12, ($$render) => {
+          if (get(temporaryMotions), untrack(() => get(temporaryMotions).length)) $$render(consequent_11);
+        });
+      }
+      template_effect(($0) => set_text(text_7, $0), [
+        () => untrack(() => localize("SEQUENCER.Manager.EndAllMotions"))
+      ]);
+      event("click", button_2, endAllMotions);
+      append($$anchor2, fragment_10);
+    };
+    if_block(node_9, ($$render) => {
+      if (get(motions), untrack(() => get(motions).length)) $$render(consequent_12);
     });
   }
   append($$anchor, div);
@@ -20598,9 +22135,11 @@ function Sequences($$anchor, $$props) {
   let localize = game.i18n.localize.bind(game.i18n);
   const RunningSequences = SequenceManager.RunningSequences;
   onMount(() => {
+    SequenceManager.RunningSequences.openViewer();
     SequenceManager.RunningSequences.clearFinishedSequences();
   });
   onDestroy(() => {
+    SequenceManager.RunningSequences.closeViewer();
     SequenceManager.RunningSequences.clearFinishedSequences();
   });
   legacy_pre_effect(() => $RunningSequences(), () => {
@@ -21789,6 +23328,7 @@ const elevation = {
     let top;
     if (typeof inElevation === "number") {
       bottom = inElevation;
+      top = inElevation;
     } else if (Array.isArray(inElevation) && inElevation.length === 2 && inElevation.every((n) => typeof n === "number")) {
       bottom = Math.min(inElevation[0], inElevation[1]);
       top = Math.max(inElevation[0], inElevation[1]);
@@ -22766,6 +24306,7 @@ const location = {
   _source: null,
   _offset: null,
   _randomOffset: null,
+  _ignoreSourceMotion: false,
   /**
    *  A smart method that can take a reference to an object, or a direct on the canvas to play the effect at,
    *  or a string reference (see .name())
@@ -22794,7 +24335,8 @@ const location = {
         offset: false,
         randomOffset: false,
         gridUnits: false,
-        local: false
+        local: false,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -22810,6 +24352,12 @@ const location = {
         this,
         "atLocation",
         "inOptions.cacheLocation must be of type boolean"
+      );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "atLocation",
+        "inOptions.ignoreMotion must be of type boolean"
       );
     if (!(typeof inOptions.randomOffset === "boolean" || is_real_number(inOptions.randomOffset)))
       throw this.sequence._customError(
@@ -22832,7 +24380,11 @@ const location = {
       source: inOptions.randomOffset,
       target: this._randomOffset?.target ?? false
     };
-    this._source = inOptions.cacheLocation && typeof inLocation !== "string" ? get_object_canvas_data(inLocation, { uuid: false }) : inLocation;
+    this._ignoreSourceMotion = inOptions.ignoreMotion;
+    this._source = inOptions.cacheLocation && typeof inLocation !== "string" ? get_object_canvas_data(inLocation, {
+      uuid: false,
+      ignoreMotion: inOptions.ignoreMotion
+    }) : inLocation;
     return this;
   }
 };
@@ -23114,6 +24666,7 @@ class EffectSection extends Section {
     this._source = null;
     this._stretchTo = null;
     this._attachTo = null;
+    this._ignoreTargetMotion = false;
     this._copySprite = null;
     this._anchor = null;
     this._spriteAnchor = null;
@@ -23330,7 +24883,8 @@ class EffectSection extends Section {
         offset: false,
         randomOffset: false,
         gridUnits: false,
-        local: false
+        local: false,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -23392,7 +24946,14 @@ class EffectSection extends Section {
         "attachTo",
         "inOptions.randomOffset must be of type boolean or number"
       );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "attachTo",
+        "inOptions.ignoreMotion must be of type boolean"
+      );
     this._source = validatedObject;
+    this._ignoreSourceMotion = inOptions.ignoreMotion;
     if (inOptions.offset) {
       const offsetData = this._validateOffset(
         "attachTo",
@@ -23453,7 +25014,8 @@ class EffectSection extends Section {
         gridUnits: false,
         local: false,
         requiresLineOfSight: false,
-        hideLineOfSight: false
+        hideLineOfSight: false,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -23469,6 +25031,12 @@ class EffectSection extends Section {
         this,
         "stretchTo",
         "inOptions.cacheLocation must be of type boolean"
+      );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "stretchTo",
+        "inOptions.ignoreMotion must be of type boolean"
       );
     if (typeof inOptions.attachTo !== "boolean")
       throw this.sequence._customError(
@@ -23545,8 +25113,9 @@ class EffectSection extends Section {
       source: this._randomOffset?.source ?? false,
       target: inOptions.randomOffset
     };
+    this._ignoreTargetMotion = inOptions.ignoreMotion;
     this._stretchTo = {
-      target: inOptions.cacheLocation ? get_object_canvas_data(validatedObject, { measure: true, uuid: false }) : validatedObject,
+      target: inOptions.cacheLocation ? get_object_canvas_data(validatedObject, { measure: true, uuid: false, ignoreMotion: inOptions.ignoreMotion }) : validatedObject,
       attachTo: inOptions.attachTo,
       onlyX: inOptions.onlyX,
       requiresLineOfSight: inOptions.requiresLineOfSight,
@@ -23578,7 +25147,8 @@ class EffectSection extends Section {
         randomOffset: false,
         local: false,
         gridUnits: false,
-        template: false
+        template: false,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -23587,6 +25157,12 @@ class EffectSection extends Section {
         this,
         "rotateTowards",
         "inOptions.rotationOffset must be of type number"
+      );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "rotateTowards",
+        "inOptions.ignoreMotion must be of type boolean"
       );
     if (typeof inOptions.attachTo !== "boolean")
       throw this.sequence._customError(
@@ -23626,8 +25202,9 @@ class EffectSection extends Section {
     this._randomOffset = {
       target: inOptions.randomOffset ?? this._randomOffset?.target ?? false
     };
+    this._ignoreTargetMotion = inOptions.ignoreMotion;
     this._rotateTowards = {
-      target: inOptions.cacheLocation ? get_object_canvas_data(validatedObject, { measure: true, uuid: false }) : validatedObject,
+      target: inOptions.cacheLocation ? get_object_canvas_data(validatedObject, { measure: true, uuid: false, ignoreMotion: inOptions.ignoreMotion }) : validatedObject,
       rotationOffset: inOptions.rotationOffset,
       cacheLocation: inOptions.cacheLocation,
       attachTo: inOptions.attachTo,
@@ -24457,6 +26034,14 @@ class EffectSection extends Section {
         "loopOptions",
         `inOptions must be of type object`
       );
+    if (inOptions.maxLoops !== void 0) {
+      custom_warning(
+        "Sequencer",
+        "Effect | loopOptions' maxLoops option is deprecated, please use loops instead"
+      );
+      inOptions = { ...inOptions, loops: inOptions.loops ?? inOptions.maxLoops };
+      delete inOptions.maxLoops;
+    }
     inOptions = foundry.utils.mergeObject(
       {
         loopDelay: 0,
@@ -25043,11 +26628,6 @@ class EffectSection extends Section {
           height: hasMeshSize ? meshHeight : fallback?.height ?? canvas.grid.size,
           gridUnits: false
         };
-        if (ringEnabled) {
-          const tokenSize = this._copySprite.object.getSize();
-          this._copySprite.options.offsetX = (tokenSize.width - this._size.width) / 2;
-          this._copySprite.options.offsetY = (tokenSize.height - this._size.height) / 2;
-        }
       }
       if (this._mirrorX === null && (this._copySprite.object.mirrorX || this._copySprite.object?.tile && this._copySprite.object?.tile.scale.x < 0)) {
         this._mirrorX = true;
@@ -25142,9 +26722,9 @@ class EffectSection extends Section {
       return doc.getOrientation().source;
     }
     if (this._source?.cachedLocation || !this._attachTo) {
-      return get_object_canvas_data(this._source, { uuid: true });
+      return get_object_canvas_data(this._source, { uuid: true, ignoreMotion: this._ignoreSourceMotion });
     }
-    return get_object_identifier(this._source) ?? get_object_canvas_data(this._source, { uuid: true });
+    return get_object_identifier(this._source) ?? get_object_canvas_data(this._source, { uuid: true, ignoreMotion: this._ignoreSourceMotion });
   }
   /**
    * @private
@@ -25163,9 +26743,9 @@ class EffectSection extends Section {
       return orientation.target ?? orientation.source;
     }
     if (this._target?.target?.cachedLocation || !(this._stretchTo?.attachTo || this._rotateTowards?.attachTo)) {
-      return get_object_canvas_data(this._target.target, { measure: true, uuid: true });
+      return get_object_canvas_data(this._target.target, { measure: true, uuid: true, ignoreMotion: this._ignoreTargetMotion });
     }
-    return get_object_identifier(this._target.target) ?? get_object_canvas_data(this._target.target, { measure: true, uuid: true });
+    return get_object_identifier(this._target.target) ?? get_object_canvas_data(this._target.target, { measure: true, uuid: true, ignoreMotion: this._ignoreTargetMotion });
   }
   /**
    * @private
@@ -25226,7 +26806,7 @@ class EffectSection extends Section {
        * Core properties
        */
       _id: foundry.utils.randomID(),
-      flagVersion: flagManager.latestFlagVersion,
+      flagVersion: flagManager.latestEffectFlagVersion,
       sequenceId: this.sequence.id,
       creationTimestamp: Date.now(),
       sceneId,
@@ -25247,6 +26827,8 @@ class EffectSection extends Section {
        */
       source: source2,
       target,
+      ignoreSourceMotion: this._ignoreSourceMotion,
+      ignoreTargetMotion: this._ignoreTargetMotion,
       rotateTowards: this._rotateTowards,
       stretchTo: this._stretchTo ? {
         attachTo: this._stretchTo.attachTo,
@@ -25410,6 +26992,7 @@ class SoundSection extends Section {
     this._overrides = [];
     this._locationOptions = {};
     this._toLocation = false;
+    this._ignoreTargetMotion = false;
     this._moveTowards = false;
     this._global = false;
     this._persist = false;
@@ -25560,6 +27143,14 @@ class SoundSection extends Section {
         "loopOptions",
         `inOptions must be of type object`
       );
+    if (inOptions.maxLoops !== void 0) {
+      custom_warning(
+        "Sequencer",
+        "Sound | loopOptions' maxLoops option is deprecated, please use loops instead"
+      );
+      inOptions = { ...inOptions, loops: inOptions.loops ?? inOptions.maxLoops };
+      delete inOptions.maxLoops;
+    }
     inOptions = foundry.utils.mergeObject(
       {
         loopDelay: 0,
@@ -25686,7 +27277,8 @@ class SoundSection extends Section {
         offset: false,
         randomOffset: false,
         gridUnits: false,
-        local: false
+        local: false,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -25702,6 +27294,12 @@ class SoundSection extends Section {
         this,
         "toLocation",
         "inOptions.cacheLocation must be of type boolean"
+      );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "toLocation",
+        "inOptions.ignoreMotion must be of type boolean"
       );
     if (!(typeof inOptions.randomOffset === "boolean" || is_real_number(inOptions.randomOffset)))
       throw this.sequence._customError(
@@ -25724,7 +27322,11 @@ class SoundSection extends Section {
       source: this._randomOffset?.source ?? false,
       target: inOptions.randomOffset
     };
-    this._toLocation = inOptions.cacheLocation && typeof inLocation !== "string" ? get_object_canvas_data(inLocation, { uuid: false }) : inLocation;
+    this._ignoreTargetMotion = inOptions.ignoreMotion;
+    this._toLocation = inOptions.cacheLocation && typeof inLocation !== "string" ? get_object_canvas_data(inLocation, {
+      uuid: false,
+      ignoreMotion: inOptions.ignoreMotion
+    }) : inLocation;
     return this;
   }
   /**
@@ -25876,7 +27478,8 @@ class SoundSection extends Section {
     inOptions = foundry.utils.mergeObject(
       {
         bindVisibility: true,
-        bindElevation: true
+        bindElevation: true,
+        ignoreMotion: false
       },
       inOptions
     );
@@ -25899,7 +27502,14 @@ class SoundSection extends Section {
         "attachTo",
         "inOptions.bindElevation must be of type boolean"
       );
+    if (typeof inOptions.ignoreMotion !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "attachTo",
+        "inOptions.ignoreMotion must be of type boolean"
+      );
     this._source = validatedObject;
+    this._ignoreSourceMotion = inOptions.ignoreMotion;
     this._attachTo = {
       active: !!validatedObject,
       bindVisibility: inOptions.bindVisibility,
@@ -26004,9 +27614,9 @@ class SoundSection extends Section {
       return doc.getOrientation().source;
     }
     if (this._source?.cachedLocation || !this._attachTo) {
-      return get_object_canvas_data(this._source, { uuid: true });
+      return get_object_canvas_data(this._source, { uuid: true, ignoreMotion: this._ignoreSourceMotion });
     }
-    return get_object_identifier(this._source) ?? get_object_canvas_data(this._source, { uuid: true });
+    return get_object_identifier(this._source) ?? get_object_canvas_data(this._source, { uuid: true, ignoreMotion: this._ignoreSourceMotion });
   }
   /**
    * @private
@@ -26021,9 +27631,9 @@ class SoundSection extends Section {
       return doc.getOrientation().source;
     }
     if (target?.cachedLocation) {
-      return get_object_canvas_data(target, { uuid: true });
+      return get_object_canvas_data(target, { uuid: true, ignoreMotion: this._ignoreTargetMotion });
     }
-    return get_object_identifier(target) ?? get_object_canvas_data(target, { uuid: true });
+    return get_object_identifier(target) ?? get_object_canvas_data(target, { uuid: true, ignoreMotion: this._ignoreTargetMotion });
   }
   /**
    * @returns {Promise}
@@ -26049,7 +27659,7 @@ class SoundSection extends Section {
     }
     let data = {
       _id: foundry.utils.randomID(),
-      flagVersion: flagManager.latestFlagVersion,
+      flagVersion: flagManager.latestSoundFlagVersion,
       play: true,
       file: file.dbPath ?? file,
       forcedIndex,
@@ -26058,6 +27668,8 @@ class SoundSection extends Section {
       creatorUserId: game.user.id,
       source: this._getSourceObject(),
       target: this._getTargetObject(),
+      ignoreSourceMotion: this._ignoreSourceMotion,
+      ignoreTargetMotion: this._ignoreTargetMotion,
       attachTo: this._attachTo,
       moveTowards: this._moveTowards ? {
         ease: this._moveTowards.ease,
@@ -26240,7 +27852,7 @@ class AnimationSection extends Section {
         "rotateTowards",
         "could not find position of given object"
       );
-    options.target = options.cacheLocation ? get_object_position(options.target, { measure: true }) : options.target;
+    options.target = options.cacheLocation ? get_object_position(options.target, { measure: true, ignoreMotion: true }) : options.target;
     this._rotateTowards = options;
     return this;
   }
@@ -26362,13 +27974,19 @@ class AnimationSection extends Section {
       return;
     }
     let refreshTokenID;
+    let safetyTimeout;
     return await new Promise((resolve) => {
-      refreshTokenID = Hooks.on("refreshToken", async (tokenDoc) => {
+      const finish = () => {
+        Hooks.off("refreshToken", refreshTokenID);
+        clearTimeout(safetyTimeout);
+        resolve();
+      };
+      refreshTokenID = Hooks.on("refreshToken", (tokenDoc) => {
         if (tokenDoc.document.actorId !== token.document.actorId || !token.mesh)
           return;
-        Hooks.off("refreshToken", refreshTokenID);
-        resolve();
+        finish();
       });
+      safetyTimeout = setTimeout(finish, 5e3);
     });
   }
   /**
@@ -26381,8 +27999,8 @@ class AnimationSection extends Section {
    * @private
    */
   _getClosestSquare(origin, target) {
-    let originLoc = get_object_position(origin, { exact: true });
-    let targetLoc = get_object_position(target, { exact: true });
+    let originLoc = get_object_position(origin, { exact: true, ignoreMotion: true });
+    let targetLoc = get_object_position(target, { exact: true, ignoreMotion: true });
     let originDimensions = get_object_dimensions(origin);
     let targetDimensions = get_object_dimensions(target);
     let originBottom = Math.max(
@@ -27247,6 +28865,2434 @@ class CanvasPanSection extends Section {
     return super._deserialize(data);
   }
 }
+class MotionSection extends Section {
+  static niceName = "Motion";
+  constructor(inSequence, inTarget) {
+    super(inSequence);
+    this._originObject = null;
+    this._persist = false;
+    this._persistUntilUpdate = false;
+    this._zIndex = null;
+    this._tracks = {
+      x: [],
+      y: [],
+      scale: [],
+      rotation: [],
+      alpha: [],
+      tint: []
+    };
+    this._noise = [];
+    this._oscillate = [];
+    this._resolvedTracks = null;
+    if (inTarget) this.on(inTarget);
+  }
+  _applyTraits() {
+    Object.assign(this.constructor.prototype, traits.users);
+    Object.assign(this.constructor.prototype, traits.name);
+  }
+  /**
+   * Sets the Token, Tile, or Drawing this motion will animate. Accepts
+   * the placeable itself or its document.
+   *
+   * @param {object|string} inTarget
+   * @returns {MotionSection}
+   */
+  on(inTarget) {
+    inTarget = this._validateLocation(inTarget);
+    if (!inTarget)
+      throw this.sequence._customError(
+        this,
+        "on",
+        "could not find position of given object"
+      );
+    this._originObject = inTarget;
+    return this;
+  }
+  /**
+   * Plays the motion forward, then holds the displaced position
+   * indefinitely. Call `Sequencer.MotionManager.endMotions(target, options)`
+   * to play the return animation and end the motion.
+   *
+   * Mutually exclusive with `.persistUntilUpdate()`.
+   *
+   * @returns {MotionSection}
+   */
+  persist() {
+    if (this._persistUntilUpdate)
+      throw this.sequence._customError(
+        this,
+        "persist",
+        "`.persistUntilUpdate()` and `.persist()` are mutually exclusive; pick one persistence mode."
+      );
+    this._persist = true;
+    return this;
+  }
+  /**
+   * Plays the motion forward, then holds the displaced position until the
+   * placeable's document is updated (position or rotation). The document
+   * update ends the motion without playing a return animation. Useful
+   * when the document will be moved to the displaced position so the
+   * sprite stays put with no visible snap.
+   *
+   * Mutually exclusive with `.persist()`.
+   *
+   * @returns {MotionSection}
+   */
+  persistUntilUpdate() {
+    if (this._persist)
+      throw this.sequence._customError(
+        this,
+        "persistUntilUpdate",
+        "`.persistUntilUpdate()` and `.persist()` are mutually exclusive; pick one persistence mode."
+      );
+    this._persistUntilUpdate = true;
+    return this;
+  }
+  /**
+   * Draws the sprite at the given ordering value while the motion runs,
+   * then restores its normal order when the motion ends. Use this to keep
+   * a token that a motion lifts "up" drawn in front of its neighbors at
+   * the same elevation, since the sprite's visual height alone does not
+   * change which token draws on top.
+   *
+   * A higher value draws in front. The value controls ordering only
+   * against other objects at the same elevation; it does not lift the
+   * sprite above things on a higher elevation.
+   *
+   * @param {number} inZIndex
+   * @returns {MotionSection}
+   */
+  zIndex(inZIndex) {
+    if (!is_real_number(inZIndex))
+      throw this.sequence._customError(
+        this,
+        "zIndex",
+        "inZIndex must be a real number"
+      );
+    this._zIndex = inZIndex;
+    return this;
+  }
+  /**
+   * Layers random shake / jitter onto the motion. Position samples are
+   * pulled from a random direction inside the cone `[directionMin,
+   * directionMax]` (degrees, full circle by default). Rotation jitter
+   * runs on an independent random stream.
+   *
+   * Required: `frequency` (ms between samples) and one of `strength`
+   * (pixels; number, or `{x, y}` where either axis may be omitted and
+   * defaults to `0`) / `strengthScaledToObject` (multiplier of the
+   * placeable's dimensions; same shape).
+   *
+   * Optional: `duration` (ms, default `1000`), `rotationStrength`
+   * (degrees, default 0), `directionMin` and `directionMax` (degrees
+   * in `[0, 720]`, default `0` and `360`), `delay`, `fadeInDuration`,
+   * `fadeOutDuration`.
+   *
+   * Under `.persist()` the shake loops until the motion ends, then fades
+   * over `fadeOutDuration`; `duration` is the length of one loop cycle.
+   *
+   * Multiple `.noise()` calls on the same motion compose additively,
+   * useful for stacking layers like a fast jitter on top of a slow
+   * tremor, each with its own timing and strength.
+   *
+   * @param {object} inOptions
+   * @returns {MotionSection}
+   */
+  noise(inOptions = {}) {
+    if (typeof inOptions !== "object" || inOptions === null) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "inOptions must be of type object"
+      );
+    }
+    const options = foundry.utils.mergeObject(
+      {
+        strength: void 0,
+        strengthScaledToObject: void 0,
+        rotationStrength: 0,
+        frequency: void 0,
+        duration: void 0,
+        delay: 0,
+        fadeInDuration: 0,
+        fadeOutDuration: 0,
+        directionMin: 0,
+        directionMax: 360
+      },
+      inOptions
+    );
+    if (options.duration !== void 0 && (!is_real_number(options.duration) || options.duration <= 0)) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.duration must be a positive real number when specified"
+      );
+    }
+    if (!is_real_number(options.frequency) || options.frequency <= 0) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.frequency must be a positive real number"
+      );
+    }
+    if (!is_real_number(options.delay) || options.delay < 0) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.delay must be a non-negative real number"
+      );
+    }
+    if (!is_real_number(options.fadeInDuration) || options.fadeInDuration < 0) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.fadeInDuration must be a non-negative real number"
+      );
+    }
+    if (!is_real_number(options.fadeOutDuration) || options.fadeOutDuration < 0) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.fadeOutDuration must be a non-negative real number"
+      );
+    }
+    if (!is_real_number(options.rotationStrength) || options.rotationStrength < 0) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.rotationStrength must be a non-negative real number"
+      );
+    }
+    const hasStrength = options.strength !== void 0;
+    const hasScaledStrength = options.strengthScaledToObject !== void 0;
+    if (hasStrength === hasScaledStrength) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "exactly one of `strength` or `strengthScaledToObject` is required"
+      );
+    }
+    this._validateNoiseStrength(
+      hasStrength ? "strength" : "strengthScaledToObject",
+      hasStrength ? options.strength : options.strengthScaledToObject
+    );
+    for (const key of ["directionMin", "directionMax"]) {
+      if (!is_real_number(options[key]) || options[key] < 0 || options[key] > 720) {
+        throw this.sequence._customError(
+          this,
+          "noise",
+          `options.${key} must be a real number in [0, 720]`
+        );
+      }
+    }
+    if (options.directionMin > options.directionMax) {
+      throw this.sequence._customError(
+        this,
+        "noise",
+        "options.directionMin must be <= options.directionMax"
+      );
+    }
+    this._noise.push(options);
+    return this;
+  }
+  /**
+   * @private
+   */
+  _validateNoiseStrength(fieldName, value) {
+    if (is_real_number(value)) return;
+    if (typeof value === "object" && value !== null) {
+      const hasX = value.x !== void 0;
+      const hasY = value.y !== void 0;
+      if (hasX && !is_real_number(value.x)) {
+        throw this.sequence._customError(
+          this,
+          "noise",
+          `options.${fieldName}.x must be a real number when specified`
+        );
+      }
+      if (hasY && !is_real_number(value.y)) {
+        throw this.sequence._customError(
+          this,
+          "noise",
+          `options.${fieldName}.y must be a real number when specified`
+        );
+      }
+      if (hasX || hasY) {
+        value.x ??= 0;
+        value.y ??= 0;
+        return;
+      }
+    }
+    throw this.sequence._customError(
+      this,
+      "noise",
+      `options.${fieldName} must be a real number or a {x, y} object with at least one real-number axis`
+    );
+  }
+  /**
+   * Layers a periodic oscillation onto the motion. Position and rotation
+   * axes oscillate by `amplitude` units around their starting value;
+   * scale and alpha oscillate around `baseline` (default 1.0).
+   *
+   * Required: `period` (ms), `waveform` ("sine" | "triangle" | "square"),
+   * and at least one of `x`, `y`, `rotation`, `scale`, `alpha`. Each axis
+   * takes `{amplitude, phase}`, plus `baseline` for scale and alpha. On
+   * the `x` and `y` axes, `strengthScaledToObject` (a number) can stand
+   * in for `amplitude` to express the swing as a multiplier of the
+   * placeable's width or height; the two are mutually exclusive on the
+   * same axis.
+   *
+   * Optional: `duration` (ms, default `1000`), `delay`, `fadeInDuration`,
+   * `fadeOutDuration`.
+   *
+   * Under `.persist()` the oscillation loops until the motion ends, then
+   * fades over `fadeOutDuration`.
+   *
+   * Multiple `.oscillate()` calls on the same motion compose additively,
+   * useful for stacking layers like a slow sway with a fast bob, each
+   * with its own period, waveform, and per-axis amplitudes.
+   *
+   * @param {object} inOptions
+   * @returns {MotionSection}
+   */
+  oscillate(inOptions = {}) {
+    if (typeof inOptions !== "object" || inOptions === null) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "inOptions must be of type object"
+      );
+    }
+    const options = foundry.utils.mergeObject(
+      {
+        period: void 0,
+        waveform: void 0,
+        duration: void 0,
+        delay: 0,
+        fadeInDuration: 0,
+        fadeOutDuration: 0,
+        x: void 0,
+        y: void 0,
+        rotation: void 0,
+        scale: void 0,
+        alpha: void 0
+      },
+      inOptions
+    );
+    if (!is_real_number(options.period) || options.period <= 0) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "options.period must be a positive real number"
+      );
+    }
+    if (typeof options.waveform !== "string" || !OSCILLATE_WAVEFORM_NAMES.includes(options.waveform)) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        `options.waveform must be one of: ${OSCILLATE_WAVEFORM_NAMES.join(", ")}`
+      );
+    }
+    if (!is_real_number(options.delay) || options.delay < 0) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "options.delay must be a non-negative real number"
+      );
+    }
+    if (!is_real_number(options.fadeInDuration) || options.fadeInDuration < 0) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "options.fadeInDuration must be a non-negative real number"
+      );
+    }
+    if (!is_real_number(options.fadeOutDuration) || options.fadeOutDuration < 0) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "options.fadeOutDuration must be a non-negative real number"
+      );
+    }
+    if (options.duration !== void 0 && (!is_real_number(options.duration) || options.duration <= 0)) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        "options.duration must be a positive real number when specified"
+      );
+    }
+    const axisNames = ["x", "y", "rotation", "scale", "alpha"];
+    const configured = axisNames.filter((axis) => options[axis] !== void 0);
+    if (configured.length === 0) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        `at least one axis (${axisNames.join(", ")}) must be configured`
+      );
+    }
+    for (const axis of configured) {
+      this._validateOscillateAxis(axis, options[axis]);
+    }
+    this._oscillate.push(options);
+    return this;
+  }
+  /**
+   * @private
+   */
+  _validateOscillateAxis(axisName, axisConfig) {
+    if (typeof axisConfig !== "object" || axisConfig === null) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        `options.${axisName} must be of type object`
+      );
+    }
+    const scaledAllowed = axisName === "x" || axisName === "y";
+    const hasAmplitude = axisConfig.amplitude !== void 0;
+    const hasScaled = axisConfig.strengthScaledToObject !== void 0;
+    if (scaledAllowed) {
+      if (hasAmplitude === hasScaled) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName} requires exactly one of \`amplitude\` or \`strengthScaledToObject\``
+        );
+      }
+      if (hasAmplitude && !is_real_number(axisConfig.amplitude)) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName}.amplitude must be a real number`
+        );
+      }
+      if (hasScaled && !is_real_number(axisConfig.strengthScaledToObject)) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName}.strengthScaledToObject must be a real number`
+        );
+      }
+    } else {
+      if (hasScaled) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName}.strengthScaledToObject is only supported on the x and y axes`
+        );
+      }
+      if (!is_real_number(axisConfig.amplitude)) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName}.amplitude must be a real number`
+        );
+      }
+    }
+    if (axisConfig.phase !== void 0 && !is_real_number(axisConfig.phase)) {
+      throw this.sequence._customError(
+        this,
+        "oscillate",
+        `options.${axisName}.phase must be a real number when specified`
+      );
+    }
+    if (axisName === "scale" || axisName === "alpha") {
+      if (axisConfig.baseline !== void 0 && (!is_real_number(axisConfig.baseline) || axisConfig.baseline <= 0)) {
+        throw this.sequence._customError(
+          this,
+          "oscillate",
+          `options.${axisName}.baseline must be a positive real number when specified`
+        );
+      }
+    }
+  }
+  /**
+   * Moves the sprite toward `inTarget`. Pass a single position
+   * (`{x, y}` / placeable / document / name reference) for a single-target
+   * animation, or an array of waypoints for a keyframed path.
+   *
+   * When the target is a placeable, document, or name reference, its
+   * position is read at the moment this method is called, and includes
+   * any motion currently displacing it: moving toward a token that is
+   * itself flying via a `.motion()` lands on where it visually appears,
+   * not on its document position. Pass `ignoreMotion: true` to target the
+   * document position instead (e.g. the ground beneath a flying token). A
+   * literal `{x, y}` is used as given.
+   *
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default true), `easeOut`,
+   * `returnDuration`, `ignoreMotion` (default false), `gridUnits`
+   * (default false). The return-leg defaults to mirroring the forward
+   * leg unless overridden.
+   *
+   * With `gridUnits: true` a literal `{x, y}` target is read in grid
+   * squares instead of pixels. Only valid for a literal `{x, y}`;
+   * passing it with a placeable, document, named object, or crosshair
+   * throws.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `returnValues`,
+   * `returnDuration`, `gridUnits`. Each waypoint is `{x, y}`, or a per-key
+   * object `{v: {x, y}, duration?, hold?, inEase?, outEase?}` for
+   * fine-grained control. A per-key `hold` (ms) dwells at that waypoint
+   * before continuing.
+   *
+   * @param {object|string|array} inTarget
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  moveTo(inTarget, inOptions = {}) {
+    if (inTarget === void 0 || inTarget === null)
+      throw this.sequence._customError(
+        this,
+        "moveTo",
+        "inTarget is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "moveTo",
+        "inOptions must be of type object"
+      );
+    const isKeyframe = Array.isArray(inTarget);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions) {
+        this.sequence._showWarning(
+          this,
+          "moveTo",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      }
+      if ("ignoreMotion" in inOptions) {
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "`ignoreMotion` is not compatible with keyframe tracks; keyframe waypoints are literal coordinates, not placeables."
+        );
+      }
+      if (inOptions.attachTo) {
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "`attachTo` is not compatible with keyframe tracks; it tracks a single live target, while keyframe waypoints are fixed coordinates."
+        );
+      }
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          gridUnits: false
+        },
+        inOptions
+      );
+      if (typeof options.gridUnits !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "options.gridUnits must be of type boolean"
+        );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0,
+          ignoreMotion: false,
+          attachTo: false,
+          gridUnits: false
+        },
+        inOptions
+      );
+      if (typeof options.ignoreMotion !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "options.ignoreMotion must be of type boolean"
+        );
+      if (typeof options.attachTo !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "options.attachTo must be of type boolean"
+        );
+      if (typeof options.gridUnits !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "options.gridUnits must be of type boolean"
+        );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0)
+        options.returnDuration = options.duration;
+    }
+    let validatedTarget = null;
+    let attachToUuid = null;
+    if (!isKeyframe) {
+      validatedTarget = this._validateLocation(inTarget);
+      if (!validatedTarget)
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "could not resolve a position from inTarget"
+        );
+      const isCrosshair = validatedTarget instanceof CrosshairsPlaceable || validatedTarget instanceof CrosshairsDocument;
+      if (isCrosshair) {
+        if (options.attachTo)
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "`attachTo: true` cannot follow a crosshair; a crosshair is a one-time placement, not a placeable that keeps moving."
+          );
+        if (options.gridUnits)
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "`gridUnits` only applies to a literal {x, y} target; a crosshair already resolves to an absolute position."
+          );
+        const crosshairDoc = validatedTarget.document ?? validatedTarget;
+        const orientation = crosshairDoc.getOrientation().source;
+        if (!is_real_number(orientation?.x) || !is_real_number(orientation?.y))
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "could not resolve a position from the given crosshair"
+          );
+        const halfSize = get_object_dimensions(this._originObject, true);
+        validatedTarget = {
+          x: orientation.x - halfSize.width,
+          y: orientation.y - halfSize.height
+        };
+      }
+      const isPlaceableOrDocument = !isCrosshair && (validatedTarget instanceof foundry.canvas.placeables.PlaceableObject || validatedTarget instanceof foundry.abstract.Document);
+      if (options.attachTo && !isPlaceableOrDocument)
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "`attachTo: true` requires a placeable, document, or named-object target to follow; a literal {x, y} has nothing to attach to."
+        );
+      if (isPlaceableOrDocument) {
+        if (options.gridUnits)
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "`gridUnits` only applies to a literal {x, y} target; a placeable, document, or named object already resolves to an absolute position."
+          );
+        attachToUuid = validatedTarget.document?.uuid ?? validatedTarget.uuid ?? null;
+        if (options.attachTo && !attachToUuid)
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "`attachTo: true` could not resolve a uuid from the given target"
+          );
+        const resolved = get_object_position(validatedTarget, {
+          exact: true,
+          ignoreMotion: options.ignoreMotion
+        });
+        if (!is_real_number(resolved?.x) || !is_real_number(resolved?.y))
+          throw this.sequence._customError(
+            this,
+            "moveTo",
+            "could not resolve a position from inTarget"
+          );
+        validatedTarget = { x: resolved.x, y: resolved.y };
+      } else if (!is_real_number(validatedTarget?.x) || !is_real_number(validatedTarget?.y)) {
+        throw this.sequence._customError(
+          this,
+          "moveTo",
+          "inTarget must be an {x, y} coordinate, a placeable, a document, or the name of a placed object"
+        );
+      }
+    }
+    const xConfig = isKeyframe ? this._buildKeyframeTrack("moveTo", inTarget, options, "x") : this._buildSingleTrack("moveTo", validatedTarget, options, "x");
+    const yConfig = isKeyframe ? this._buildKeyframeTrack("moveTo", inTarget, options, "y") : this._buildSingleTrack("moveTo", validatedTarget, options, "y");
+    if (!isKeyframe && options.attachTo) {
+      xConfig.attached = true;
+      xConfig.attachToUuid = attachToUuid;
+      xConfig.attachIgnoreMotion = options.ignoreMotion;
+      xConfig.attachAxis = "x";
+      yConfig.attached = true;
+      yConfig.attachToUuid = attachToUuid;
+      yConfig.attachIgnoreMotion = options.ignoreMotion;
+      yConfig.attachAxis = "y";
+    }
+    if (options.gridUnits) {
+      xConfig.gridUnits = true;
+      yConfig.gridUnits = true;
+    }
+    this._tracks.x.push(xConfig);
+    this._tracks.y.push(yConfig);
+    return this;
+  }
+  /**
+   * Offsets the sprite from its resting position, then (by default) moves
+   * it back. Offsets are in pixels, document space.
+   *
+   * Accepts:
+   * - A `{x, y}` object of pixel offsets; a missing axis is left alone,
+   *   so `{x: 50}` slides only horizontally
+   * - An array of waypoint offsets for a multi-segment path, where each
+   *   waypoint is a full `{x, y}` pair or a per-key object
+   *   `{v: {x, y}, duration?, hold?, inEase?, outEase?}` matching the
+   *   `.moveTo()` keyframe form. End the array at `{x: 0, y: 0}` to land
+   *   back at rest; a non-zero final waypoint snaps home when the motion
+   *   ends
+   * - A positive number together with `towards` or `awayFrom`: a distance
+   *   in pixels toward or away from another placeable. The direction is
+   *   captured once when the motion plays (a knockback uses the
+   *   attacker's position at the moment of impact); pass `attachTo: true`
+   *   to re-resolve the direction against the target's live position
+   *   every frame instead, the same opt-in `.moveTo()` uses
+   *
+   * The live (`attachTo: true`) form holds a *fixed-length* offset that
+   * pivots around the sprite's own resting position: a grappler walking
+   * away does not drag the held token along; only the direction of its
+   * offset updates. Combine with `.persist()` to hold the grapple until
+   * `Sequencer.MotionManager.endMotions()` releases it.
+   *
+   * Options: `duration` (required, ms), `ease`, `delay`, `return`
+   * (default `true`), `easeOut`, `returnDuration`, `gridUnits`
+   * (default `false`), and for the directional form `towards` /
+   * `awayFrom` (mutually exclusive), `attachTo` (default `false`),
+   * `ignoreMotion` (default `false`, resolves the direction against the
+   * target's document position instead of its motion-displaced visible
+   * position). The keyframe form accepts `duration`, `ease`, `delay`,
+   * `return`, `returnValues`, `returnDuration`, `gridUnits`.
+   *
+   * With `gridUnits: true` every distance is read in grid squares instead
+   * of pixels, in all three forms.
+   *
+   * @param {object|number|array} inOffset
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  moveBy(inOffset, inOptions = {}) {
+    if (inOffset === void 0 || inOffset === null)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "inOffset is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "inOptions must be of type object"
+      );
+    if ("towards" in inOptions && "awayFrom" in inOptions)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "`towards` and `awayFrom` are mutually exclusive; pick the direction you mean."
+      );
+    const directionTarget = inOptions.towards ?? inOptions.awayFrom;
+    const directionSign = "awayFrom" in inOptions ? -1 : 1;
+    const isKeyframe = Array.isArray(inOffset);
+    const gridUnits = inOptions.gridUnits ?? false;
+    if (typeof gridUnits !== "boolean")
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "options.gridUnits must be of type boolean"
+      );
+    if (isKeyframe && directionTarget !== void 0)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "`towards` / `awayFrom` are not compatible with keyframe tracks; they drive a single direction."
+      );
+    if (!isKeyframe && inOptions.attachTo && directionTarget === void 0)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "`attachTo` only affects a `towards` / `awayFrom` direction; pass one of them."
+      );
+    if (!isKeyframe && inOptions.ignoreMotion && directionTarget === void 0)
+      throw this.sequence._customError(
+        this,
+        "moveBy",
+        "`ignoreMotion` only affects a `towards` / `awayFrom` direction; pass one of them."
+      );
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          "moveBy",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    if (isKeyframe) {
+      const xConfig = this._buildKeyframeTrack(
+        "moveBy",
+        inOffset,
+        options,
+        "x",
+        "inOffset"
+      );
+      const yConfig = this._buildKeyframeTrack(
+        "moveBy",
+        inOffset,
+        options,
+        "y",
+        "inOffset"
+      );
+      xConfig.absolute = false;
+      yConfig.absolute = false;
+      if (gridUnits) {
+        xConfig.gridUnits = true;
+        yConfig.gridUnits = true;
+      }
+      this._tracks.x.push(xConfig);
+      this._tracks.y.push(yConfig);
+      return this;
+    }
+    if (is_real_number(inOffset)) {
+      if (directionTarget === void 0)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "a bare number is a distance and needs a `towards` or `awayFrom` target; pass `{x, y}` for a fixed offset."
+        );
+      if (inOffset <= 0)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "distance must be a positive number; use `awayFrom` to push away."
+        );
+      options.attachTo = inOptions.attachTo ?? false;
+      options.ignoreMotion = inOptions.ignoreMotion ?? false;
+      if (typeof options.attachTo !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "options.attachTo must be of type boolean"
+        );
+      if (typeof options.ignoreMotion !== "boolean")
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "options.ignoreMotion must be of type boolean"
+        );
+      const validatedTarget = this._validateLocation(directionTarget);
+      if (validatedTarget instanceof CrosshairsPlaceable || validatedTarget instanceof CrosshairsDocument)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "`towards` / `awayFrom` cannot use a crosshair; a crosshair is a point, so pass the `{x, y}` vector yourself."
+        );
+      const isPlaceableOrDocument = validatedTarget instanceof foundry.canvas.placeables.PlaceableObject || validatedTarget instanceof foundry.abstract.Document;
+      if (!isPlaceableOrDocument)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "`towards` / `awayFrom` must be a placeable, document, or the name of a placed object"
+        );
+      const towardsUuid = validatedTarget.document?.uuid ?? validatedTarget.uuid ?? null;
+      if (!towardsUuid)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "`towards` / `awayFrom` could not resolve a uuid from the given target"
+        );
+      const signedMagnitude = directionSign * inOffset;
+      for (const axis of ["x", "y"]) {
+        const config = this._buildSingleTrack(
+          "moveBy",
+          { offset: signedMagnitude },
+          options,
+          "offset"
+        );
+        config.absolute = false;
+        config.from = 0;
+        config.towardsUuid = towardsUuid;
+        config.towardsAxis = axis;
+        config.towardsIgnoreMotion = options.ignoreMotion;
+        if (!options.attachTo) config.towardsSnapshot = true;
+        if (gridUnits) config.gridUnits = true;
+        this._tracks[axis].push(config);
+      }
+      return this;
+    }
+    if (inOffset && typeof inOffset === "object") {
+      const hasX = inOffset.x !== void 0;
+      const hasY = inOffset.y !== void 0;
+      if (!hasX && !hasY)
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "a {x, y} offset must provide at least one axis"
+        );
+      for (const axis of ["x", "y"]) {
+        if (inOffset[axis] === void 0) continue;
+        if (!is_real_number(inOffset[axis]))
+          throw this.sequence._customError(
+            this,
+            "moveBy",
+            `offset ${axis} must be a real number`
+          );
+      }
+      for (const axis of ["x", "y"]) {
+        if (inOffset[axis] === void 0) continue;
+        const config = this._buildSingleTrack(
+          "moveBy",
+          { offset: inOffset[axis] },
+          options,
+          "offset"
+        );
+        config.absolute = false;
+        config.from = 0;
+        if (gridUnits) config.gridUnits = true;
+        this._tracks[axis].push(config);
+      }
+      return this;
+    }
+    throw this.sequence._customError(
+      this,
+      "moveBy",
+      "inOffset must be a {x, y} offset, a distance with `towards` / `awayFrom`, or an array of waypoint offsets"
+    );
+  }
+  /**
+   * Tints the sprite toward a target color, then (by default) tints back
+   * to the sprite's original color. Pass a single color for a single-tween
+   * animation, or an array of colors for a keyframed color path.
+   *
+   * Colors accept a hex string (`"#ff0000"`) or a 24-bit integer
+   * (`0xff0000`).
+   *
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults to mirroring the forward
+   * leg unless overridden.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `returnValues`,
+   * `returnDuration`. Each waypoint is a color value, or a per-key object
+   * `{v: color, duration?, hold?, inEase?, outEase?}` for fine-grained
+   * control. A per-key `hold` (ms) dwells at that waypoint before
+   * continuing. The return leg sweeps back through the keyframes in reverse
+   * over `returnDuration`.
+   *
+   * Multiple `.tintTo()` calls on the same motion compose by RGB
+   * component-wise multiplication, the same rule PIXI itself uses when
+   * combining tints. A red tint at half strength layered under a green
+   * tint at half strength produces a darker yellow, not pure red or pure
+   * green.
+   *
+   * @param {number|string|array} inColor
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  tintTo(inColor, inOptions = {}) {
+    if (inColor === void 0 || inColor === null)
+      throw this.sequence._customError(
+        this,
+        "tintTo",
+        "inColor is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "tintTo",
+        "inOptions must be of type object"
+      );
+    const isKeyframe = Array.isArray(inColor);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions) {
+        this.sequence._showWarning(
+          this,
+          "tintTo",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      }
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          colorSpace: "rgb"
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0,
+          colorSpace: "rgb"
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0)
+        options.returnDuration = options.duration;
+    }
+    if (options.colorSpace !== "rgb" && options.colorSpace !== "hsv") {
+      throw this.sequence._customError(
+        this,
+        "tintTo",
+        `options.colorSpace must be "rgb" or "hsv"; got ${JSON.stringify(options.colorSpace)}`
+      );
+    }
+    let trackConfig;
+    if (isKeyframe) {
+      const normalizeColorEntry = (entry) => {
+        if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) {
+          return { ...entry, v: this._normalizeColor("tintTo", entry.v) };
+        }
+        return this._normalizeColor("tintTo", entry);
+      };
+      const normalizedReturnValues = options.returnValues?.map(normalizeColorEntry);
+      const keyframeOptions = normalizedReturnValues ? { ...options, returnValues: normalizedReturnValues } : options;
+      trackConfig = this._buildKeyframeTrack(
+        "tintTo",
+        inColor.map(normalizeColorEntry),
+        keyframeOptions,
+        "tint",
+        "inColor"
+      );
+    } else {
+      const decimal = this._normalizeColor("tintTo", inColor);
+      trackConfig = this._buildSingleTrack(
+        "tintTo",
+        { tint: decimal },
+        options,
+        "tint"
+      );
+    }
+    trackConfig.colorSpace = options.colorSpace;
+    this._tracks.tint.push(trackConfig);
+    return this;
+  }
+  /**
+   * @private
+   *
+   * Accepts a hex string (`"#ff0000"`) or a 24-bit integer (`0xff0000`)
+   * and returns the integer. Throws if neither form is valid.
+   */
+  _normalizeColor(methodName, inColor) {
+    if (is_real_number(inColor)) {
+      if (inColor < 0 || inColor > 16777215) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          `color must be a 24-bit integer in [0, 0xffffff]; got ${inColor}`
+        );
+      }
+      return Math.round(inColor);
+    }
+    if (typeof inColor === "string") {
+      const trimmed = inColor.startsWith("#") ? inColor.slice(1) : inColor;
+      if (!/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          `color must be a 6-digit hex string like "#ff0000" or "ff0000"; got "${inColor}"`
+        );
+      }
+      return parseInt(trimmed, 16);
+    }
+    throw this.sequence._customError(
+      this,
+      methodName,
+      "color must be a hex string or a 24-bit integer"
+    );
+  }
+  /**
+   * Rotates the sprite to the given angle in degrees, then (by default)
+   * rotates back to its resting angle.
+   *
+   * The angle is a document-space rotation, the same value you'd pass to
+   * `token.document.update({ rotation })`. The path is literal: rotating
+   * to 350 from a resting angle of 10 sweeps +340 degrees.
+   *
+   * Accepts a single angle, or an array of waypoint angles for a
+   * multi-segment path. Waypoints are numbers, or per-key objects
+   * `{v: number, duration?, hold?, inEase?, outEase?}` matching the
+   * `.moveTo()` keyframe form.
+   *
+   * Single-angle form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * Tokens with locked rotation rest at a visible angle of 0, so the
+   * motion rotates them from 0 regardless of their document rotation.
+   *
+   * @param {number|array} inRotation
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  rotateTo(inRotation, inOptions = {}) {
+    if (inRotation === void 0 || inRotation === null)
+      throw this.sequence._customError(
+        this,
+        "rotateTo",
+        "inRotation is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "rotateTo",
+        "inOptions must be of type object"
+      );
+    const isKeyframe = Array.isArray(inRotation);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          "rotateTo",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    let trackConfig;
+    if (isKeyframe) {
+      trackConfig = this._buildKeyframeTrack(
+        "rotateTo",
+        inRotation,
+        options,
+        "rotation",
+        "inRotation"
+      );
+    } else {
+      if (!is_real_number(inRotation))
+        throw this.sequence._customError(
+          this,
+          "rotateTo",
+          "inRotation must be a real number (degrees)"
+        );
+      trackConfig = this._buildSingleTrack(
+        "rotateTo",
+        { rotation: inRotation },
+        options,
+        "rotation"
+      );
+    }
+    this._tracks.rotation.push(trackConfig);
+    return this;
+  }
+  /**
+   * Rotates the sprite by the given number of degrees relative to its
+   * resting angle, then (by default) rotates back.
+   *
+   * The value is a delta, so the sweep is exactly what you pass:
+   * `.rotateBy(720, { return: false })` spins the sprite twice and ends
+   * clean at the same visible angle it started at. Negative values
+   * rotate the other way.
+   *
+   * Accepts a single delta, or an array of waypoint deltas for a
+   * multi-segment path. Waypoints are numbers, or per-key objects
+   * `{v: number, duration?, hold?, inEase?, outEase?}` matching the
+   * `.moveTo()` keyframe form. End the array at `0` to land back at the
+   * resting angle; a non-zero final waypoint snaps home when the motion
+   * ends.
+   *
+   * Single-delta form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * @param {number|array} inRotation
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  rotateBy(inRotation, inOptions = {}) {
+    if (inRotation === void 0 || inRotation === null)
+      throw this.sequence._customError(
+        this,
+        "rotateBy",
+        "inRotation is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "rotateBy",
+        "inOptions must be of type object"
+      );
+    const isKeyframe = Array.isArray(inRotation);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          "rotateBy",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    let trackConfig;
+    if (isKeyframe) {
+      trackConfig = this._buildKeyframeTrack(
+        "rotateBy",
+        inRotation,
+        options,
+        "rotation",
+        "inRotation"
+      );
+      trackConfig.absolute = false;
+    } else {
+      if (!is_real_number(inRotation))
+        throw this.sequence._customError(
+          this,
+          "rotateBy",
+          "inRotation must be a real number (degrees)"
+        );
+      trackConfig = this._buildSingleTrack(
+        "rotateBy",
+        { rotation: inRotation },
+        options,
+        "rotation"
+      );
+      trackConfig.absolute = false;
+      trackConfig.from = 0;
+    }
+    this._tracks.rotation.push(trackConfig);
+    return this;
+  }
+  /**
+   * Fades the sprite to the given opacity, then (by default) fades back
+   * to its resting opacity.
+   *
+   * The target is an absolute alpha between `0` (invisible) and `1`
+   * (fully visible): fading to `0.5` ends at half visibility regardless
+   * of the sprite's resting opacity, including fading an invisible
+   * sprite up (a reveal from resting opacity 0).
+   *
+   * Accepts a single alpha, or an array of waypoint alphas for a
+   * multi-segment path. Waypoints are numbers in `[0, 1]`, or per-key
+   * objects `{v: number, duration?, hold?, inEase?, outEase?}` matching
+   * the `.moveTo()` keyframe form.
+   *
+   * Single-alpha form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * @param {number|array} inAlpha
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  fadeTo(inAlpha, inOptions = {}) {
+    if (inAlpha === void 0 || inAlpha === null)
+      throw this.sequence._customError(
+        this,
+        "fadeTo",
+        "inAlpha is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "fadeTo",
+        "inOptions must be of type object"
+      );
+    const validateAlpha = (value) => {
+      if (!is_real_number(value) || value < 0 || value > 1)
+        throw this.sequence._customError(
+          this,
+          "fadeTo",
+          "alpha must be a real number in [0, 1]"
+        );
+      return value;
+    };
+    const isKeyframe = Array.isArray(inAlpha);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          "fadeTo",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    let trackConfig;
+    if (isKeyframe) {
+      if (options.returnValues !== void 0 && Array.isArray(options.returnValues)) {
+        for (const entry of options.returnValues) {
+          validateAlpha(entry && typeof entry === "object" && "v" in entry ? entry.v : entry);
+        }
+      }
+      trackConfig = this._buildKeyframeTrack(
+        "fadeTo",
+        inAlpha.map((entry) => {
+          if (entry && typeof entry === "object" && "v" in entry) {
+            return { ...entry, v: validateAlpha(entry.v) };
+          }
+          return validateAlpha(entry);
+        }),
+        options,
+        "alpha",
+        "inAlpha"
+      );
+    } else {
+      validateAlpha(inAlpha);
+      trackConfig = this._buildSingleTrack(
+        "fadeTo",
+        { alpha: inAlpha },
+        options,
+        "alpha"
+      );
+    }
+    this._tracks.alpha.push(trackConfig);
+    return this;
+  }
+  /**
+   * Shifts the sprite's opacity by the given amount, then (by default)
+   * fades back. The value is a signed change to the resting opacity:
+   * `.fadeBy(0.2)` brightens by 0.2 (a sprite resting at 0.2 ends at
+   * 0.4), `.fadeBy(-0.3)` dims by 0.3. The result stays between fully
+   * invisible and fully visible.
+   *
+   * This differs from `.fadeTo()`, which takes an absolute opacity
+   * target: `.fadeTo(0.5)` always ends at exactly 0.5, while
+   * `.fadeBy(-0.5)` ends half an opacity step below wherever the sprite
+   * rests.
+   *
+   * Accepts a single change, or an array of waypoint changes for a
+   * multi-segment path. Waypoints are numbers in `[-1, 1]`, or per-key
+   * objects `{v: number, duration?, hold?, inEase?, outEase?}` matching
+   * the `.moveTo()` keyframe form. End the array at `0` to land back at
+   * the resting opacity; a non-zero final waypoint snaps home when the
+   * motion ends.
+   *
+   * Single-value form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * @param {number|array} inDelta
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  fadeBy(inDelta, inOptions = {}) {
+    if (inDelta === void 0 || inDelta === null)
+      throw this.sequence._customError(
+        this,
+        "fadeBy",
+        "inDelta is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        "fadeBy",
+        "inOptions must be of type object"
+      );
+    const validateDelta = (value) => {
+      if (!is_real_number(value) || value < -1 || value > 1)
+        throw this.sequence._customError(
+          this,
+          "fadeBy",
+          "the opacity change must be a real number in [-1, 1]"
+        );
+      return value;
+    };
+    const isKeyframe = Array.isArray(inDelta);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          "fadeBy",
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    let trackConfig;
+    if (isKeyframe) {
+      if (options.returnValues !== void 0 && Array.isArray(options.returnValues)) {
+        for (const entry of options.returnValues) {
+          validateDelta(entry && typeof entry === "object" && "v" in entry ? entry.v : entry);
+        }
+      }
+      trackConfig = this._buildKeyframeTrack(
+        "fadeBy",
+        inDelta.map((entry) => {
+          if (entry && typeof entry === "object" && "v" in entry) {
+            return { ...entry, v: validateDelta(entry.v) };
+          }
+          return validateDelta(entry);
+        }),
+        options,
+        "alpha",
+        "inDelta"
+      );
+      trackConfig.absolute = false;
+    } else {
+      validateDelta(inDelta);
+      trackConfig = this._buildSingleTrack(
+        "fadeBy",
+        { alpha: inDelta },
+        options,
+        "alpha"
+      );
+      trackConfig.absolute = false;
+      trackConfig.from = 0;
+    }
+    this._tracks.alpha.push(trackConfig);
+    return this;
+  }
+  /**
+   * Scales the sprite relative to its resting size, then (by default)
+   * scales back. Scaling to `1.5` ends at 1.5 times how the sprite looks
+   * at rest; mirrored sprites stay mirrored. Compare `.scaleBy()`, which
+   * grows or shrinks by a signed change to the document's scale.
+   *
+   * Accepts:
+   * - A single positive number, scaling both axes uniformly
+   * - A `{x, y}` object of positive numbers; a missing axis is left
+   *   unscaled, so `{x: 2}` stretches only horizontally
+   * - An array of waypoints for a multi-segment path, where each
+   *   waypoint is a positive number, a full `{x, y}` pair, or a per-key
+   *   object `{v: number|{x, y}, duration?, hold?, inEase?, outEase?}`
+   *   matching the `.moveTo()` keyframe form. The keyframe form always
+   *   drives both axes (numbers apply to both).
+   *
+   * Single-target form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * Multiple `.scaleTo()` calls compose by multiplication, and compose
+   * the same way with `.oscillate()`'s scale axis.
+   *
+   * @param {number|object|array} inScale
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  scaleTo(inScale, inOptions = {}) {
+    return this._buildScaleTracks("scaleTo", inScale, inOptions);
+  }
+  /**
+   * Grows or shrinks the sprite by a signed change to the document's
+   * scale, then (by default) returns. `.scaleBy(0.1)` grows a token
+   * resting at scale 1 to 1.1 (one resting at 0.8 to 0.9), and
+   * `.scaleBy(-0.2)` shrinks it, never below zero size. Mirrored sprites
+   * stay mirrored. Drawings have no scale field, so for them the change
+   * is a fraction of the resting size: `0.1` grows a drawing by 10%.
+   * Compare `.scaleTo()`, which scales to a multiple of the resting
+   * size.
+   *
+   * Accepts:
+   * - A single number, changing both axes uniformly
+   * - A `{x, y}` object; a missing axis is left unchanged, so `{x: 0.5}`
+   *   stretches only horizontally
+   * - An array of waypoints for a multi-segment path, where each
+   *   waypoint is a number, a full `{x, y}` pair, or a per-key object
+   *   `{v: number|{x, y}, duration?, hold?, inEase?, outEase?}` matching
+   *   the `.moveTo()` keyframe form. `0` means the resting size; the
+   *   keyframe form always drives both axes (numbers apply to both).
+   *
+   * Single-value form options:
+   * Required: `duration` (ms).
+   * Optional: `ease`, `delay`, `return` (default `true`), `easeOut`,
+   * `returnDuration`. The return-leg defaults mirror the forward leg.
+   *
+   * Keyframe form accepts: `duration`, `ease`, `delay`, `return`,
+   * `returnValues`, `returnDuration`.
+   *
+   * @param {number|object|array} inScale
+   * @param {object} [inOptions={}]
+   * @returns {MotionSection}
+   */
+  scaleBy(inScale, inOptions = {}) {
+    return this._buildScaleTracks("scaleBy", inScale, inOptions);
+  }
+  /**
+   * @private
+   *
+   * Shared implementation for `scaleTo` / `scaleBy`. `methodName` threads
+   * into every validator and error message so the user sees the method
+   * they called, and selects the value semantics: `scaleTo` values are
+   * multipliers of the rest size, `scaleBy` values are signed additive
+   * scale changes (tagged `scaleAdditive` for conversion at motion start).
+   */
+  _buildScaleTracks(methodName, inScale, inOptions) {
+    if (inScale === void 0 || inScale === null)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "inScale is required"
+      );
+    if (typeof inOptions !== "object" || inOptions === null)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "inOptions must be of type object"
+      );
+    const additive = methodName === "scaleBy";
+    const isKeyframe = Array.isArray(inScale);
+    let options;
+    if (isKeyframe) {
+      if ("easeOut" in inOptions)
+        this.sequence._showWarning(
+          this,
+          methodName,
+          "`easeOut` has no effect on keyframe tracks; use per-key `inEase` / `outEase` on the keyframes themselves."
+        );
+      options = foundry.utils.mergeObject(
+        {
+          returnValues: void 0,
+          duration: void 0,
+          returnDuration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true
+        },
+        inOptions
+      );
+    } else {
+      options = foundry.utils.mergeObject(
+        {
+          duration: void 0,
+          ease: "linear",
+          delay: 0,
+          return: true,
+          easeOut: void 0,
+          returnDuration: void 0
+        },
+        inOptions
+      );
+      if (options.easeOut === void 0) options.easeOut = options.ease;
+      if (options.returnDuration === void 0) options.returnDuration = options.duration;
+    }
+    if (isKeyframe) {
+      const normalizedEntries = inScale.map((entry) => {
+        if (entry && typeof entry === "object" && "v" in entry) {
+          return { ...entry, v: this._normalizeScaleValue(methodName, entry.v, true, additive) };
+        }
+        return this._normalizeScaleValue(methodName, entry, true, additive);
+      });
+      const normalizedReturnValues = options.returnValues?.map((entry) => {
+        if (entry && typeof entry === "object" && "v" in entry) {
+          return { ...entry, v: this._normalizeScaleValue(methodName, entry.v, true, additive) };
+        }
+        return this._normalizeScaleValue(methodName, entry, true, additive);
+      });
+      const axisOptions = normalizedReturnValues ? { ...options, returnValues: normalizedReturnValues } : options;
+      for (const axis of ["x", "y"]) {
+        const config = this._buildKeyframeTrack(
+          methodName,
+          normalizedEntries,
+          axisOptions,
+          axis,
+          "inScale"
+        );
+        config.absolute = false;
+        config.scaleAxis = axis;
+        if (additive) config.scaleAdditive = true;
+        this._tracks.scale.push(config);
+      }
+    } else {
+      const normalized = this._normalizeScaleValue(methodName, inScale, false, additive);
+      for (const axis of ["x", "y"]) {
+        if (normalized[axis] === void 0) continue;
+        const config = this._buildSingleTrack(
+          methodName,
+          { scale: normalized[axis] },
+          options,
+          "scale"
+        );
+        config.absolute = false;
+        config.from = 1;
+        config.scaleAxis = axis;
+        if (additive) config.scaleAdditive = true;
+        this._tracks.scale.push(config);
+      }
+    }
+    return this;
+  }
+  /**
+   * @private
+   *
+   * Normalizes a `.scaleTo()` / `.scaleBy()` value to a `{x, y}` pair. A
+   * number becomes `{x: v, y: v}`. An object keeps its provided axes.
+   * Multiplier values must be positive real numbers; in `additive` mode
+   * the values are signed scale changes, so any real number is accepted.
+   * When `requireBothAxes` is true (keyframe form), an object must
+   * provide both axes so every waypoint drives both tracks; when false
+   * (single-target form), a missing axis stays undefined and no track is
+   * built for it.
+   */
+  _normalizeScaleValue(methodName, value, requireBothAxes, additive = false) {
+    const validAxisValue = (axisValue) => is_real_number(axisValue) && (additive || axisValue > 0);
+    const valueDescription = additive ? "a real number" : "a positive number";
+    if (is_real_number(value)) {
+      if (!validAxisValue(value))
+        throw this.sequence._customError(
+          this,
+          methodName,
+          `scale must be ${valueDescription}`
+        );
+      return { x: value, y: value };
+    }
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const hasX = value.x !== void 0;
+      const hasY = value.y !== void 0;
+      if (!hasX && !hasY)
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "a {x, y} scale must provide at least one axis"
+        );
+      if (requireBothAxes && (!hasX || !hasY))
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "keyframe scale waypoints must provide both axes; use a number to scale both uniformly"
+        );
+      for (const axis of ["x", "y"]) {
+        if (value[axis] === void 0) continue;
+        if (!validAxisValue(value[axis]))
+          throw this.sequence._customError(
+            this,
+            methodName,
+            `scale ${axis} must be ${valueDescription}`
+          );
+      }
+      return { x: value.x, y: value.y };
+    }
+    throw this.sequence._customError(
+      this,
+      methodName,
+      `scale must be ${valueDescription} or a {x, y} object of such numbers`
+    );
+  }
+  /**
+   * Validates a normalized single-track options object (defaults already
+   * merged by the caller) and builds the per-axis TrackConfig for `moveTo`.
+   * `target` is `{x, y}` (or a placeable resolved to one); `axis` is "x" or
+   * "y". The target's value on the named axis becomes the track's `to`;
+   * the `from` is resolved later (at motion start) from the rest state.
+   *
+   * @private
+   */
+  _buildSingleTrack(methodName, target, options, axis) {
+    if (!is_real_number(options.duration) || options.duration <= 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.duration must be a positive real number"
+      );
+    if (typeof options.ease !== "string" || !(options.ease in easeFunctions))
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.ease must be a registered ease function name"
+      );
+    if (!is_real_number(options.delay) || options.delay < 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.delay must be a non-negative real number"
+      );
+    if (typeof options.return !== "boolean")
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.return must be of type boolean"
+      );
+    if (typeof options.easeOut !== "string" || !(options.easeOut in easeFunctions))
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.easeOut must be a registered ease function name"
+      );
+    if (!is_real_number(options.returnDuration) || options.returnDuration <= 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.returnDuration must be a positive real number"
+      );
+    return {
+      form: "single",
+      to: target[axis],
+      ease: options.ease,
+      duration: options.duration,
+      delay: options.delay,
+      return: options.return,
+      easeOut: options.easeOut,
+      returnDuration: options.returnDuration,
+      absolute: true
+    };
+  }
+  /**
+   * Validates a keyframe track and builds the per-axis TrackConfig.
+   * `outwardValues` is the waypoint array the builder received;
+   * `options` are the (already-defaults-merged) tween options.
+   * `parameterName` is the builder's first-parameter name, used in
+   * error messages so they reference the argument the user passed.
+   *
+   * @private
+   */
+  _buildKeyframeTrack(methodName, outwardValues, options, axis, parameterName = "inTarget") {
+    if (outwardValues.length < 2)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        `${parameterName} must have at least 2 elements (one segment)`
+      );
+    if (typeof options.ease !== "string" || !(options.ease in easeFunctions))
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.ease must be a registered ease function name"
+      );
+    if (!is_real_number(options.delay) || options.delay < 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.delay must be a non-negative real number"
+      );
+    if (typeof options.return !== "boolean")
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.return must be of type boolean"
+      );
+    if (options.return === false && options.returnValues !== void 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "`return: false` and `returnValues` are contradictory; pick one."
+      );
+    if (options.return === false && options.returnDuration !== void 0)
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "`return: false` and `returnDuration` are contradictory; pick one."
+      );
+    if (options.returnDuration !== void 0 && (!is_real_number(options.returnDuration) || options.returnDuration <= 0))
+      throw this.sequence._customError(
+        this,
+        methodName,
+        "options.returnDuration must be a positive real number when specified"
+      );
+    const outwardFrames = this._normalizeKeyframes(
+      methodName,
+      outwardValues,
+      options.duration,
+      options.ease,
+      axis,
+      parameterName
+    );
+    const outwardDuration = outwardFrames.reduce(
+      (sum, frame) => sum + frame.segmentDuration,
+      0
+    );
+    const returnDuration = options.returnDuration ?? outwardDuration;
+    let returnFrames;
+    let defaultReturn = false;
+    if (options.return) {
+      if (options.returnValues !== void 0) {
+        if (!Array.isArray(options.returnValues) || options.returnValues.length < 1) {
+          throw this.sequence._customError(
+            this,
+            methodName,
+            "inOptions.returnValues must be an array with at least 1 element"
+          );
+        }
+        const returnValuesHavePerKeyDurations = options.returnValues.some(
+          (entry) => entry && typeof entry === "object" && "v" in entry && entry.duration !== void 0
+        );
+        const returnTrackLevelDuration = options.returnDuration !== void 0 ? options.returnDuration : returnValuesHavePerKeyDurations ? void 0 : outwardDuration;
+        returnFrames = this._normalizeKeyframes(
+          methodName,
+          options.returnValues,
+          returnTrackLevelDuration,
+          options.ease,
+          axis,
+          "inOptions.returnValues",
+          true
+        );
+      } else {
+        defaultReturn = true;
+      }
+    }
+    return {
+      form: "keyframe",
+      frames: outwardFrames,
+      returnFrames,
+      defaultReturn,
+      returnDuration,
+      defaultReturnEase: options.ease,
+      delay: options.delay,
+      absolute: true
+    };
+  }
+  /**
+   * Normalizes a user-supplied array (`{x, y}` pairs or keyframe objects)
+   * into the internal `frames` array of `{v, segmentDuration, segmentEase}`
+   * entries. Enforces shape homogeneity, per-key duration consistency, and
+   * ease validation.
+   *
+   * `axis` is the property being extracted ("x" or "y" for moveTo).
+   * `fieldPath` is the user-facing path (e.g. "inTarget" or
+   * "inOptions.returnValues") used in error messages.
+   *
+   * `hasIncomingSegment` distinguishes the two array roles. An outward
+   * array's first element is the starting value: no segment ends there,
+   * so it gets `segmentDuration: 0` and per-key `duration` on it is
+   * rejected. A `returnValues` array is played as
+   * `[lastOutwardFrame, ...returnFrames]`, so EVERY element is a
+   * destination with an incoming segment: the first element takes a
+   * duration (per-key or an even share of the track-level total) and
+   * resolves its own ease.
+   *
+   * @private
+   */
+  _normalizeKeyframes(methodName, rawValues, trackLevelDuration, trackLevelEase, axis, fieldPath, hasIncomingSegment = false) {
+    const valueShape = axis === "tint" || axis === "rotation" || axis === "alpha" ? "scalar" : "coord";
+    const isLiteralValue = valueShape === "coord" ? (candidate) => candidate && typeof candidate === "object" && is_real_number(candidate.x) && is_real_number(candidate.y) : (candidate) => is_real_number(candidate);
+    const isKeyframeObject = (candidate) => candidate && typeof candidate === "object" && "v" in candidate && !isLiteralValue(candidate);
+    const literalShapeError = valueShape === "coord" ? `${fieldPath}[0] must be a {x, y} coordinate pair or a keyframe object {v: {x, y}, ...}` : `${fieldPath}[0] must be a number or a keyframe object {v: number, ...}`;
+    const literalMixedError = valueShape === "coord" ? `${fieldPath} is mixed; either every element is a {x, y} coordinate pair or every element is a keyframe object.` : `${fieldPath} is mixed; either every element is a number or every element is a keyframe object.`;
+    const firstElement = rawValues[0];
+    let shape;
+    if (isLiteralValue(firstElement)) {
+      shape = "literal";
+    } else if (isKeyframeObject(firstElement)) {
+      shape = "keyframe";
+    } else {
+      throw this.sequence._customError(
+        this,
+        methodName,
+        literalShapeError
+      );
+    }
+    for (let keyframeIndex = 0; keyframeIndex < rawValues.length; keyframeIndex++) {
+      const keyframeInput = rawValues[keyframeIndex];
+      if (shape === "literal" && !isLiteralValue(keyframeInput)) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          literalMixedError
+        );
+      }
+      if (shape === "keyframe" && !isKeyframeObject(keyframeInput)) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          literalMixedError
+        );
+      }
+    }
+    const perKeyDurationKeys = [];
+    if (shape === "keyframe") {
+      for (let keyframeIndex = 0; keyframeIndex < rawValues.length; keyframeIndex++) {
+        if ("duration" in rawValues[keyframeIndex] && rawValues[keyframeIndex].duration !== void 0) {
+          perKeyDurationKeys.push(keyframeIndex);
+        }
+      }
+      if (!hasIncomingSegment && perKeyDurationKeys.includes(0)) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "keyframe `duration` on the first key is meaningless; no segment ends at the first key. Set `duration` on every key after the first instead."
+        );
+      }
+    }
+    const perKeyHolds = rawValues.map((keyframeInput) => {
+      if (shape !== "keyframe" || keyframeInput.hold === void 0) return 0;
+      if (!is_real_number(keyframeInput.hold) || keyframeInput.hold < 0) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          `${fieldPath} keyframe \`hold\` must be a non-negative real number`
+        );
+      }
+      return keyframeInput.hold;
+    });
+    const segmentCount = hasIncomingSegment ? rawValues.length : rawValues.length - 1;
+    const hasAnyPerKeyDuration = perKeyDurationKeys.length > 0;
+    if (hasAnyPerKeyDuration) {
+      if (perKeyDurationKeys.length !== segmentCount) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          hasIncomingSegment ? "keyframe per-key `duration` must be set on every key, or on none." : "keyframe per-key `duration` must be set on every key after the first, or on none."
+        );
+      }
+      if (trackLevelDuration !== void 0) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "keyframe `duration` is ambiguous; specify the track-level `duration` (divided evenly) OR per-key `duration` (absolute ms), not both."
+        );
+      }
+    }
+    let segmentDurations;
+    if (hasAnyPerKeyDuration) {
+      segmentDurations = rawValues.map((keyframeInput, keyframeIndex) => {
+        if (keyframeIndex === 0 && !hasIncomingSegment) return 0;
+        if (!is_real_number(keyframeInput.duration) || keyframeInput.duration <= 0) {
+          throw this.sequence._customError(
+            this,
+            methodName,
+            `${fieldPath}[${keyframeIndex}].duration must be a positive real number`
+          );
+        }
+        return keyframeInput.duration;
+      });
+    } else {
+      if (trackLevelDuration === void 0 || !is_real_number(trackLevelDuration)) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "keyframe track requires either a track-level `duration` or per-key durations on every key after the first."
+        );
+      }
+      if (trackLevelDuration <= 0) {
+        throw this.sequence._customError(
+          this,
+          methodName,
+          "track-level `duration` must be > 0"
+        );
+      }
+      const perSegmentDuration = trackLevelDuration / segmentCount;
+      segmentDurations = rawValues.map(
+        (_, keyframeIndex) => keyframeIndex === 0 && !hasIncomingSegment ? 0 : perSegmentDuration
+      );
+    }
+    return rawValues.flatMap((keyframeInput, keyframeIndex) => {
+      let axisValue;
+      if (shape === "literal") {
+        axisValue = valueShape === "coord" ? keyframeInput[axis] : keyframeInput;
+      } else {
+        if (valueShape === "coord") {
+          if (!isLiteralValue(keyframeInput.v)) {
+            throw this.sequence._customError(
+              this,
+              methodName,
+              `${fieldPath}[${keyframeIndex}].v must be a {x, y} coordinate pair for ${methodName}`
+            );
+          }
+          axisValue = keyframeInput.v[axis];
+        } else {
+          if (!is_real_number(keyframeInput.v)) {
+            throw this.sequence._customError(
+              this,
+              methodName,
+              `${fieldPath}[${keyframeIndex}].v must be a number for ${methodName}`
+            );
+          }
+          axisValue = keyframeInput.v;
+        }
+      }
+      let segmentEase;
+      if (keyframeIndex === 0 && !hasIncomingSegment) {
+        segmentEase = trackLevelEase;
+      } else {
+        const thisFrame = shape === "keyframe" ? keyframeInput : null;
+        const previousFrame = shape === "keyframe" && keyframeIndex > 0 ? rawValues[keyframeIndex - 1] : null;
+        const easeCandidate = thisFrame?.inEase ?? thisFrame?.ease ?? previousFrame?.outEase ?? trackLevelEase;
+        if (typeof easeCandidate !== "string")
+          throw this.sequence._customError(
+            this,
+            methodName,
+            `${fieldPath}[${keyframeIndex}] ease must be a string`
+          );
+        if (!(easeCandidate in easeFunctions))
+          throw this.sequence._customError(
+            this,
+            methodName,
+            `${fieldPath}[${keyframeIndex}] ease "${easeCandidate}" is not a registered ease function`
+          );
+        segmentEase = easeCandidate;
+      }
+      const frame = {
+        v: axisValue,
+        segmentDuration: segmentDurations[keyframeIndex],
+        segmentEase
+      };
+      if (perKeyHolds[keyframeIndex] > 0) {
+        return [
+          frame,
+          {
+            v: axisValue,
+            segmentDuration: perKeyHolds[keyframeIndex],
+            segmentEase: "linear"
+          }
+        ];
+      }
+      return frame;
+    });
+  }
+  /**
+   * @private
+   *
+   * Waits for the target token's mesh to draw, resolves any snapshot-mode
+   * `towards` / `awayFrom` tracks against play-time positions, then
+   * registers any `.name()` entry on the sequence's nameOffsetMap.
+   * Runs once per repetition, so each repetition re-snapshots its
+   * direction.
+   */
+  async preRun() {
+    await this._waitForTokenMesh(this._originObject);
+    const placeable = this._originObject?.object ?? this._originObject;
+    const moverUuid = placeable?.document?.uuid ?? placeable?.uuid ?? null;
+    if (placeable && moverUuid) {
+      this._resolvedTracks = this._resolveTowardsForRun(placeable, moverUuid);
+    } else {
+      this._resolvedTracks = this._tracks;
+    }
+    if (this._name) {
+      this.sequence.nameOffsetMap ||= {};
+      this.sequence.nameOffsetMap[this._name] = {
+        source: this._originObject,
+        target: null
+      };
+    }
+  }
+  /**
+   * @private
+   */
+  async _waitForTokenMesh(target) {
+    const Token = foundry.canvas.placeables.Token;
+    const TokenDocument2 = foundry.documents.TokenDocument;
+    let token = null;
+    if (target instanceof Token) token = target;
+    else if (target instanceof TokenDocument2) token = target.object;
+    if (token === null || token.mesh != null) return;
+    return new Promise((resolve) => {
+      let safetyTimeout;
+      const finish = () => {
+        Hooks.off("refreshToken", hookId);
+        clearTimeout(safetyTimeout);
+        resolve();
+      };
+      const hookId = Hooks.on("refreshToken", (tokenDoc) => {
+        if (tokenDoc.document.actorId !== token.document.actorId || !token.mesh) return;
+        finish();
+      });
+      safetyTimeout = setTimeout(finish, 5e3);
+    });
+  }
+  /**
+   * @private
+   *
+   * Cross-method validation that depends on the section's final state
+   * after all chained methods have run. Builder methods (`.moveTo()`,
+   * `.tintTo()`, etc.) and persistence methods (`.persist()`,
+   * `.persistUntilUpdate()`) can be called in any order, so checks
+   * that span multiple methods belong here rather than at build time.
+   * Called from `run()` so a thrown error surfaces as both a UI
+   * notification and a console unhandled rejection; `_initialize()`
+   * swallows throws via `Promise.allSettled` in the play loop and is
+   * unsuitable for hard validation.
+   */
+  _expressWarnings() {
+    if (this._persistUntilUpdate) {
+      for (const propertyName of ["x", "y", "rotation", "scale", "alpha", "tint"]) {
+        for (const track of this._tracks[propertyName]) {
+          if (track.form === "single" && track.return) {
+            throw this.sequence._customError(
+              this,
+              "motion",
+              "`.persistUntilUpdate()` is incompatible with `return: true` tracks; the document update is the return. Pass `return: false` on the track."
+            );
+          }
+          if (track.form === "keyframe" && (track.returnFrames || track.defaultReturn)) {
+            throw this.sequence._customError(
+              this,
+              "motion",
+              "`.persistUntilUpdate()` is incompatible with returning keyframe tracks; the document update is the return. Pass `return: false` on the track."
+            );
+          }
+        }
+      }
+    }
+  }
+  /**
+   * @private
+   */
+  async run() {
+    this._expressWarnings();
+    const placeable = this._originObject?.object ?? this._originObject;
+    const target = getMotionTarget(placeable);
+    if (!target) {
+      throw this.sequence._customError(
+        this,
+        "motion",
+        `requires a Token, Tile, or Drawing target; got ${placeable?.constructor?.name ?? "null"}`
+      );
+    }
+    const uuid = placeable?.document?.uuid ?? placeable?.uuid ?? null;
+    if (!uuid) {
+      throw this.sequence._customError(
+        this,
+        "motion",
+        "target has no uuid; motions require a placeable with a document"
+      );
+    }
+    const motionId = foundry.utils.randomID();
+    const creationTimestamp = Date.now();
+    const overallDuration = this._computeOverallDuration();
+    const resolvedNoise = this._resolveNoiseForRun(placeable);
+    const resolvedOscillate = this._resolveOscillateForRun(placeable);
+    const resolvedTracks = this._resolvedTracks;
+    this._resolvedTracks = null;
+    const data = {
+      _id: motionId,
+      flagVersion: flagManager.latestMotionFlagVersion,
+      sceneId: game.user.viewedScene,
+      uuid,
+      sequenceId: this.sequence.id,
+      creatorUserId: game.userId,
+      moduleName: this.sequence.moduleName,
+      users: this._users ? [...this._users] : false,
+      name: this._name || null,
+      persist: this._persist,
+      persistUntilUpdate: this._persistUntilUpdate,
+      zIndex: this._zIndex,
+      tracks: resolvedTracks,
+      noise: resolvedNoise,
+      oscillate: resolvedOscillate,
+      overallDuration,
+      creationTimestamp
+    };
+    const push2 = !this.sequence.local && !this.sequence.remote;
+    const { finished } = SequencerMotionManager.startMotion(data, push2);
+    const persistent = this._persist || this._persistUntilUpdate;
+    if (persistent) {
+      await finished;
+      if (this._currentWaitTime > 0) {
+        await new Promise((resolve) => setTimeout(resolve, this._currentWaitTime));
+      }
+      return;
+    }
+    return new Promise((resolve) => {
+      setTimeout(resolve, overallDuration + this._currentWaitTime);
+    });
+  }
+  /**
+   * @private
+   *
+   * Longest `delay + outward (+ return)` across every track. Used only
+   * by the non-persistent wait path in `run()` and broadcast in the
+   * data payload for telemetry. Persistent motions ignore this number
+   * and wait on the manager's `finished` promise instead.
+   */
+  _computeOverallDuration() {
+    let longest = 0;
+    for (const propertyName of ["x", "y", "rotation", "scale", "alpha", "tint"]) {
+      for (const track of this._tracks[propertyName]) {
+        const delay = track.delay ?? 0;
+        let outwardDuration;
+        let returnDuration;
+        if (track.form === "single") {
+          outwardDuration = track.duration;
+          returnDuration = track.return ? track.returnDuration : 0;
+        } else {
+          outwardDuration = track.frames.reduce(
+            (sum, frame) => sum + frame.segmentDuration,
+            0
+          );
+          if (track.returnFrames) {
+            returnDuration = track.returnFrames.reduce(
+              (sum, frame) => sum + frame.segmentDuration,
+              0
+            );
+          } else if (track.defaultReturn) {
+            returnDuration = track.returnDuration;
+          } else {
+            returnDuration = 0;
+          }
+        }
+        const trackEnd = delay + outwardDuration + returnDuration;
+        if (trackEnd > longest) longest = trackEnd;
+      }
+    }
+    for (const oscillate of this._oscillate) {
+      const delay = oscillate.delay ?? 0;
+      const oscillateEnd = delay + (oscillate.duration ?? MOTION_DEFAULT_DURATION);
+      if (oscillateEnd > longest) longest = oscillateEnd;
+    }
+    for (const noise of this._noise) {
+      const delay = noise.delay ?? 0;
+      const noiseEnd = delay + (noise.duration ?? MOTION_DEFAULT_DURATION);
+      if (noiseEnd > longest) longest = noiseEnd;
+    }
+    return longest;
+  }
+  /**
+   * @private
+   *
+   * Resolves snapshot-mode `towards` / `awayFrom` tracks into plain
+   * vector tracks at play time: the direction from the mover's rest
+   * center to the target is captured once, and the track's signed
+   * magnitude becomes a fixed per-axis offset. Returns a new tracks
+   * payload; `this._tracks` keeps the tagged originals so every
+   * repetition and re-play re-snapshots the direction at its own play
+   * time. Live (`attachTo: true`) tracks pass through untouched; the
+   * runtime resolves their direction per frame.
+   *
+   * Also rejects self-targeting for every directional track (the
+   * direction from an object to itself is undefined), which is only
+   * checkable here, where the mover has resolved.
+   */
+  _resolveTowardsForRun(placeable, moverUuid) {
+    let hasDirectionalTracks = false;
+    for (const axis of ["x", "y"]) {
+      for (const track of this._tracks[axis]) {
+        if (!track.towardsUuid) continue;
+        hasDirectionalTracks = true;
+        if (track.towardsUuid === moverUuid) {
+          throw this.sequence._customError(
+            this,
+            "moveBy",
+            "`towards` / `awayFrom` cannot target the object being moved"
+          );
+        }
+      }
+    }
+    if (!hasDirectionalTracks) return this._tracks;
+    const moverPosition = get_object_position(placeable, {
+      ignoreMotion: true
+    });
+    const resolveSnapshotTrack = (track) => {
+      if (!track.towardsSnapshot) return track;
+      const targetPlaceable = fromUuidSync(track.towardsUuid)?.object ?? null;
+      const targetPosition = targetPlaceable ? get_object_position(targetPlaceable, {
+        ignoreMotion: track.towardsIgnoreMotion
+      }) : null;
+      if (typeof targetPosition?.x !== "number" || typeof targetPosition?.y !== "number" || typeof moverPosition?.x !== "number" || typeof moverPosition?.y !== "number") {
+        throw this.sequence._customError(
+          this,
+          "moveBy",
+          "could not resolve the `towards` / `awayFrom` target's position at play time"
+        );
+      }
+      const angle = Math.atan2(
+        targetPosition.y - moverPosition.y,
+        targetPosition.x - moverPosition.x
+      );
+      const component2 = track.towardsAxis === "y" ? Math.sin(angle) : Math.cos(angle);
+      const resolved = { ...track, to: track.to * component2 };
+      delete resolved.towardsSnapshot;
+      delete resolved.towardsUuid;
+      delete resolved.towardsAxis;
+      delete resolved.towardsIgnoreMotion;
+      return resolved;
+    };
+    return {
+      ...this._tracks,
+      x: this._tracks.x.map(resolveSnapshotTrack),
+      y: this._tracks.y.map(resolveSnapshotTrack)
+    };
+  }
+  /**
+   * @private
+   *
+   * Resolves each noise entry's `strengthScaledToObject` against the
+   * placeable's dimensions and rewrites it into a plain `strength` so
+   * the manager only ever sees one concrete shape.
+   */
+  _resolveNoiseForRun(placeable) {
+    if (this._noise.length === 0) return [];
+    const dimensions = get_object_dimensions(placeable);
+    return this._noise.map((noise) => {
+      if (noise.strength !== void 0) return noise;
+      const scaled = noise.strengthScaledToObject;
+      let strength;
+      if (typeof scaled === "object") {
+        strength = {
+          x: scaled.x * dimensions.width,
+          y: scaled.y * dimensions.height
+        };
+      } else {
+        strength = {
+          x: scaled * dimensions.width,
+          y: scaled * dimensions.height
+        };
+      }
+      return { ...noise, strength, strengthScaledToObject: void 0 };
+    });
+  }
+  /**
+   * @private
+   *
+   * Resolves each oscillate entry's per-axis `strengthScaledToObject`
+   * against the placeable's dimensions and rewrites it into a plain
+   * `amplitude` so the manager only ever sees one concrete shape. Only
+   * the `x` and `y` axes carry the scaled form.
+   */
+  _resolveOscillateForRun(placeable) {
+    if (this._oscillate.length === 0) return [];
+    const dimensions = get_object_dimensions(placeable);
+    return this._oscillate.map((oscillate) => {
+      const xNeedsResolve = oscillate.x?.strengthScaledToObject !== void 0;
+      const yNeedsResolve = oscillate.y?.strengthScaledToObject !== void 0;
+      if (!xNeedsResolve && !yNeedsResolve) return oscillate;
+      const resolved = { ...oscillate };
+      if (xNeedsResolve) {
+        resolved.x = {
+          ...oscillate.x,
+          amplitude: oscillate.x.strengthScaledToObject * dimensions.width,
+          strengthScaledToObject: void 0
+        };
+      }
+      if (yNeedsResolve) {
+        resolved.y = {
+          ...oscillate.y,
+          amplitude: oscillate.y.strengthScaledToObject * dimensions.height,
+          strengthScaledToObject: void 0
+        };
+      }
+      return resolved;
+    });
+  }
+}
 class WaitSection extends Section {
   constructor(inSequence, msMin, msMax) {
     super(inSequence);
@@ -27697,11 +31743,13 @@ class CrosshairSection extends Section {
 let Sequence$1 = class Sequence2 {
   constructor(options = {
     moduleName: "Sequencer",
-    softFail: false
-  }, softFail = false) {
+    softFail: false,
+    quietError: false
+  }, softFail = false, quietError = false) {
     this.id = foundry.utils.randomID();
     this.moduleName = typeof options === "string" ? options : options?.moduleName ?? "Sequencer";
     this.softFail = options?.softFail ?? softFail;
+    this.quietError = options?.quietError ?? quietError;
     this.sections = [];
     this.nameOffsetMap = false;
     this.crosshairs = {};
@@ -27927,6 +31975,19 @@ let Sequence$1 = class Sequence2 {
     return panning;
   }
   /**
+   * Animates a token, tile, or drawing's sprite without mutating the
+   * underlying document. Until you call any other sections you'll be
+   * working on the Motion section.
+   *
+   * @param {Object|String} [inTarget] inTarget
+   * @returns {MotionSection}
+   */
+  motion(inTarget = void 0) {
+    const motion = section_proxy_wrap(new MotionSection(this, inTarget));
+    this.sections.push(motion);
+    return motion;
+  }
+  /**
    * Creates a crosshair section. Until you call other Sequence methods, you will be working on the Crosshair section.
    *
    * @param {string} [inName] inName
@@ -28031,7 +32092,7 @@ let Sequence$1 = class Sequence2 {
   }
   async toJSON() {
     const data = {
-      options: { moduleName: this.moduleName, softFail: this.softFail },
+      options: { moduleName: this.moduleName, softFail: this.softFail, quietError: this.quietError },
       sections: []
     };
     for (const section of this.sections) {
@@ -28048,6 +32109,7 @@ let Sequence$1 = class Sequence2 {
   fromJSON(data) {
     this.moduleName = data.options.moduleName;
     this.softFail = data.options.softFail;
+    this.quietError = data.options.quietError;
     this.local = true;
     for (const section of data.sections) {
       this[section.type]()._deserialize(section);
@@ -28072,7 +32134,8 @@ let Sequence$1 = class Sequence2 {
   _customError(self, func, error) {
     return custom_error(
       this.moduleName,
-      `${self.constructor.name.replace("Section", "")} | ${func} - ${error}`
+      `${self.constructor.name.replace("Section", "")} | ${func} - ${error}`,
+      this.quietError
     );
   }
   set status(inStatus) {
@@ -28594,12 +32657,49 @@ class Crosshair {
     });
   }
   /**
+   * Collects the placeables of the given embedded type(s) that fall within
+   * a placed crosshair's shape.
+   *
+   * `collect(crosshair, options)` where `options` is
+   * `{ types, filterMethod, ignoreMotion }`:
+   *   - `types`: the embedded document type(s) to collect (string or array,
+   *     default `"Token"`).
+   *   - `filterMethod`: `(placeable, crosshair, shape, options) => boolean`,
+   *     the containment test. Defaults to a centre-containment test.
+   *   - `ignoreMotion`: when false (default), a placeable displaced by a
+   *     `.motion()` is collected at its visible (motion-displaced) position;
+   *     pass true to collect at its document position. Only affects the
+   *     default `filterMethod`; a custom `filterMethod` receives the flag in
+   *     its fourth argument and may honor or ignore it.
+   *
+   * (A legacy positional argument form is still accepted but deprecated and
+   * emits a warning; use the options object above.)
+   *
    * @param {CrosshairsDocument} crosshair
-   * @param {String/Array<string>} types
-   * @param {(object: PlaceableObject, crosshair: CrosshairsDocument, shape: PIXI.Graphics) => boolean} filterMethod
+   * @param {object} [options] `{ types, filterMethod, ignoreMotion }`.
    * @returns {Array<Document>/Record<String, Array<Document>>}
    */
-  static collect(crosshair, types = "Token", filterMethod = this.containsCenter) {
+  static collect(crosshair, typesOrOptions = "Token", filterMethod, options = {}) {
+    let types;
+    let ignoreMotion;
+    const isOptionsObject = typeof typesOrOptions === "object" && typesOrOptions !== null && !Array.isArray(typesOrOptions);
+    if (isOptionsObject) {
+      types = typesOrOptions.types ?? "Token";
+      filterMethod = typesOrOptions.filterMethod ?? this.containsCenter;
+      ignoreMotion = typesOrOptions.ignoreMotion ?? false;
+    } else {
+      if (arguments.length > 1) {
+        throttled_custom_warning(
+          "Sequencer",
+          "Crosshair.collect | The positional arguments form `collect(crosshair, types, filterMethod, options)` is deprecated and will be removed in a future version. Pass a single options object instead: `collect(crosshair, { types, filterMethod, ignoreMotion })`.",
+          1e4,
+          true
+        );
+      }
+      types = typesOrOptions;
+      filterMethod = filterMethod ?? this.containsCenter;
+      ignoreMotion = options.ignoreMotion ?? false;
+    }
     const typesArray = Array.isArray(types) ? types : [types];
     const crosshairDoc = crosshair instanceof CrosshairsPlaceable ? crosshair.document : crosshair;
     const shape = crosshairDoc.getCrosshairShape();
@@ -28608,14 +32708,22 @@ class Crosshair {
     const result = typesArray.reduce((acc, embeddedName) => {
       const collection = crosshairDoc.parent.getEmbeddedCollection(embeddedName);
       acc[embeddedName] = collection.filter((document2) => {
-        return filterMethod(document2.object, crosshairDoc, shape);
+        return filterMethod(document2.object, crosshairDoc, shape, { ignoreMotion });
       });
       return acc;
     }, {});
     return Array.isArray(types) ? result : result[types];
   }
-  static containsCenter(placeable, crosshair, shape) {
-    return shape.contains(placeable.center.x, placeable.center.y);
+  static containsCenter(placeable, crosshair, shape, { ignoreMotion = false } = {}) {
+    let { x, y } = placeable.center;
+    if (!ignoreMotion) {
+      const displacement = SequencerMotionManager.getDisplacement(placeable);
+      if (displacement) {
+        x += displacement.deltaX;
+        y += displacement.deltaY;
+      }
+    }
+    return shape.contains(x, y);
   }
 }
 var root$1 = /* @__PURE__ */ from_html(`<div class="standard-form"><section><!></section> <footer class="form-footer"><button type="submit"><i class="fas fa-check"></i> Okay</button></footer></div>`);
@@ -30713,7 +34821,7 @@ marked.walkTokens;
 marked.parseInline;
 _Parser.parse;
 _Lexer.lex;
-const changelogText = '## Changelog\n\n# Version 4.2.1\n- *Effects* - Fixed effects not appearing on scenes that only have the default scene level on Foundry v14\n\n# Version 4.2.0\n- *Sequencer* - Fixed the Sequencer Manager not scrolling when the list of running effects and sounds was taller than the window\n- *Effects* - Greatly improved lookup speed of effects that needed to be deleted across scenes\n- *Effects* - Added `.onLevels()` to limit an effect to specific scene levels on Foundry v14\n- *Effects* - Added support for `.elevation([bottom, top])` to give an effect a vertical elevation range that stays visible on every scene level it reaches on Foundry v14\n- *Effects* - Added a `topInclusive` option to `.elevation([bottom, top])` that mirrors the same property on Foundry Regions, including the top boundary in the range so the effect counts as part of the level above\n- *Effects* - Fixed `.zIndex()` not working with `.screenSpace()` effects\n- *Effects* - Fixed effects showing across every scene level on Foundry v14\n- *Effects* - Fixed `.copySprite()` no longer animating when used on animated webm tokens, and ignoring the token\'s Scale setting and copying at the grid footprint size instead of the visible size\n- *Effects* - Fixed `.filter("ColorMatrix", ...)` breaking when any of `hue`, `brightness`, `contrast`, or `saturate` was given `null` or `undefined`\n- *Effects* - Fixed attached persistent effects not coming along when copy/pasting a token, drawing, tile, template, or region\n- *Effects* - Tweaked `.blendMode()` to create a warning when using `"overlay"`, `"soft-light"`, `"hard-light"`, `"color-dodge"`, `"color-burn"`, `"darken"`, `"lighten"`, `"difference"`, `"exclusion"`, `"hue"`, `"saturation"`, `"color"`, or `"luminosity"`; as these modes are not available in Foundry\'s renderer\n- *Sounds* - Added `.elevation()` to override or offset a positional sound\'s Z, used by the level-distance attenuation\n- *Sounds* - Added `.onLevels()` to limit a sound to specific scene levels on Foundry v14\n- *Sounds* - Fixed sounds played at a position not attenuating across scene levels on Foundry v14\n- *Sounds* - Fixed attached persistent sounds not coming along when copy/pasting a token, drawing, tile, template, or region\n\n# Version 4.1.0\n- *Sequencer* - Added Czech localization, and updated Polish localization (thank you, Lethrendis and Lioheart on github!)\n- *Effects* - Added `.blendMode()` to effect sections, accepting either a string name (e.g. `"multiply"`, `"screen"`, `"soft-light"`) or the `PIXI.BLEND_MODES` const\n- *Effects* - Added `.constrainedByWalls()` for clipping effects to wall-bounded line of sight, independent of the Walled Templates module\n- *Effects* - Added `Sequencer.Helpers.computeWallPolygon()` and extended `.mask()` to accept raw `PIXI.Polygon`, `PIXI.Circle`, or `PIXI.Rectangle` shapes\n- *Effects* - Fixed effects attached to or targeting a Region rendering below tiles that should sit beneath them\n- *Effects* - Fixed `.mask()` rejecting Regions even though Regions were already supported by the effect mask renderer\n- *Effects* - Fixed .atLocation(tile) placing effects at the tile\'s top-left instead of centering them on the tile (thanks aljames-arctic on GitHub)\n\n# Version 4.0.2\n- *Sequencer* - Fixed the Effect Player\'s Alt hotkey leaving attach mode and stretch-to-attach stuck on after release\n- *Sequencer* - Fixed `TypeError: Failed to fetch` (CORS) when previewing a remote asset (e.g. S3) in the Sequencer Database before playing it on the canvas\n- *Sequencer* - Fixed `Sequencer.Presets.get()` freezing Foundry when given a dotted preset name whose fallbacks were not registered\n- *Sequencer* - Fixed `.thenDo()` silently accepting non-function input and failing later mid-sequence with an unhelpful error\n- *Sequencer* - Fixed `Sequencer.Database.registerEntries` with `override: true` not unmarking a module\'s previous private state\n- *Sequencer* - Fixed declining the overwrite prompt while saving an Effect Player preset throwing a `ReferenceError`\n- *Sequencer* - Fixed the Sequencer Database spritesheet preview leaking object URLs and failing to release frames when switching entries\n- *Sequencer* - Fixed deprecation warnings by using `foundry.applications.apps.FilePicker`, `foundry.applications.api.DialogV2`, `foundry.canvas.containers.PreciseText`, `foundry.canvas.geometry.Ray`, and `ui.notifications` progress bars instead of their deprecated globals\n- *Sequencer* - Fixed `.forUsers()` throwing when given `User` objects instead of user IDs, even though both are documented to work\n- *Effects* - Fixed forced-index database keys ending in two or more digits (e.g. `effect.12`) playing the wrong frame\n- *Effects* - Fixed `.zIndex()` having no effect on `.screenSpaceAboveUI()` effects\n- *Effects* - Fixed sequences erroring out for users that did not have permission to play effects, or were excluded by `.forUsers()`\n- *Effects* - Fixed sequences getting stuck waiting forever when an effect failed to load or was ended before it had finished setting up\n- *Effects* - Fixed `.moveTowards()` with `cacheLocation: true` throwing instead of caching the target\'s position\n- *Effects* - Fixed clicking overlapping effects in the Sequencer Manager not consistently selecting the visually top-most one\n- *Effects* - Fixed effect assets being loaded twice and leaking the duplicate when the same file was spawned in rapid succession\n- *Effects* - Fixed memory leak in spritesheet generation\n- *Effects* - Fixed effect file cache where the most recently used files were evicted first instead of the least recently used\n- *Sounds* - Fixed `.forUsers()` being ignored, causing sounds to play for every connected user instead of only the listed users\n- *Sounds* - Fixed persistent sound data being saved into the wrong storage on world load, causing sounds to not migrate correctly between Sequencer versions\n- *Sounds* - Fixed the `endedSequencerSound` hook never firing for persistent sounds when they end\n- *Animations* - Fixed `.repeats()` on animation sections only running once and `_abort()` not interrupting a mid-flight animation\n- *Crosshairs* - Fixed `.borderColor()` always throwing when called without an `alpha` option\n- *Crosshairs* - Fixed `.repeats()` on crosshair sections only running once and `_abort()` not interrupting a pending placement\n- *Crosshairs* - Fixed the crosshair clobbering other modules\' canvas wheel handlers on activation and teardown\n- *Crosshairs* - Fixed cancelling a crosshair with `.persist()` still creating a template on the scene at the cursor position\n- *Canvas Pan* - Fixed `.canvasPan()` ignoring its `duration` and `speed` arguments when called positionally\n- *Canvas Pan* - Fixed `.canvasPan().speed()` being ignored by the pan animation and mistiming any `.lockView()` or `.shake()` set on the same section\n\n# Version 4.0.1\n- *Sequencer* - Reverted `Sequencer.Database.entryExists` to accept partial segment matches (e.g. `"attack"` matching `"attack1"`), which was unintentionally broken in 4.0.0. A console warning is now logged when a partial segment match occurs; this behavior will be tightened in a future version\n- *Sequencer* - Added Portuguese localization (Thank you Kharmans on GitHub!)\n- *Effects* - Fixed `.mask()` not working on Foundry v13 due to the mask filter\'s fragment shader not being passed to the PIXI filter constructor\n- *Effects* - Fixed non-persistent effects not disappearing from the Sequencer Manager after finishing playback\n\n# Version 4.0.0\n- *Sequencer* - Updated to support FoundryVTT v14\n- *Sequencer* - Removed support for FoundryVTT v12\n- *Sequencer* - Removed the socketlib dependency; Sequencer now manages its own data internally\n- *Sequencer* - Introduced a new internal UI foundation with proper dark mode support\n- *Sequencer* - Fixed `preloadForClients` blocking indefinitely when a client is tabbed away or disconnects mid-preload\n- *Effects* - Reworked internal effect storage to use a centralized hidden journal, reducing token and actor update overhead and improving performance in effect-heavy games\n- *Effects* - Removed deprecated methods, warnings are now errors\n- *Effects* - Due to the changes to the storage of effect data, setting `local: true` on the Sequence\'s `play()` method will no longer make the effect entirely local, and still store it in the DB without anyone else seeing it\n- *Effects* - Effects now visually "punch through" region highlights (matches how Foundry\'s own tokens behave with always displayed regions)\n- *Effects* - `.sortLayer()`, `.zIndex()`, `.belowTokens()`, and `.belowTiles()` now work as documented on Foundry v13 & v14\n- *Effects* - `.aboveLighting()` now actually anchors the effect above all lighting elements within the interface layer, but not its interface elements\n- *Effects* - Fixed `.copySprite()` only capturing the subject texture on dynamic-ring tokens; the ring is now included via render-to-texture\n- *Sounds* - Added `.persist()`, which causes the sound to persist on the scene, very cool!\n- *Sounds* - Added `.attachTo()`, which attaches the sound to the target (only supports `bindVisibility` and `bindElevation` at this moment)\n- *Sounds* - Added `.panSound()` which causes the sound to pan left and right when the token you have selected moves to the right or left of the sound\n  - You can control the distance from which it starts panning with `innerEaseDistance`, which is how many grid units away from the source that the ease starts. Use `outerEaseDistance` to control where the sound will be fully panning - if `innerEaseDirstance` is set to 10, and `outerEaseDistance` is set to 30, within 10 grid units the sound will not be panning, between 10 and 30 it will slowly blend to a panning sound, and beyond 30 it will be fully panning\n- *Sounds* - Added `.extraEndDuration()`, which adds additional ending duration to persisted sounds\n- *Sounds* - Added `.loopOptions()`, which controls the looping options of the sounds\n- *Sounds* - Added `.toLocation()`, which will evaluate the target location, but still play at the `.atLocation()` position - this is useful when the sound has multiple files for different ranges\n- *Sounds* - Added `.moveTowards()`, which will cause the sound to move towards the target location - best **not** used with `.toLocation()`\n- *Sounds* - Added `.globalSound()`, which prevents any `.atLocation()` sound from only playing on the canvas, and instead always plays globally.\n- *Sounds* - Added support for the database range-finding implementation typically found in effects; sounds can be defined with 5ft, 15ft, 30ft, 60ft, and 90ft files, and using the above methods will select the correct sound file to play\n- *Animations* - Fixed chained light animations reading the origin position before the previous animation\'s document update had committed, causing the second animation to start from the wrong location\n\nSequencer now has a Patreon if you wish to support its development! Join us now at:\nhttps://www.patreon.com/cw/fantasycomputerworks\n\n# Version 3.6.11\n- *Sequencer* - Fixed `remote` on `.play()` not forcing local on the executing user\'s machine\n- *Sequencer* - Added a one-time dialog promoting our patreon\n- *Effects* - Fixed `.copySprite()` using the wrong texture with `.file()` being set\n\n# Version 3.6.10\n- *Effects* - Fixed `.copySprite()` not copying dynamic token rings (thank you ChasarooniZ on github!)\n- *Effects* - Fixed `.rotateTowards()` with `attach: true` not working properly (thank you RobinCodesStuff on github!)\n- *Effects* - Upgraded `.from()` into a loud deprecation - please use `.copySprite()` instead \n- *Effects* - Upgraded `.attachTo()` with `followRotation` into a loud deprecation - please use `bindRotation` instead \n- *Effects* - Upgraded `.noLoop()` into a loud deprecation - please use `.loopOptions({ loops: 1 })` instead\n- *Scrolling Text* - Fixed inputting `"CENTER"` to `.anchor()` not working\n- *Effects* - Fixed `.screenSpace()` on isometric scenes \n\n# Version 3.6.9\n- *Animations* - Fixed animations not working at all\n\n# Version 3.6.8\n- *Crosshairs* - Fix right click drag, when mouse up happens after holding cursor still (Thanks dmrickey on Github!)\n- *Crosshairs* - Fixed some issues with limit max range on gridless scenes\n- *Sequencer* - Updated all Sequencer types (Thanks LukeAbby on Github!)\n- *Sequencer* - Made crosshair data types optional (Thanks MrVauxs on Github!)\n- *Animations* - Removed token support for `ease` from the following methods due to Foundry removing support for custom easing of token movement:\n  - `.moveTowards()`\n  - `.rotateTowards()`\n  - `.rotateIn()`\n  - `.rotateOut()`\n  - `.fadeIn()`\n  - `.fadeOut()`\n\n# Version 3.6.7\n- *Effects* - Fixed persistent effects not actually being persistent\n- *Effects* - Fixed `.shape()`\'s `fillColor` not liking `#000000` and overriding it to white\n\n# Version 3.6.2\n- *Crosshairs* - Added `.texture()` (Thank you david aka claudekennilol on Discord!)\n- *Crosshairs* - Added `alpha` as an option to `.border()` and `.fillColor()` (Thank you david aka claudekennilol on Discord!)\n- *Sounds* - Fixed sounds with `.atLocation()` not working together with crosshairs \n\n# Version 3.6.1\n- *Sequencer* - Fixed some lingering issues in Foundry v13\n\n## Version 3.6.0\n- *Sequencer* - Updated Sequencer for Foundry v13 while still remaining compatible with v12\n\n## Version 3.5.4\n- *Effects* - Fixed minor issue with isometric & walled templates plugin implementation\n\n## Version 3.5.3\n- *Sequencer* - Fixed overly aggressive welcome chat message\n- *Sequencer* - Sequencer will now fully prevent from launching if socketlib is not properly set up or installed \n\n## Version 3.5.2\n- *Effects* - Fixed `complete` effect versions not playing correctly without `.persist()`\n- *Effects* - Fixed isometric support with better plugin implementation\n\n## Version 3.5.1\n- *Effects* - Fixed issue where effects would get "stuck" on scenes after being played through Automated Animations\n- *Effects* - Fixed issue where the effect manager would break if opened with an effect that had pre-defined ranges in its `.file()` method \n- *Effects* - Fixed .webm\'s with sounds would not play its sound if played as an effect \n- *Crosshairs* - Fixed snap position resolution being undefined by default, causing it to not snap if not defined \n- *Crosshairs* - Elaborated on some crosshairs function documentation\n\n## Version 3.5.0\n- *Sequencer* - Updated TJS implementation to latest versions\n- *Sequencer* - Updated Italian and Polish localization (thank you GregoryWarn and Lioheart on Github!)\n- *Effects* - Improved the sprite sheet generator\'s premultiplied alpha handling (Thanks Codas!)\n- *Effects* - Fixed issues with effects trying to play before the canvas had been fully initialized (Thanks Codas!)\n\n## Version 3.4.9\n- *Sequencer* - Added tooltips to Sequencer database viewer buttons\n- *Animations* - Fixed animation sections with tint throwing error due to missing import\n- *Crosshairs* - Fixed resolution 0 resulting in Foundry crashing (due to internal Foundry handling of 0 resolution)\n- *Effects* - Fixed `binary/octet-stream` not being considered a valid content type\n- *Effects* - Fixed screenspace effects scaling based on the grid-size of the current scene (thank you Vauxs!)\n- *Sounds* - Fixed once-off location-based sounds crashing Foundry  (thank you Vauxs!)\n\n# Version 3.4.8\n- *Sequencer* - Added Italian localization (thanks GregoryWarn!)\n- *Sequencer* - Added `override` to `Sequencer.Database.registerEntries` (thanks MrVauxs)\n- *Effects* - Fixed `.tint()` not working in v12 (thanks MrVauxs)\n- *Effects* - Added `.sortLayer()` to typing (thanks MrVauxs)\n- *Sounds* - Fixed sound breaking because of missing offset function implementation (thanks MrVauxs)\n- *Crosshairs* - Added grid-snapping resolution to the snap property (thanks Spappz)\n\n# Version 3.4.7\n- *Effects* - Fixed `.stretchTo(target, { attachTo: true })` with range-finding effects not properly preloading its different files\n- *Effects* - Fixed `.playbackRate()` not working well with `.fadeOut()` and similar `out` animations\n- *Effects* - Fixed `.stretchTo`\'s `tiling` option not working on scenes with non-100px grid sizes (thanks Codas!)\n- *Sequencer* - Updated Polish localization (thanks Lioheart!)\n\n# Version 3.4.6\n- *Effects* - Added `effect` as a valid `.animateProperty()` and `.loopProperty()` target\n- *Effects* - Added `sourceOffset` and `targetOffset` to `.animateProperty()` and `.loopProperty()` property target\n  - This is used as such: `.animateProperty("effect", "targetOffset.x", { from: 0, to: 200, duration: 5000 })`\n- *Effects* - Deprecated `.from()` in favor for `.copySprite()` which is a more descriptive method name\n- *Effects* - Fixed `anchor` not being optional for `.shape()` (Thanks Codas!)\n- *Effects* - Fixed `scale()` for tiling textures using `stretchTo()` overly stretching the effect (Thanks Codas!)\n- *Effects* - Fixed some issues with caching of generated spritesheets (Thanks Codas!)\n- *Effects* - Disabled spriteshet generation for animated tiling textures - too many visual defects at the moment (Thanks Codas!)\n- *Sequencer* - Fixed audio controls in the Sequencer Database viewer (Thanks Vauxs!)\n- *Sequencer* - Added audio filtering in the Sequencer Database viewer (Thanks Vauxs!)\n- *Crosshairs* - Fixed issue with `updateCrosshair` causing label text to break the canvas\n\n# Version 3.4.5\n- *Effects* - Added `anchor` as an optional argument to `.shape()` (see docs)\n- *Effects* - Fixed `.shape()` not working if no `.file()` was used with `.screenSpace()` and `.screenSpaceScale({ fitX: true, fitY: true })`\n- *Effects* - Fixed calculation of dimensions for canvas tiles (thanks Codas!)\n- *Effects* - Fixed spritesheets generated by just-in-time conversion not having the correct framerate (thanks Codas!)\n- *Effects* - Fixed `.stretchTo()` not having the correct scale after using `.scale()`\n- *Crosshairs* - Fixed `Sequencer.Crosshair.collect()` being broken due to missing import \n\n# Version 3.4.4\n- *Canvas Pan* - Added support for named locations with in-sequence crosshairs\n- *Scrolling Text* - Added support for named locations with in-sequence crosshairs\n- *Effects* - Fixed effects that should have been invisible to users being visible when utilizing `.attachTo()` with `bindVisibility` set to `true` (Thanks Codas!)\n- *Effects* - Fixed `.file()` with specific range-based effects not correctly using the default grid template data (Thanks Codas!)\n- *Effects* - Fixed `.aboveLighting()` being above lighting but not over certain elements\n- *Effects* - Fixed some effects sticking around on tokens even after being deleted\n- *Effects* - Added missing `anchor` documentation to the `.text()` method\n\n# Version 3.4.3\n- *Sequencer* - Fixed slight performance issue with the Sequencer layer querying mouse position even when not active (thanks Codas!)\n- *Effects* - Fixed `.shape()` and `.text()` not working on effects without an underlying sprite (thanks Codas!)\n- *Effects* - Fixed `.xray()` not working (thanks Codas!)\n- *Effects* - Fixed `.screenSpace()` not working due to upgrades to `.animateProperty()` messing with sprite width and such\n- *Crosshairs* - Fixed `displayRangePoly` not working due to missing import\n\n# Version 3.4.2\n- *Effects* - Fixed canvas breaking after playing some types of effects\n\n# Version 3.4.1\n- *Effects* - Fixed effects with internal loops not playing & looping correctly (thanks Codas!)\n- *Effects* - Tweaked just-in-time spritesheet generation to not scale resulting spritesheets as much (thanks Codas!) \n\n# Version 3.4.0\n- *Sequencer* - Added support for custom FPS for flipbooks through an `_fps` database tag\n- *Sequencer* - Added support for spritesheet type effects through linking the spritesheet `.json` manifest in the database\n- *Sequencer* - Added a just-in-time compiler to transform webm video-based effects to gpu-optimized spritesheets\n  - This greatly improves performance when many instances of the same persisted effects are playing at once\n  - Persisted effects are automatically transformed to spritesheets in background threads. Once the compiled spritesheets are available, video effects are seamlessly replaced with spritesheets, greatly reducing the overhead for video decoding for those effects. Depending on size of the effect, spritesheet generation is expected to take anywhere from 5 seconds to 90 seconds. The size of generated Spritesheet textures is limited to 8192x8192px to maximize compatibility and limit memory usage\n  - Generated spritesheets are cached client-side in a semi-persistent, file-based browser cache\n  - Spritesheet generation for video files is only supported in trusted contexts (meaning https or hosted and connected locally on the same machine). This is a hard limitation by the browser vendors and not expected to be lifted in the future\n- *Sequencer* - Tweaked `Sequencer.Presets.get()` to support fall-backs to lower-complexity named entries\n  - If you have added a preset named `spell.ranged` and attempt to get a non-existent `spell.ranged.fire`, it will return the `spell.ranged` entry as a fallback\n  - You can enable the previous behavior by passing `true` as a secondary argument, which causes the method to require an exact match\n- *Crosshairs* - Added `displayRangePoly` to `.location()` and the `Sequencer.Crosshair.show()` API\n- *Crosshairs* - Fixed some minor crosshair issues surrounding utilizing them for effects\n- *Crosshairs* - Fixed `Sequencer.Crosshair.collect()` not working correctly with some crosshair shapes\n- *Effects* - Fixed flipbook animations framerate being tied to canvas FPS\n- *Effects* - Fixed offset from `.rotateTowards()` applying to the source location instead of the target\n- *Effects* - Fixed effects with added text and `.rotateTowards()` having their anchor point moved to an unexpected location\n- *Effects* - Fixed persisted `.stretchTo()` effects not correctly looping the effect in certain cases\n- *Effects* - Fixed `.loopOptions()` not working correctly for persisted effects when combined with `.timeRange()`\n- *Effects* - Fixed `.scaleOut()` end value being multiplied by a potentially set `.scaleIn()` value.\n  - `scaleIn(0.25).scaleOut(2)` now scales the effect in from 0.25 to 1. Plays the animation at 1x size and then scales the animation out to 2x default animation size. Previously, the animation would scale out to 0.5x the default effect size.\n- *Effects* - Fixed `attachTo()` not working on in-flight crosshairs\n\nBig thanks to Codas for his incredible work on the just-in-time compiler, general optimizations, and many fixes! Please support him at the following link: <https://ko-fi.com/Codas>\n\n# Version 3.3.8\n- *Effects* - Fixed `screenSpace` being a required property instead of optional for `.animateProperty()` and `.loopProperty()`\n\n# Version 3.3.7\n- *Sequencer* - Fully removed custom PIXI filters in favor of dedicated Sequencer implementation\n- *Crosshairs* - Added `.width()` for ray-type crosshairs\n- *Effects* - Added `screenspace` (boolean) parameter to `.animateProperty()` and `.loopProperty()`\n  - This makes the values used in these methods for position, width, or height to take the screen-size into account, meaning an `.animateProperty()` with the x position going from 0.0 to 1.0 will have the effect move from the left side of the screen to the right\n- *Effects* - Fixed `.screenSpace()` effects not supporting animating their width when `.screenSpaceScale({ fitX: true, fitY: true })` was set\n- *Effects* - Fixed `.screenSpaceAboveUI()` not correctly setting its renderable status when effects were played on its layer  (thank you Codas!)\n- *Effects* - Fixed `.shape()` not being affected by `.fadeIn()`, `.fadeOut()`, or `.opacity()`  (thank you Codas!)\n\n# Version 3.3.6\n- *Sequencer* - Reverted PIXI filters plugin to more compatible version\n- *Sounds* - Fixed `.startTime()` and `.endTime()` not working\n\n# Version 3.3.5\n- *Effects* - Fixed `.screenSpaceAboveUI()` not correctly falling back to the below UI screenspace layer if the above UI layer is disabled\n- *Animations* - Fixed named sequence-crosshairs not working as a target position\n- *Sequencer* - Fixed minor Foundry v12 deprecation warnings\n- *Sequencer* - Updated PIXI filters\n\n# Version 3.3.4\n- *Crosshairs* - Fixed `.crosshair()`\'s `.persist()` option not working with subsequent `.effect()` sections\n- *Crosshairs* - Fixed typos on `.gridHighlight()` (thanks Vauxs!)\n- *Crosshairs* - Fixed crosshair documentation and typing (thanks Vauxs and Spappz on github!)\n- *Crosshairs* - Fixed `.crosshair()`\'s default size being smaller than the grid\n- *Effects* - Removed `.attachTo()` warning when using `.attachTo()` with a named location (specifically `.persist()`ing crosshairs)\n- *Effects* - Fixed `.name()` not passing mirrorX/Y, rotation, and random rotation to the subsequent effects\n- *Sounds* - Added `.audioChannel()` to sounds, which controls which output they are played through (thank you Oxy949 on github!)\n\n# Version 3.3.3\n- *Crosshairs* - Added `Sequencer.Crosshair.CALLBACKS.STOP_COLLIDING` callback\n- *Crosshairs* - Added `updateCrosshair` method to crosshairs\n- *Crosshairs* - Fixed invalid placement positions being cached and then used even if the crosshair was placed somewhere else\n- *Effects* - Fixed `.attachTo()`\'s `align` not playing well with `.stretchTo()`\n- *Effects* - Fixed `.persist(true, { persistTokenPrototype: true })` not storing more than one persistent effect on the token\n\n# Version 3.3.2\n- *Sequencer* - Fixed `.thenDo()` typing (thank you Vauxs!)\n- *Sequencer* - Tweaked `.addNamedLocation()` to better handle nonconforming inputs\n- *Effects* - Fixed `.screenSpaceAboveUI()` not working with recent optimizations (thanks you Codas!)\n- *Effects* - Fixed `.text()` not utilizing the `PreciseText` Foundry class\n\n# Version 3.3.1\n- *Sequencer* - Added `.addNamedLocation()` which allows you to store and cache locations as a string for later use in the sequence\n- *Effects* - Fixed `.tint()` and `.fadeIn()`/`.fadeOut()` not working properly (thank you Codas!)\n- *Effects* - Fixed `.from()` breaking antialiasing on token textures\n- *Animations* - Fixed using named locations and named crosshairs not working in animations\n\n# Version 3.3.0\n- *Crosshairs* - Added crosshairs! It can be used with `Sequencer.Crosshair.show()` (like warpgate) or with `.crosshair()` on a sequence. See the documentation ([here](https://fantasycomputer.works/FoundryVTT-Sequencer/#/crosshair) and [here](https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/crosshair)) for more info.\n- *Sequencer* - Fixed issues with preloading arrays of files\n- *Sequencer* - Added polish localization (thank you Lioheart!)\n- *Effects* - Greatly improved effect efficiency by improving batching capabilities (thank you Codas, you\'re a legend)\n\nUnfortunately, Sequencer is now a V12 only module.\n\n## Version 3.2.17\n- *Sequencer* - Updated types (Thanks Vauxs on github!)\n- *Effects* - Fixed some issues with the vision masking shader relating to the batch batching optimizations (Thanks Codas on github!)\n- *Effects* - Fixed above UI layer not working with recent render batching optimizations (Thanks Codas on github!)\n\n## Version 3.2.16\n- *Effects* - Major improvements to the way that effects are rendered to better support render batching (thank you Codas, you damn legend!)\n- *Effects* - Tweaked flag manager to better handle effects with broken IDs\n- *Animations* - Fixed `.teleportTo()` triggering regions that react upon movement (thanks Michael on github!)\n- *Sounds* - Fixed sounds not playing on the right channel in v12\n- *Sounds* - Fixed sounds not working with `.fadeInAudio()` and `.fadeOutAudio()`\n- *Sounds* - Fixed sounds with `.atLocation()` and `randomOffset` in v12 not synchronizing the exact location between clients \n\n## Version 3.2.15\n- *Effects* - Fixed non-`.xray()` effects showing in the fog of war\n- *Sounds* - Removed stray debugger\n\n## Version 3.2.14 Hotfix\n- *Sounds* - Fixed sounds again (thank you, Vauxs!)\n\n## Version 3.2.13\n- *Sequencer* - Tweaks and fixes to documentation (thank you, Vauxs!)\n- *Effects* - Fixed templates getting deleted shortly after being used for an effect would cause a Foundry crash\n- *Effects* - Fixed effects sticking around after documents that they were attached to had been deleted\n- *Sounds* - Fixed sounds not working properly in certain macros\n\n## Version 3.2.12\n- *Sequencer* - Further updates to typing information (thank you, Vauxs!)\n- *Sequencer* - Tweaked `preload` optional argument on `Sequence#play` to batch preload files (thank you, Codas!)\n- *Sequencer* - Fixed `local` optional argument on `Sequence#play` to actually only play effects and sounds locally\n- *Sequencer* - Tweaked Sequencer Manager to be more robust and less error prone when invalid effects are active\n- *Effects* - Added `absolute` optional argument to `.animateProperty()` and `.loopProperty()`\n- *Effects* - Fixed some effects not playing in the correct location, which fixes effect position issues with the Isometric module\n- *Sounds* - Fixed sounds not playing in v11 (thank you, Vauxs!)\n- *Canvas Pan* - Fixed initiating a shake with a frequency or duration of 0 would cause the canvas to freeze\n\n## Version 3.2.11\n- *Sequencer* - Updated `Sequence#play` to have two additional secondary parameters:\n  - `preload: boolean` - causes any section with `.file()` entries to preload all files that would be played\n  - `local: boolean` - causes sections to be played only locally to the user executing the sequence\n- *Sequencer* - Improved typing information (thank you, Vauxs!)\n- *Effects* - Fixed non-ASCII text breaking some effects played with Automated Animations due to its usage with the Effect Manager\n- *Effects* - Fixed the alpha of tokens and tiles not being respected with `attachTo()`\n- *Effects* - Fixed `.template()` on effects not overwriting database templates\n- *Effects* - Fixed `CanvasEffect#addAnimatedProperties` causing errors when used twice in a row as it would try to incorrectly serialize entire PIXI sprites\n\n## Version 3.2.10\n- *Sequencer* - Fixed `{ name }` filters on `Sequencer.EffectManager` and `Sequencer.SoundManager` methods not working with regex-like strings\n- *Effects* - Tweaked and improved the animation engine to better handle stacked animations on the same property\n- *Effects* - Fixed `.persist()`ing effects with internal loop assets not finishing the ending portion when the effect was ended\n- *Effects* - Fixed one shot effects replaying the first frame before disappearing\n- *Effects* - Fixed `.aboveInterface()` effects blocking mouse interactions\n- *Effects* - Fixed some looping inconsistencies with `.loopOptions()`\n- *Effects* - Fixed being unable to snap effects to the grid when moved with the Sequencer Player\n\n## Version 3.2.9\n- *Effects* - Fixed effects with `.attachTo()` sometimes throwing errors and causing the scene to freeze\n- *Effects* - Fixed `.mask()`ed effects not following measured templates correctly\n\n## Version 3.2.8\n- *Sequencer* - Fixed Sequencer Manager throwing A DIFFERENT error when trying to see active\n- *Effects* - Fixed `.persist()` effects not looping when first created (but would loop if enough time had passed & user had refreshed - very odd)\n\n## Version 3.2.7 Hotfix\n- *Effects* - Fixed `.persist()` effects not looping\n\n## Version 3.2.6\n- *Sequencer* - Fixed Sequencer Manager throwing an error when trying to see active Sequences\n- *Effects* - Added `.sortLayer()` to be able to more directly control which layer the effect lands on (only in Foundry v12)\n  - This also fixes `.belowTokens()` being below tiles\n  - Thank you Codas on GitHub!\n- *Effects* - Added `.loopOptions()` to allow users to control how an effect loops\n- *Effects* - Deprecated `.noLoop()` in favor of the above, will be elevated to loud deprecation in a future major version\n\n## Version 3.2.5\n- *Effects* - Updated documentation to include `.volume()`, `.fadeInAudio()`, and `.fadeOutAudio()`\n- *Effects* - Fixed some issues with effect scaling when using `.loopProperty()` and `.animateProperty()`\n- *Sounds* - Fixed `Sequencer.SoundManager.endAllSounds()` not ending all sounds\n- *Sounds* - Fixed `Sequencer.SoundManager.endSounds()` sometimes not correctly ending the right sounds\n- *Sounds* - Fixed calling `.sound()` would break sequences in both Foundry v11 and v12\n\n## Version 3.2.4\n- *Sequencer* - Fixed `.preset()` not working when called directly on a sequence (thanks MrVauxs!)\n- *Effects* - Added deprecation warning to `.file()` instead of an error when giving it a second boolean parameter\n- *Effects* - Fixes to the isometric module - may still not be 100%, but it shouldn\'t error anymore\n- *Sounds* - Fixed sounds not playing on v11 (again!)\n\n## Version 3.2.3 Hotfix\n- *Effects* - Fixed issue with effects not playing their full duration\n\n## Version 3.2.2\n- *Sequencer* - ACTUALLY fixed welcome message being posted multiple times in bigger worlds (will also get rid of duplicates)\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` not working when used on `alphaFilter`\n- *Effects* - Fixed effects that were attached to temporary templates (like warpgate\'s crosshairs) not disappearing after the crosshair had been placed\n- *Effects* - Fixed issue with `complete`-loop type effects not playing correctly\n\n## Version 3.2.1\n- *Sequencer* - Fixed welcome message being posted multiple times on The Forge - my apologies for this\n- *Sequencer* - Fixed `Sequencer.Preloader` not being properly set up (thanks Codas on github!)\n- *Effects* - Added `antialiasing` optional argument to `.file()` - expects `PIXI.SCALEMODES.LINEAR` or `PIXI.SCALEMODES.NEAREST`\n- *Effects* - Fixed `.moveTowards()` not working\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` not properly animating effects\n- *Effects* - Fixed `.timeRange()` and `.endTime()` not working properly\n- *Sounds* - Fixed `.atLocation()` incorrectly throwing errors when on Foundry v12 (thanks Codas on github!)\n- *Sounds* - Fixed sounds not working on Foundry v11\n\n## Version 3.2.0\n- *Sequencer* - Added support for FoundryVTT v12 while remaining backwards compatible with v11\n- *Sequencer* - Added startup chat message with links to relevant external resources\n- *Sequencer* - Added support for the [Isometric module](https://foundryvtt.com/packages/grape_juice-isometrics) (thanks grape_juice for their assistance with this integration!) \n- *Sequencer* - Added `Sequencer.SoundManager` which is a sound interface that mirrors `Sequencer.EffectManager`\n- *Effects* - Greatly improved responsiveness of attached effects actually following their targets more accurately\n- *Effects* - Removed deprecated methods `.offset()` and `.randomOffset()` as those should now be done with the relevant location-based secondary parameters\n- *Effects* - Added `.syncGroup()` which allows you to synchronize the playback of multiple effects in the same scene\n- *Effects* - Tweaked `.scaleToObject()` to cache its target\'s scale when first created, unless paired with `.attachTo()` and `bindScale` (see below)\n- *Effects* - Added `bindScale` (defaults to `true`) to `.attachTo()`, that if combined with `.scaleToObject()` it will always scale with the object\n- *Effects* - Fixed `.tint()` not being applied when used with `.attachTo()` and `.stretchTo()` with `{ attachTo: true }`\n- *Effects* - Tweaked `.attachTo()`\'s `followRotation` to be named `bindRotation` (will remain backwards compatible until 3.3.0 before becoming deprecated)\n- *Sounds* - Added support for the following methods (see the [`.sound()` documentation](https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/sound) for more info):\n  - `.name()`\n  - `.origin()`\n  - Below only in Foundry v12:\n    - `.atLocation()`\n    - `.radius()`\n    - `.constrainedByWalls()`\n    - `.distanceEasing()`\n    - `.alwaysForGMs()`\n    - `.baseEffect()`\n    - `.muffledEffect()`\n\n## Version 3.1.4\n- *Effects* - Added better support for the Walled Templates module\n- *Effects* - Fixed effects becoming invisible when using both `offset` and `local` with just a source location and no target\n- *Effects* - Fixed `.shape()`s `isMask` property not working when the shape type was set to `polygon`\n- *Sounds* - Fixed "End All Sounds" button not working in the Sequencer Manager\n\n## Version 3.1.3\n- *Sequencer* - Removed stray debugger, whoops\n- *Animations* - Fixed `.rotateTowards()` being off by a few degrees\n- *Effects* - Added `.temporary()`, which causes an effect to not set any flags on any objects, which means a refresh will make the effect disappear\n- *Effects* - Fixed `.zIndex()` not working with `.screenSpace()`\n- *Effects* - Fixed `offset`\'s `local` modifier not applying correctly when using `.stretchTo()` and the like\n\n## Version 3.1.2\n- *Sequencer* - Fixed Sequencer\'s ready hooks sometimes not firing when canvas was fully ready\n- *Effects* - Improved persistent effects behavior when pasted across scenes \n\n## Version 3.1.1\n- *Effects* - Fixed `.shape()` with `mask: true` not masking its parent\n- *Effects* - Hopefully fixed issues surrounding effects sometimes not being cleared properly\n- *Effects* - Fixed effects in v11 sometimes ending up in the top left corner after switching scenes\n\n## Version 3.1.0\n- *Sequencer* - Fixed a bug in the database when copying some file paths would not work properly\n- *Effects* - Added `.aboveInterface()`\n\n## Version 3.0.14\n- *Sequencer* - Improved Database-to-Database binding when considering custom metadata\n- *Animations* - Fixed cases where if a newly created token had `.animation()`s applied to them would sometimes fail due to `Token#mesh` not being initialized (Thanks LukeAbby & TMinz)\n- *Effects* - Vastly improved `.mask()` performance and behavior all thanks to dev7355608!\n- *Effects* - Fixed a rare case where range-finding effects would fail to determine the right video file to play\n\n## Version 3.0.13\n- *Effects* - Added `.randomSpriteRotation()`\n- *Effects* - Fixed a bug with cached locations and `.mask()`\n- *Effects* - Fixed database-to-database mappings\n\n## Version 3.0.12\n- *Sequencer* - Fixed console error caused by the clean-up of old expired effects (Thanks LukeAbby on Github!)\n- *Sequencer* - Added `fullyQualified` secondary parameter to `Sequencer.Database.getPathsUnder()` (Thanks LukeAbby on Github!)\n- *Animations* - Added support for elevation in `.teleportTo()`\n- *Canvas Pan* - Fixed `.canvasPan()` not working other clients than the executing client\n- *Effects* - Slightly adjusted how `.missed()` interacts with `.stretchTo()` when two tokens are right next to each other\n- *Effects* - Fixed `.playbackRate()` causing effects to have the incorrect amount of playback time\n- *Effects* - Fixed `.rotateTowards()` not working with `.text()`\n\n## Version 3.0.11\n- *Sequencer* - Made PIXI fix settings default to being turned off\n- *Sequencer* - Fixed strange interaction with `.preset()` not working when certain functions were called in the preset\n- *Sequencer* - In Foundry v11, `.macro()` now requires the secondary parameter to be an object, as the behavior of Advanced Macros have been partially integrated in v11\n- *Effects* - Fixed some persistent effects not being deleted from scenes after their attached sources were deleted\n- *Effects* - Fixed effects targeting drawings not properly using the drawing position and dimensions\n- *Effects* - Fixed `.playbackRate()` not working well with internal loops and `.persist()`\n\n## Version 3.0.10\n- *Sequencer* - Fixed Effect Player not working in Foundry v11\n- *Sequencer* - Fixed private modules showing up in the Database Viewer\n\n## Version 3.0.9\n- *Canvas Pan* - Added `.shake()` which can be used to add camera shake to the canvas\n- *Effects* - Fixed glow filter not working in v11\n- *Effects* - Fixed `.belowTokens()` being below tiles as well\n\n## Version 3.0.8\n- *Effects* - Fixed `stretchTo()` effects sometimes not being visible\n\n## Version 3.0.7\n- *Effects* - Added `requiresLineOfSight` and `hideLineOfSight` to the secondary arguments of `.stretchTo()`\n  - This requires `attachTo` to be true in `stretchTo()`\n  - `requiresLineOfSight` causes the effect to immediately end if the line of sight between the source and target is broken\n  - `hideLineOfSight` modifies the above behavior to temporarily hide the effect until the line of sight is unbroken\n- *Effects* - Fixed the "External Effect Opacity" setting, which causes effects playing for other players to show up as faint for GMs to let them know that players has effects playing for them, but would not work if the opacity was set to 0\n- *Effects* - Improved dual-attached effects performance\n\n## Version 3.0.6\n- *Sequencer* - Fixed issue with Sequencer trying to make users migrate tokens and effects they do not own \n- *Effects* - Fixed effects not updating reliably when the target\'s opacity and/or hidden status changes\n\n## Version 3.0.5\n- *Effects* - Fixed support for google bucket files (it meant to be `video/x-webm` instead of `video/webm-x`)\n- *Effects* - Fixed dual attached effects disappearing once going beyond the range of the initial effect\n\n## Version 3.0.4\n- *Effects* - Added support for file buckets that contain `video/webm-x` files (mostly Google Buckets)\n- *Effects* - Fixed `.scaleToObject()` taking into account token scale when it should not (unless `considerTokenScale` is set to `true`)\n\n## Version 3.0.3\n- *Sequencer* - Fixed edge case with `.addSequence()` that would cause a sequence to ignore `softFail`\n- *Effects & Sounds* - Removed secondary boolean argument for `.file()` as it is covered by the Sequence-wide soft fail\n\n### Version 3.0.2\n- *Sequencer* - Added backwards compatibility to the old format of `new Sequence(moduleName, softFail)`\n- *Sequencer* - Added `remote` support for `.wait()`\n- *Sequencer* - Added `moduleName` and `softFail` support for `remote`\n- *Animations* - Fixed `.snapToGrid()` sometimes not working well on hex scenes \n- *Effects* - Fixed `.xray()` causing effects to disappear\n- *Sounds* - Fixed `softFail` not working properly\n\n### Version 3.0.1\n- *Effects* - Fixed `cacheLocation` not working on effect locations\n- *Effects* - Fixed dual attached effects not working\n\n### Version 3.0.0\n- *Sequencer* - Updated Sequencer Database Viewer:\n  - Improved UI and added nested tree view\n  - Added ctrl modifier to buttons that copy paths, which adds quotes around the copied paths\n- *Sequencer* - Updated Sequencer Effect Player:\n  - Improved UI based on the design of MatthijsKok on github - thanks a lot for the inspiration!\n- *Sequencer* - Reworked the Sequencer Effect Manager to the Sequencer Manager:\n  - Added the ability to stop running sounds\n  - Added a Sequence view where you can see the sequences as they are running, and stop the entire execution or their individual sections\n- *Sequencer* - Added `.scrollingText()` which allows playing scrolling text on the canvas for users\n- *Sequencer* - Added `.canvasPan()` which allows panning the canvas for connected users\n- *Sequencer* - Added `.toJSON()` and `.fromJSON()` to Sequences to be able to be serialized and deserialized; only sequences with effects, sounds, and scrolling texts can be serialized\n- *Sequencer* - Added options to `.play()`, which may contain an object; currently supports `{ remote: true/false }` which will serialize the sequence (see above), and send it to each client for local playback, instead of the person running the sequence sending data to clients as it is being executed\n- *Sequencer* - Added database support for `_timestamps` metadata on effect files, which will trigger the `sequencerEffectTimestamp` hook when effects reach the point of the timestamps for that file\n- *Sequencer* - Added support for flipbook-type effects through a `_flipbook` database tag\n- *Animations* - Improved playback of movement, fade in/out, and rotation animations on tokens\n- *Effects* - Added `CanvasEffect#addAnimatedProperties`, which will allow you to easily add animations to properties of existing effects\n- *Effects* - Improved screenspace above UI effect performance by not rendering the extra canvas when not in use\n- *Effects* - Fixed screenspace effects being affected by the vision mask\n- *Effects* - Fixed `.stretchTo()` effects would be visible when not in vision\n- *Effects* - Fixed `.fadeOut()` and `.scaleOut()` not working at all\n- *Effects* - Reworked how effects are replicated on linked tokens when `.persist()`\'s `persistPrototypeToken` is enabled, improving performance\n\n### Version 2.414\n- *Sequencer* - Included missing CSS file\n\n### Version 2.413\n- *Sequencer* - Added support for database paths that resolve to other database paths\n- *Sequencer* - Isolated Sequencer\'s styling so that it doesn\'t leak out into other modules or systems\n- *Effects* - Fixed `.loopProperty()` not respecting `loops: 0`\n- *Effects* - Fixed `.animateProperty()` not keeping track of relative values when animating the same property multiple times\n- *Effects* - Fixed named screenspace effects without a specific location not playing and throwing errors\n- *Sounds* - Fixed `softFail` not allowing sounds to softly fail\n\n### Version 2.412\n- *Sequencer* - Added setting to hide/show the Sequencer buttons in the left sidebar when in the token controls\n- *Animation* - Fixed `.moveTowards()` going into infinite loop if the source and targets are on top of each other\n- *Effects* - Fixed `.shape()` taking grid size into account multiple times\n- *Effects* - Fixed `.volume()`, `.fadeInAudio()`, and `.fadeOutAudio()` not working on webms with embedded audio \n\n### Version 2.411\n- *Sequencer* - Fixed infinite recursion when using `.waitUntilFinished()` in the middle of a sequence\n- *Sequencer* - Undid some minor issues in the database viewer\n\n### Version 2.410\n- *Sequencer* - Added support for playing sounds in the Sequencer Database (thank you ZotyDev for the pull request!)\n- *Sequencer* - Calling methods on the sequence that it does not have will be attempted to be cast to the last section\n- *Sequencer* - You can now provide `false` as an argument to `.waitUntilFinished()`, which will negate its call\n- *Effects* - Fixed animations on `alphaFilter`\'s `alpha` not working\n\n### Version 2.49\n- We don\'t talk about this version\n\n### Version 2.4.8\n- *Effects* - Fixed rectangle measurable templates would be off by 45 degrees\n- *Effects* - Fixed tokens with locked rotation would cause attached effects to be rotated anyway\n- *Effects* - Fixed `.tint()` not applying to `.stretchTo()` effects\n\n### Version 2.4.7\n- *Effects* - Actually fixed shapes\n\n### Version 2.4.6\n- *Effects* - Fixed effects with only shapes would not play properly\n- *Effects* - Fixed error when users tried to play effects even when `softFail` was set to `true`\n\n### Version 2.4.5\n- *Effects* - Fixed effects playing on the same scene as the user\'s current scene, even if the target of the effect was on another scene\n- *Effects* - Fixed `.from()` not working with the new `softFail` sequence parameter\n- *Effects* - Fixed being able to pass non-valid parameters to `.atLocation()` and similar functions without errors\n\n### Version 2.4.4\n- *Sequencer* - Tweaked the arguments to `new Sequence("moduleName")` to `new Sequence(inOptions)` - it now takes a single object that can contain:\n  - `moduleName` <string> - The name of the module that is creating this sequence - this is for other users to know which module used Sequencer\n  - `softFail` <boolean> - Setting this to `true` causes any failures to find files for effects, sounds, or macros to softly fail, rather than halt the entire sequence\n- *Effects* - Tweaked `.shape()`s parent to be the `spriteContainer` rather than the `sprite`, so that animations to the sprite doesn\'t affect the shapes\n- *Effects* - Fixed `.shape()` not considering their offset with `isMask` enabled  \n\n### Version 2.4.3\n- *Sequencer* - Switched `Disable Pixi Fix` to `Enable Pixi Fix` to make it more consistent with other settings\n- *Sequencer* - Added `Enable Global Pixi Fix` which fixes the alpha on animated tiles if enabled (use with caution) \n- *Effects* - Fixed `.atLocation()` and `.persist()` throwing errors and thus failing to persist the effect on the scene\n- *Effects* - Slight tweaks to visibility logic of effects to be more consistent\n- *Effects* - Tweaked `.attachTo()`\'s `align` and `edge` to not consider token scale when determining the edge of the token\n\n### Version 2.4.2\n- *Sequencer* - Added `Sequencer.Presets` which allows you to create and save reusable bits of sequences\n- *Sequencer* - Added `.preset()` which allows you to use the aforementioned presets\n- *Sequencer* - Added optional `considerTokenScale` to the optional `options` parameter to `.scaleToObject()`, you can set it to `true` in order for the visual effect to also consider the token scale\n- *Sequencer* - Added support for persistent visual effects on "fake" tokens created by Multilevel Tokens (only supports effects that are applied to the prototype token) \n- *Sequencer* - Slightly improved the speed of document updates when visual effects are first applied\n- *Sequencer* - Added a throttled console warning when the Photosensitive Mode is enabled and a client is trying to play effects (only warns once every 10 seconds when effects are played)\n- *Effects* - Fixed `.scaleToObject()` always taking token scale into account, which it shouldn\'t do by default\n\n### Version 2.4.1\n- *Effects* - Fixed minor typo in `.mask()`\n\n### Version 2.4.0\n- *Sequencer* - Added `Seqencer.EffectManager` to the autocomplete types\n- *Sequencer* - Fixed minor issue with the Effect Manager sometimes trying to load non-existent effect data\n- *Effects* - Added `.shape()`, which allows you to create simple shapes on the canvas\n  - See: <https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/effect?id=shape>\n- *Effects* - Fixed `.attachTo()` would attempt to apply flags on temporary templates such as warpgate crosshairs\n\n### Version 2.3.21\n- *Sequencer* - Fixed interaction with the `Advanced Macros` module past version 1.19.2 (Thanks MrVaux!)\n- *Sequencer* - Fixed issue with `Sequencer.Helpers.shuffle_array` not handling complex arrays very well\n- *Effects* - Fixed `.from()` not taking token scale into account\n\n### Version 2.3.20\n- *Sounds* - Fixed sounds not working\n\n### Version 2.3.19\n- *Sequencer* - Created a new wiki for Sequencer:\n  - <https://fantasycomputer.works/FoundryVTT-Sequencer/> \n- *Sequencer* - Added full support for Sequencer typings in the ***Monaco Macro Editor*** (thanks to laquasicinque for your initial work!)\n- *Sequencer* - Changed all settings to use Foundry v10\'s `requiresReload` instead of reloading the app\n- *Sequencer* - Removed compendium of sample macros, in favor of the new wiki\n- *Effects* - Added further support for webm\'s loaded through S3 buckets (files with type `application/octet-stream` now supported)\n- *Sounds* - Sounds\' `.file()` now has a secondary parameter to allow a false-y primary input to soft fail, instead of halting the entire Sequence\n\n### Version 2.3.18\n- *Sequencer* - Added support for Foundry\'s photosensitive setting, which disables all effects without impacting other functionality \n- *Sequencer* - Fixed incompatibility with the Foundry team\'s ***A House Divided*** adventure, the scenes should no longer appear to have a dark overlay\n- *Sequencer* - Updated `.macro()` to work with the latest version of the ***Advanced Macros*** module\n\n### Version 2.3.17\n- *Effects* - Fixed `.tieToDocuments()` not working for embedded documents on unlinked tokens\n\n### Version 2.3.16\n- *Effects* - Adjusted approach when ending effects when using `.tieToDocuments()`\n\n### Version 2.3.15\n- *Sequencer* - Fixed registering similar named modules in the database would cause the second to not register properly \n\n### Version 2.3.14\n- *Effects* - ACTUALLY fixed `.tieToDocuments()` (send help)\n\n### Version 2.3.13\n- *Effects* - Fixed deeper issue with `.tieToDocuments()` as it was not recognizing actors or items as parents in respect to UUIDs\n\n### Version 2.3.12\n- *Effects* - Fixed `.missed()` and `.stretchTo()`\'s `randomOffset` having weird interactions when `.name()` was used to play effects at target locations\n- *Effects* - Fixed `.tieToDocuments()` throwing errors and not removing effects when the tied documents were deleted \n\n### Version 2.3.11\n- *Sequencer* - Added `Sequencer.Database.inverseFlattenedEntries` which is a map object with the key being the file path and the value being the database path for that file\n- *Effects* - Added `bindElevation` (default `true`) as a secondary argument to `.attachTo()` which can be used to make effects not follow the target\'s elevation\n- *Effects* - Made `.elevation()` be relative to the target of the effect by default, you can pass a secondary object with `absolute: true` to make it absolutely elevated on the scene\n- *Effects* - Improved internal logic when trying to play effects on clients who have disabled them - previously it had a chance to throw an error when clients with effects disabled would run sequences that included effects (as they would not know the duration of the effect)\n\n### Version 2.3.10\n- *Effects* - Fixed race condition when deleting multiple attached effects in a row would leave some lingering effects\n\n### Version 2.3.9\n- *Effects* - Fixed effects sticking around after deleting the document they were attached to\n- *Effects* - Fixed error when deleting documents relating to named effects\n- *Effects* - Fixed setting the position of screenspace effects would not work\n\n### Version 2.3.8\n- *Sequencer* - Removed double declaration of socketlib hook\n- *Effects* - Fixed error if no scenes has been created yet\n- *Effects* - Fixed screenspace effects not working without setting its location\n- *Effects* - Fixed `.animateProperty()` not working very well with `width` and `height`\n- *Effects* - Improved the way effects interacts with Foundry hooks (it is more efficient)\n\n### Version 2.3.7\n- *Effects* - Fixed `.rotateTowards()`\'s `rotationOffset` parameter not working properly\n\n### Version 2.3.6\n- *Effects* - Fixed multiple `.attachTo()` and `.strechTo()` with `attach: true` sometimes causing crashes due to overloading Foundry\'s tick function\n- *Effects* - Fixed ColorMatrix `hue` and `.animateProperty()` not working well together\n- *Effects* - Fixed `.atLocation()` with `randomOffset: true` would cause weird effects with `.stretchTo()`\n\n### Version 2.3.5\n- *Sequencer* - Removed Ouija Board example macros, this is now a separate module made by md-mention2reply, check it out!\n    - <https://foundryvtt.com/packages/ouija-board-for-sequencer>\n- *Sequencer* - Updated module manifest to be more V10 compatible\n- *Effects* - Fixed ColorMatrix `hue` property to be able to be animated with `animateProperty()` and `.loopProperty()`\n- *Effects* - Fixed `.mask()` not working with tiles or measurable templates\n- *Effects* - Fixed mirror and random mirror X/Y not actually flipping the effect\n\n### Version 2.3.4\n- *Animations* - Fixed `.rotateTowards()` throwing update error\n\n### Version 2.3.3\n- *Effects* - Fixed code to remove deprecation warning when both `.mask()` and `.persist()` was used\n- *Effects* - Fixed rare issue where the temporary template layer would not be initialized and would cause Sequencer to error and stop working \n- *Effects* - Fixed Sequencer Effects Player deprecation warnings\n- *Effects* - Added warning to console for players trying to play effects when they do not have permission to do so\n  - I realize warnings is not desired in most cases, but this has been an ongoing point of support, so to preserve my own sanity, this is just how it is now.\n\n### Version 2.3.2 (Both Foundry V9 and V10)\n- *Animation* - Fixed `.rotateTowards()` throwing errors\n- *Effects* - Fixed `.loopProperty()` with property `scale` would incorrectly scale effect\n\n### Version 2.3.1\n- *Effects* - Fixed `.from()` and `.mask()` throwing errors about missing files\n\n### Version 2.3.0 (V10 only)\n- *Sequencer* - Added Spanish localization (thanks to Git-GoR!)\n- *Effects* - Re-enabled `scale.x` and `scale.y` on `.animateProperty()` and `.loopProperty()` \n- *Effects* - Deprecated `.belowTokens()` and `.belowTiles()` in favor of `.elevation()` due to fundamental changes in Foundry\'s V10 update. These methods will be removed in a future update\n- *Effects* - Fully removed deprecated methods: `.addPostOverride()`, `.reachTowards()`, `.gridSize()`, `.startPoint()`, `.endPoint()`\n\n### Version 2.2.4\n- *Effects* - Fixed `.rotateTowards()`\'s `rotationOffset` parameter not working properly\n- \n### Version 2.2.3\n- Re-released 2.2.2, git pulled a fast one and the changes in that version never got out\n\n### Version 2.2.2\n- *Animation* - Fixed `.rotateTowards()` throwing errors (again)\n- *Effects* - Fixed `.atLocation()` with `randomOffset: true` would cause weird effects with `.stretchTo()`\n- *Effects* - Fixed error that would sometimes pop up during startup if the template layer has not been initialized\n\n### Version 2.2.1\n- *Animation* - Fixed `.rotateTowards()` throwing errors\n- *Effects* - Fixed `.loopProperty()` with property `scale` would incorrectly scale effect\n- \n### Version 2.2.0 (last V9 update, except maybe some bug fixes)\n**Additions:**\n- *Effects* - Added `.tieToDocuments()` which allows you to tie an effect to Foundry documents - such as Active Effects or Tokens. When these are deleted, the effect is automatically ended.\n- *Effects* - Added secondary `offset` parameter to `.atLocation()`, `.attachTo()`, `.rotateTowards()`, `.from()`, and `.stretchTo()` which can be used to offset the location of the source or target\n  - Note: This means that `.offset()` is becoming deprecated - it will remain for a few versions with a silent warning\n- *Effects* - Added `.spriteScale()` which can be used to scale the sprite of the effect separately from `.scale()`\n\n**Tweaks:**\n- *Animations* - Renamed `.rotateTowards()`\'s secondary parameter\'s `offset` property to be more accurately named `rotationOffset`\n- *Effects* - Upgraded `.animateProperty()` and `.loopProperty()` to be additive, which means two animations can now target the same property on the same effect\n- *Effects* - Renamed `.rotateTowards()`\'s secondary parameter\'s `offset` property to be more accurately named `rotationOffset`\n\n**Fixes:**\n- *Sequencer* - Fixed issue where copying the file path of a Database entry that has multiple ranges would always copy the file path for the middle-most range\n- *Sequencer* - Rewrote the database traversal method to be more robust and carry metadata down to lower children\n- *Effects* - Fixed long-running issue with lag and performance impact from Sequencer on some computers - the cause was the `.screenSpace()` layers, which have now been reworked. A setting to disable the Above UI Screenspace effects layer has been added to further support impacted individuals.\n- *Effects* - Fixed `randomOffset` secondary option on `.attachTo()` not working\n- *Effects* - Fixed `.scaleToObject()` and `.scale()` not playing nicely together\n- *Effects* - Fixed loop markers not properly working\n\n### Version 2.1.14\n- *Sequencer* - Removed PIXI fix for Foundry .webm tiles to apply premultiplied alpha, native Foundry behavior is now active\n- *Effects* - Fixed fatal canvas errors when `persistTokenPrototype` was active and masked to the target of the effect\n- *Effects* - Added warning when using `persistTokenPrototype` with masks _other_ than masks applied to the source target\n- *Effects* - Added support for `.file()` to override `.from()`\'s file while keeping the other settings intact\n- *Effects* - Improved robustness of placeable object document retrieval\n\n### Version 2.1.13\n- *Sequencer* - Removed stray `console.log`\n- *Sequencer* - Fixed Ouija board macro error, slightly improved effect positioning\n- *Effects* - Added `.spriteRotation()` which allows you set the rotation of the effect in place - this differs from `.rotate()` in the sense that this is applied only locally to the sprite, after any other offsets or transformations\n\n### Version 2.1.12\n- *Effects* - Fixed `.strechTo()` with parameter `attachTo: true` resulting in no stretching\n\n### Version 2.1.11\n- *Effects* - Fixed effects attached to temporary templates causing errors in core Foundry code\n- *Effects* - Effects attached to temporary objects (like warpgate cursors) are now propagated to other clients (call `.locally()` to make it only appear for the creator)\n\n### Version 2.1.10\n- *Sequencer* - Fixed Sequencer Effect Manager not accepting Foundry documents as object references when filtering for effects\n- *Sequencer* - Fixed Sequencer Effect Player showing private database entries\n- *Effects* - Fixed attached effects not showing up for non-GMs\n\n### Version 2.1.9 \n- *Sequencer* - Unlocked keybinds so that users may configure their own keybinds for Sequencer\'s layers\n- *Sequencer* - Added support for `minDelay` and `maxDelay` on `.waitUntilFinished()`, so you can now have a random wait delay between sections\n- *Effects* - Added `fromEnd` to `.animateProperty()` which causes the animation to play at the end of the effect\'s duration\n- *Effects* - Added `gridUnits` support to `.animateProperty()` and `.loopProperty()` when using `position.x` or `position.y` as the animated target\n- *Effects* - Added `gridUnits` as a secondary option to both `.offset()` and `.spriteOffset()`\n- *Effects* - Fixed persistent prototype token effects not applying on every instance of its token\n- *Effects* - Fixed `.playbackRate()` only adjusting effect duration, and not the actual playback rate\n\n### Version 2.1.8\n- *Sequencer* - Added setting to allow clients to disable Sequencer\'s PIXI alpha fix for base textures\n\n### Version 2.1.7\n- *Effects* - Fixed string normalization\n\n### Version 2.1.6\n- *Sequencer* - Updated compendium of Sequencer macro samples\n- *Effects* - Fixed finding effects by name with accents in them silently failing\n- *Effects* - Fixed `.attachTo()` not following the target\'s rotation\n\n### Version 2.1.5\n- *Effects* - Fixed switching scenes would sometimes break effects\n\n### Version 2.1.4\n- *Effects* - Fixed issue with hovering over persistent effects attached to objects sometimes causing Foundry\'s layers to crash\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` applying grid-size ratio on animated scales\n\n### Version 2.1.3\n- *Effects* - Fixed attached effects disappearing\n- *Effects* - Fixed `.randomOffset()` not randomly offsetting effects (still deprecated, see 2.1.0 release notes)\n\n### Version 2.1.2 Hotfix\n- *Effects* - Fixed effects sometimes not becoming visible\n\n### Version 2.1.1\n- *Sequencer* - Fixed canvas layer bug that caused performance issues for some users\n- *Sequencer* - Fixed missing default template causing some effects to not play properly\n- Added `.aboveLighting()`, which causes the effect to always be visible, regardless of sight, fog of war, or walls.\n  - Note that if an effect is attached to an object via `.attachTo()`, you may need to disable `bindVisibilty` if the object is hidden\n- *Effects* - Fixed `.from()`, it now uses the object\'s image when the effect plays, rather than when the Sequence was first created\n- *Effects* - Fixed highlight box when hovering over effects in the Effect Manager UI not taking effect rotation into account\n- *Effects* - Fixed effects sometimes not fully following its attached object \n\n### Version 2.1.0\n**Additions:**\n- *Sequencer* - Added support for the Effect Manager to be able to manipulate effects on other scenes, which means you can now end effects on other scenes than the one you\'re on via the API\n- *Sequencer* - Added secondary options parameter to `Sequencer.Database.getEntry`, where `softFail: true` will cause the method to not throw errors when an entry was not found. \n- *Sequencer* - Added `Sequencer.EffectManager.getEffectPositionByName` which will allow you retrieve an effect\'s position by name, in real time\n- *Effects* - Added `.mask()`, which can now clip-mask effects to only show them within tokens, templates, tiles, or drawings - this supports the [Walled Templates module](https://foundryvtt.com/packages/walledtemplates)!\n- *Effects* - Added a secondary options parameter to `.persist()`, which can accept `persistTokenPrototype: true` to persist the effect on the token\'s prototype data, useful for active effect-based VFX\n- *Effects* - Added vision masking - now token vision affects how much of an effect they can see\n- *Effects* - Added `.xray()` which can be used to turn off vision masking on individual effects \n- *Effects* - Added support in the Sequencer Database for internal effect loops, see the [documentation for more information](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/How-to:-Sequencer-Database#Internal-loops)\n- *Effects* - Added `edge` option to `.attachTo()`, which can be set to `inner`, `on`, or `outer` to align the effect on the attached object\'s edge when used with `align` \n- *Effects* - Added `.screenSpaceAboveUI()`, which causes `.screenSpace()` effects to play above _all_ UI elements in Foundry (use with caution)\n- *Effects* - Added options parameter to `.scaleToObject()`, which can be passed `uniform: true` to cause the scaling to always be uniform (it picks the largest dimension of the object)\n- *Macros* - Added the ability to reference compendiums when creating `.macro()`s in sequences\n\n**Fixes:**\n- *Sequencer* - As `SequencerDatabase` was deprecated in 2.0.0 in favor of `Sequencer.Database`, the former has now been removed\n- *Sequencer* - Adjusted Database methods with more validation so that searching with empty strings won\'t throw hard to read errors\n- *Sequencer* - Removed bogus Effect Player warning about permissions that no longer reflects what Sequencer does\n- *Sequencer* - Fixed some issues when copying and playing effects through the Database Viewer\n- *Effects* - Fixed effects being invisible to players if the effect was created out of sight (thanks @dev7355608!)\n- *Effects* - Fixed `align` on `.attachTo()` not working as expected when an effect\'s scale or size was set\n- *Effects* - Fixed blur filter not taking given properties into account\n- *Effects* - The following functions now have loud deprecation warnings:\n    - `.addPostOverride()`\n    - `.reachTowards()`\n    - `.gridSize()`\n    - `.startPoint()`\n    - `.endPoint()`\n- *Effects* - Deprecated `.randomOffset()` in favor of adding `randomOffset` as a secondary argument on `.atLocation()`, `.stretchTo()`, `.rotateTowards()`, and `.attachTo()`\n\n### Version 2.0.16\n- *Sequencer* - Added japanese localization (thanks to the illustrious Brother Sharp#6921!)\n\n### Version 2.0.15\n- *Effects* - Fixed errors relating to tiling textures\n- *Effects* - Fixed drifting effect animations when FPS dropped\n- *Effects* - Improved performance relating to always updating the position of the sprites, even when attached objects weren\'t moving\n- *Effects* - Hopefully fixed some memory leaks relating to assets not being deleted properly \n- *Effects* - Fixed attached effects\' rotations being funky\n- *Effects* - Fixed effects attached to temporary objects (such as the warpgate crosshair) would not be properly removed from the effect manager \n\n### Version 2.0.14\n- *Database* - Fixed the database sometimes getting confused by paths that have `ft` in them without being range-finding\n- *Effects* - Fixed double-attached effects sometimes resulting in the sprite freezing (or in rare cases, browser crashes), though this type of effect is still expensive!\n- *Effects* - Fixed `rotateTowards` with `attachTo` enabled not respecting actual target position end position\n- *Effects* - Fixed `.rotation()` with `.loopProperty()` on the `spriteContainer`\'s `rotation` causing rotational strangeness\n- *Effects* - Fixed `.repeat()` with partial database path not picking random images for each repetition\n- *Sounds* - Fixed error when playing sounds\n\n### Version 2.0.13\n- *Effects* - Fixed flipped tiles and measurable templates (with negative width or height) causing effects to not play on the correct location\n- *Effects* - Fixed `.rotateTowards()` not following the rotation of attached objects\n- *Sounds* - Fixed `.fadeInAudio()` and `.fadeOutAudio()` being broken\n\n### Version 2.0.12\n- *Effects* - Fixed effects with only `.text()` and no `.file()` not working properly\n- *Effects* - Fixed `.text()` combined with `.screenSpace()` would not be scaled properly \n\n### Version 2.0.11\n- *Effects* - Fixed `.extraEndDuration()` not working properly when `.waitUntilFinished()` was provided a negative number\n- *Effects* - Fixed `.noLoop()` effects sometimes not reaching their proper end time when `.endTime()`, `.endTimePerc()` or `.timeRange()` was used\n\n### Version 2.0.10\n- *Sequencer* - Fixed error in `Database.validateEntries()`\n- *Sequencer* - Updated `pre` hooks to cancel the action if any function return `false`\n- *Sequencer* - Updated Rope and Chain macros in compendium\n- *Effects* - Added `.tilingTexture()` - this will replace the `tiling` parameter on `.stretchTo()` in the long term\n- *Effects* - Deleting the object an effect is attached to will now actually trigger the effect\'s `.fadeOut()`, `.scaleOut()` etc\n\n### Version 2.0.9 Hotfix\n- *Effects* - Fixed nasty issue with rotation on effects\n- *Effects* - Made all effects have an assumed internal grid size of 100\n\n### Version 2.0.8\n- *Sequencer* - Added rope and chain sample macros to the Sequencer macro compendium\n- *Sequencer* - Removed non-functional Chain Lightning macro from macro collection\n- *Sequencer* - Added warnings to Preloader when it is given invalid parameters\n- *Effects* - Added `tiling` as an option to `.stretchTo()`\n- *Effects* - Fixed `.randomRotation()` not working with `.attachTo()`\n- *Effects* - Fixed issue with effects with a defined width and height were still being scaled by the scene-effect grid size difference\n\n### Version 2.0.7\n- *Sequencer* - Fixed broken macro in the Ouija example\n- *Animations* - Fixed various animation methods not resulting accurate movement or teleportation\n- *Effects* - Fixed `.randomRotation()` not working\n\n### Version 2.0.6\n- *Sequencer* - Improved intelligence of webm cache \n- *Effects* - Added `.private()` method to hide effects in the effect manager - DO NOT USE IF YOU DO NOT KNOW WHAT YOU ARE DOING\n- *Effects* - Fixed issue where ending effects by name would cause other effects without a name to get _ended\n- *Effects* - Fixed issue where filtering for effects with the Effect Manager would cause it to split the given name on each whitespace \n\n### Version 2.0.5 Hotfix Hotfix\n- *Effects* - Hotfix for the hotfix. It\'s just hotfixes all the way down, man.\n\n### Version 2.0.4 Hotfix\n- *Effects* - Fixed some modules causing Sequencer to complain \n- *Effects* - Actually fixed copying objects would not copy the effects on it\n\n### Version 2.0.3\n- *Effects* - Fixed some issues regarding file paths on ForgeVTT, though they did most of the legwork on their side\n- *Effects* - Fixed issue where `.scaleToObject()` would fail to scale to the object properly\n- *Effects* - Fixed Effect Manager not finding effects to end when it was only provided an object\n- *Effects* - Fixed copying tokens and other objects with ongoing effects would not properly play it for everyone\n- *Effects* - Fixed screenspace effects would sometimes not play properly \n\n### Version 2.0.2\n- *Sequencer* - Fixed the preloader throwing error about recursion\n- *Effects* - Fixed rotational animations not working properly\n- *Effects* - Fixed the update interface not allowing attribute paths like core Foundry does\n- *Effects* - Fixed effects lingering for other users after their attached objects were deleted\n- *Effects* - Fixed issues with using `.from()` on tiles\n\n### Version 2.0.1\n- *Sequencer* - Fixed preloader throwing error about missing functions\n- *Sequencer* - Fixed Effect Manager complaining if trying to filter effects by name while some effects didn\'t have a valid name\n- *Effects* - Added the ability to use Effects as elements to play other Effects on\n- *Effects* - Added cache-busting for when the Sequencer .webm cache would get larger than 1GB\n- *Effects* - Fixed persistent effects attached to WarpGate crosshairs throwing errors\n- *Effects* - Fixed `cacheLocation` throwing errors regarding missing function\n- *Effects* - Fixed `endedSequencerEffect` being called too late for users to be able to use its parameters\n- *Effects* - Fixed error when deleting the object an effect was attached to through both `.attachTo()` and `.stretchTo()` \n\n### Version 2.0.0\n**Breaking changes:**\n- *Sequencer* - Sequencer now requires the `socketlib` module\n- *Sequencer* - All existing persistent effects created using 1.X.X Sequencer will be updated to the 2.0.0 system, but it\'s nigh impossible to catch all the edge cases, so please report any strangeness!\n- *Effects* - Removed support for audio methods on effects (hardly used and caused a whole host of problems)\n- *Effects* - Deprecated `.reachTowards()` and renamed it to `.stretchTo()`. The deprecated method will be removed in 2.1.0.\n- *Effects* - Deprecated `.addPostOverride()`, please use `.addOverride()` instead. The deprecated method will be removed in 2.1.0.\n- *Effects* - Deprecated `.gridSize()`, `.startPoint()`, and `.endPoint()` in favor for `.template({ gridSize, startPoint, endPoint })`. The deprecated methods will be removed in 2.1.0.\n- *Effects* - Removed deprecated method `.JB2A()`\n\n**Tweaks:**\n- *Sounds & Effects* - Tweaked `.forUsers()` to also accept player names (case-sensitive) instead of just IDs\n- *Effects* - Tweaked attached effects\' layer handling - effects can now be attached but exist below _all_ Tokens, for example\n- *Effects* - Tweaked `.filter()` to allow being called multiple times, which now layers the filters in the order they were created\n\n**Additions:**\n- *Sequencer* - Added selection tool to the Effect Layer - select, move, reattach, and delete effects on the canvas!\n- *Sequencer* - Added `updateEffects` to the Effect Manager\'s API\n- *Sequencer* - Added `updateSequencerEffect` hook\n- *Sequencer* - Added support to `.macro()`s to be able to supply additional arguments (requires the Advanced Macros module)\n- *Sequencer* - Added wildcard support when filtering for named effects in the Effect Manager\'s API (such as `getEffects`, `endEffects`, etc)\n- *Sequencer* - Added support to filter for `source` and `target` in the Effect Manager\'s API (such as `getEffects`, `endEffects`, etc)\n- *Sequencer* - Added "private" boolean flag to `Sequencer.Database.registerEntries()` which causes the entries to not be visible in the Database Viewer and Effect Player\n- *Sequencer* - Added Setting to be able to hide Sequencer\'s tools on the toolbar\n- *Sequencer* - Added checkbox to Database Viewer to show all ranges of a single effect, which is by default set to false\n- *Sequencer* - Added `Sequencer.Helpers`, a library of useful methods - check them out on the wiki: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Helper-Functions\n- *Animations* - Added `.hide()` and `.show()` to hide or show the animated object\n- *Effects* - Added more secondary options parameters to `.stretchTo()`, which accepts:\n    - At long last, this can now `attachTo` (boolean) to the given target. Combine with `.attachTo()` to link an effect between two tokens!\n    - `onlyX` (boolean), if set to true, this will cause stretchTo to only stretch the X axis of the sprite towards the target (keeping Y at 1.0, or your given scale)\n- *Effects* - Added support to `.file()` for an object map containing the feet range and filepath key-value pair. Check out the file wiki entry to understand what this means: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#file\n- *Effects* - Added secondary options parameter to `.attachTo()`, which accepts:\n    - `align` (string, default "center"), accepts `top-left`, `center`, `left`, `bottom-right`, etc. Read the wiki: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#attach-to\n    - `bindVisibility` (boolean, default true), if set to false, the effect will not be hidden if the attached object is hidden\n    - `bindAlpha` (boolean, default true), if set to false, the effect\'s alpha will be independent of the attached object\n    - `followRotation` (boolean, default true), if set to false, the effect will not follow the rotation of the attached object\n- *Effects* - Added options to `.size()` which allows for `{ gridUnits: true }` - this makes the size given to the method scale to the scene\'s grid, instead of setting the exact width and height\n- *Effects* - Added the same option as above to `.animateProperty()` and `.loopProperty()`, which only works if you animate the `width` or `height`\n\n**Fixes:**\n- *Sequencer* - Fixed module permissions settings being slightly wonky\n- *Sequencer* - Fixed number inputs not throwing errors on `NaN` values\n- *Animations* - Fixed users not being able to teleport or move tokens they do not own\n- *Animations* - Fixed `.moveSpeed()` not affecting the duration of the animation\n- *Animations* - Fixed `.delay()` not being respected\n- *Effects* - Fixed memory leak where effect textures were not properly destroyed\n- *Effects* - Adjusted `.origin()` to be able to accept a `Document` object to infer the UUID from\n- *Effects* - Fixed `.from()` not taking mirror x/y into account on tokens\n- *Effects* - Tokens with effects attached to them can now be _ended by anyone who can update the token (owners of the token, GMs, etc)\n- *Effects* - Increased default resolution of `.text()` to 10 (should increase quality)\n- *Effects* - Fixed `.screenSpace()` effects still being affected by grid size normalization\n\n### Version 1.3.5\n- *Sequencer* - Fixed Permissions being broken in the latest Foundry update, and moved Sequencer specific permissions into module settings instead\n- *Effects* - <img src="images/siren.gif" width="18px" height="18px" alt="Siren"> Breaking change <img src="images/siren.gif" width="18px" height="18px" alt="Siren"> - Fixed issue where setting the `.size()` of an effect and then scaling it would result in unexpected behavior. As a result, `.scaleIn()` and `.scaleOut()` now function as _multipliers_ to the existing scale on the effect\n\n### Version 1.3.4\n- *Sequencer* - Added popup warning the first time a GM opens the Effect Player to tell them about the custom Permissions\n- *Sequencer* - Added button to open Foundry\'s Permissions directly from the Effect Player how-to page\n\n### Version 1.3.3\n- *Sounds* - Fixed `.fadeInAudio()` and `.fadeOutAudio()` being broken\n\n### Version 1.3.2\n- *Sequencer* - Minor backend updates to flag handling\n- *Effects* - Fixed static images failing to load in v9\n- *Effects* - Fixed effects attached to tokens that were copied to another scene would not play\n- *Effects* - Suppressed recent deprecation warnings until the next release\n- *Effects* - Reverted some code that would break persisting effects\n\n### Version 1.3.1\n- *Sequencer* - Fixed minor spelling issue\n\n### Version 1.3.0\n- *Sequencer* - Sequencer is now v9 ready!\n- *Sequencer* - Improved search accuracy functionality on the Effect Player\n- *Animations* - Added `relativeToCenter` option to `.teleportTo()` and `.moveTowards()`, which will offset the location relative to the object\'s center, effectively centering the animated object on the location - use with `.snapToGrid()` for reliable snapping!\n- *Animations* - Fixed `.fadeOut()`, `.fadeOutAudio()`, and `.rotateOut()` not correctly setting the duration of the animation, causing `.waitUntilFinished()` to not actually wait for the animation to finish\n- *Effects* - Deprecated `.JB2A()` as the recommended workflow is now to use Database paths\n\n### Version 1.2.12 Hotfix\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` applying animations that were already complete\n\n### Version 1.2.11\n- *Sequencer* - Added French localization (thanks to Elfenduil)\n- *Sequencer* - Fixed error with `Sequencer.Database.validateEntries()` throwing an error\n- *Effects* - Improved handling of the `Glow` filter when used with `.fadeIn()` and `.fadeOut()`\n    - Due to this change, it is now recommended that if you use `.animateProperty()` or `.loopProperty()` on the `sprite`\'s `alpha` property to instead use it on the `alphaFilter`\'s `alpha` property\n- *Macros* - Updated the Misty Step macro to be more generic and not specifically _require_ MidiQOL\n\n### Version 1.2.10\n- *Sequencer* - Fixed misspelled permission which caused players to not be able to see the toolbar buttons\n- *Sequencer* - Added `End All Effects` button to the Effect Manager\n\n### Version 1.2.9\n- *Sequencer* - Removed error from the Effect Manager when no effects were removed\n- *Effects* - Fixed `.randomOffset()` on tiles would result in pretty crazy behavior\n\n### Version 1.2.8\n- *Sequencer* - Added sidebar tool permissions, you can now hide them from players\n- *Effects* - Added `.origin()` which provides a way to tag an effect with a string you can then search for with the Effect Manager\n- *Effects* - Added support for using both `.reachTowards()` and `.scale()` and will now scale the effect whilst keeping the range finding correct\n\n### Version 1.2.7 Hotfix\n- *Sounds* - ACTUALLY Fixed sounds being broken\n\n### Version 1.2.6 Hotfix\n- *Sounds* - Fixed sounds being broken\n\n### Version 1.2.5\n- *Sequencer* - Made hooks `createSequencerEffect` and `endedSequencerEffect` instead supply the CanvasEffect itself, rather than its data\n- *Effects* - Fixed bug that caused effects to linger for other clients after having been _ended\n\n### Version 1.2.4\n- *Sequencer* - Fixed error caused by preload option on Sequencer Effect Player\n- *Sequencer* - Fixed error when pressing ESC in the Sequencer Layer\n- *Sequencer* - Fixed permissions not being loaded properly\n- *Effects & Animations* - Added `.tint()` which allows you to tint effects, tokens, and tiles\n\n### Version 1.2.3\n- *Sequencer* - Added granular permissions - check it out in Configure Settings -> Open Permissions Configuration\n- *Sequencer* - Added localization support\n- *Sequencer* - Fixed the Sequencer Player throwing an error if the layer was active while switching scene\n\n### Version 1.2.2\n- *Sequencer* - Added Stretch or Move checkbox to Sequencer Player\n- *Sequencer* - Added Move Speed input to Sequencer Player\n\n### Version 1.2.1\n- *Sequencer* - Fixed file picker being broken\n\n### Version 1.2.0\n- *Sequencer* - Added the [Sequencer Effect Player](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Effect-Player)!\n- *Sequencer* - Refactored the Sequencer Animation Engine, which fixes some animation funkiness\n- *Sequencer* - Fixed the Sequencer Preloader sometimes not succeeding and getting stuck\n- *Animations* - Removed the `.snapToSquare()` method, use `.snapToGrid()` instead\n- *Effects* - Added `.spriteOffset()` which allows you to add an offset to the effect\'s sprite\'s location\n- *Effects* - Added optional boolean parameters to `.randomizeMirrorX()` and `.randomizeMirrorY()`\n\n### Version 1.1.5\n- *Effects* - Fixed bug that caused all effects to stay transparent after playing an effect for specific user\n- *Effects* - Fixed bug with `.missed()` and `.reachTowards()` failing to play any effect\n- *Effects* - Fixed all effects sharing users\n\n### Version 1.1.4\n- *Sequencer* - Fixed error in the Sequencer Preloader when pre-loading files from Database paths\n- *Effects* - Fixed bug that caused persistent effects to end when a client connected after it was created\n\n### Version 1.1.3\n- *Sequencer* - Added `sequencerEffectManagerReady` hook which is called when every effect has been set up on the scene that\'s currently loaded\n- *Sequencer* - Added `validateEntries` method to the Sequencer Database, which is helpful for module creators to validate their asset collections to the database\n- *Sequencer* - Added `getPathsUnder` method to the Sequencer Database, which retrieves valid collections under a certain database path\n- *Sequencer* - Minor speed improvements to how the database retrieves files\n- *Sequencer* - Removed the requirement for a user to be trusted to use the Database Viewer\n- *Sequencer* - Fixed `Sequencer.EffectManager.endEffects` not throwing error when incorrect or incomplete parameters were given, and instead _ended all effects (whoops)\n- *Effects* - Made user-created effects that were made to be displayed only for other users also show up for GMs, though saturated and with 50% opacity. This is to ensure no player-to-player abuse would occur\n- *Effects* - Fixed scaled tokens causing effects to not play on the correct location\n- *Effects* - Fixed temporary effects attached to warpgate cursors no longer stays around for longer than they should\n\n### Version 1.1.2\n- *Sequencer* - Removed compatibility warning regarding Perfect Vision as the module was updated to support Sequencer\n- *Sequencer* - Added warning when trying to register database collections under a module name containing dots (as it uses dot-notated paths)\n\n### Version 1.1.1\n- *Sequencer* - Removed Hyperspace sample from compendiums, as it was getting too big\n- *Sequencer* - Added compatibility warning if user has Perfect Vision installed\n- *Sequencer* - Added warning for Hyperspace assets that are going to be removed in a future update, and instead put into a separate module:\n    - https://foundryvtt.com/packages/nrsap by Nachtrose#9287 on Discord\n- *Sequencer* - Prepared Sequencer for v9, it _should_ be compatible to test\n- *Effects* - Added `.text()` which allows you to create text snippets on the canvas\n- *Effects* - Added `.from()` which creates an effect based on the given object, effectively copying the object as an effect\n- *Effects* - Added support for `.attachTo()` for temporary measured templates before they have been created, for use with WarpGate\n- *Effects* - Removed warning when `.attachTo()` and `.atLocation()` are used on the same effect - `.attachTo()` always wins out\n\n### Version 1.1.0\n- *Sequencer* - Added hooks:\n    - `createSequencerSequence`\n    - `endedSequencerSequence`\n    - Effects:\n        - `preCreateSequencerEffect` - Provides the effect\'s data\n        - `createSequencerEffect` - Provides the effect\'s data\n        - `endedSequencerEffect` - Provides the effect\'s data\n    - Sounds:\n        - `preCreateSequencerSound` - Provides the sound\'s data\n        - `createSequencerSound` - Provides the sound\'s data\n        - `endedSequencerSound` - Provides the sound\'s data\n- *Sequencer* - Hook for `sequencer.ready` is becoming deprecated in favor for `sequencerReady`\n- *Sequencer* - Vastly improved the speed of the Database Viewer (thanks to Naito#1235 on discord!)\n- *Effects* - Added screen space layer for UI effects!\n    - Added `.screenSpace()` which causes the effect to be played on the screen rather than in the game canvas\n    - Added `.screenSpaceAnchor()` which causes the effect to anchor itself to a side on the screen space layer\n    - Added `.screenSpacePosition()`, pretty straightforward what this does, sets the position of the effect in screen space\n    - Added `.screenSpaceScale()` which can help you stretch and fit the effect to the screen, even on different screen sizes\n- *Effects* - Added `.spriteAnchor()` which controls the effect\'s core anchor point within its container (defaults to 0.5 on X and Y)\n- *Effects* - Added support on `.atLocation()` for a secondary options object, which currently accepts:\n    - `cacheLocation: boolean` - causes the given object\'s location to be cached immediately rather than retrieved during the Sequence\'s runtime\n- *Effects* - Added `.snapToGrid()` which snaps the effect to the given location\'s closest grid section\n- *Effects* - Added `.scaleToObject()` which scales the effect to the bounds of the object, with an optional scalar on top of that\n- *Effects* - Added `.zeroSpriteRotation()` which causes an effect\'s sprite to remain un-rotated when its container rotates in animations\n- *Effects* - Tweaked `.size()` to also accept only one of height or width, the other will be automatically resized to keep the effect\'s ratio\n- *Effects* - Fixed `.persist()`ing effects with an end duration that doesn\'t loop would not properly stop at its end duration\n- *Effects* - Improved look of transparent .webm files\n- *Animations* - Renamed `.snapToSquare()` method to `.snapToGrid()` - the old method will be fully removed in 1.2.0\n- *Foundry* - Added libwrapper patch for .webm transparency not playing correctly in Foundry\n- *Sequencer* - Updated some sample macros\n- *Sequencer* - The `SequencerDatabase` accessor has been removed, and is now accessible with `Sequencer.Database`\n- *Sequencer* - The `SequencerDatabaseViewer` accessor has been removed, and is now accessible with `Sequencer.DatabaseViewer`\n- *Sequencer* - The `SequencerPreloader` accessor is deprecated, and is now accessible with `Sequencer.Preloader`\n\n### Version 1.0.3\n- *Sequencer* - Added animated space backgrounds (thanks to Keirsti on the Foundry VTT discord server)\n- *Sequencer* - Fixed Hyperspace macro placing the hyperspace intro and out incorrectly\n\n### Version 1.0.2 Hotfix\n- *Sequencer* - Changed Effect Viewer icon to something less controversial\n\n### Version 1.0.1\n- *Sequencer* - Renamed `.sequence()` method on Sequences to `.addSequence()` due to internal code conflicts\n- *Effects* - Added `.filter()` - was technically added in 1.0.0, but was left undocumented\n- *Effects* - Fixed `.size()` being scaled to account for grid size differences - it should now set the exact width/height in pixels\n\n### Version 1.0.0\n- *Sequencer* - Added recent Sequencer tools to the menu in the top left - you can disable these in the module settings\n- *Sequencer* - Added `Sequencer.EffectManager` to manage persistent effects - [read more here](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Effect-Manager)\n- *Sequencer* - Added the ability for you to implement your own Sequencer functions - [read more here](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Section-Manager)\n- *Sequencer* - `SequencerDatabase` is deprecated, and is now accessible with `Sequencer.Database` - 1.1.0 will remove the old path entirely\n- *Sequencer* - `SequencerDatabaseViewer` is deprecated, and is now accessible with `Sequencer.DatabaseViewer` - 1.1.0 will remove the old path entirely\n- *Sequencer* - `SequencerPreloader` is deprecated, and is now accessible with `Sequencer.Preloader` - 1.1.0 will remove the old path entirely\n- *Sequencer* - Fixed Documents sometimes not properly resolving to their PlaceableObject\n- *Sequencer* - Fixed settings not being client side - whoops\n- *Effects* - Added `.attachTo()` which causes the effect to be attached to a given object\n- *Effects* - Added `.persist()` which causes the effect to become permanent on the canvas until removed\n- *Effects* - Added `.extraEndDuration()` which allows `.persist()`-ed effects to stick around for a bit longer instead of end immediately\n- *Effects* - Tweaked `.missed()` to hit an area only facing the origin of the effect, if it had an origin and target\n- *Effects & Sounds* - Added support for wildcard paths, like `modules/jb2a_patreon/Library/1st_Level/Bardic_Inspiration/BardicInspiration_01_*_400x400.webm`\n\n### Version 0.6.12\n- *Sequencer* - Fixed an issue where the preloader would sometimes fail to preload\n- *Effects* - Fixed effects not playing on hex grids\n\n### Version 0.6.11 Hotfix\n- *Effects* - Fixed range-finding effects sometimes not picking the right distance\n\n### Version 0.6.10\n- *Sequencer* - Improved the search speed of the Database Viewer\n- *Sequencer* - Fixed previewing static images through the Database Viewer\n- *Sequencer* - Fixed bugs that caused the Database to sometimes fail registering new files\n- *Effects* - Fixed issue where `.delay()` would incorrectly contribute towards the effect\'s `.waitUntilFinished()` duration\n\n### Version 0.6.9 Hotfix\n- *Sequencer* - Fixed the database sometimes failing to get the correct file\n\n### Version 0.6.8 Hotfix\n- *Sequencer* - Fixed database not correctly finding range-based effects\n\n### Version 0.6.7\n- *Effects & Sounds* - Fixed `.locally()` and `.forUsers()` sometimes erroneously remembering users between different effects & sounds\n- *Effects* - Fixed `.scaleIn()` would not take a custom `.size()` into account\n- *Effects* - Fixed static images sometimes not playing due to duration being set to 0ms\n\n### Version 0.6.6\n- *Sequencer* - Added support for preloading files based on database paths\n- *Effects & Sounds* - Added `.locally()` and `.forUsers()`, which allow you to control which users will have the effect and sounds played for them\n- *Effects* - Improved positional handling of Tiles and TileDocuments\n\n### Version 0.6.5\n- *Sequencer* - Updated Sequencer Database Viewer layout to be more user friendly\n- *Effects* - Fixed bug with templates and raw positions not being respected\n\n### Version 0.6.4\n- *Sequencer* - Added Sequencer Database Viewer to the module settings, it allows you to preview effects and copy any files registered with Sequencer by other modules\n- *Sequencer* - Added client-side settings for users to be able to turn off effects and sounds being played locally\n- *Effects & Sounds* - Fixed effects and sounds playing on scenes they did not originate from\n- *Effects* - Added `.size()`, which sets the width and height of the effect in pixels\n- *Effects* - Added `rotate` option to `.moveTowards()`, which defaults to true. If set to false, the effect will not rotate towards the end location.\n- *Effects* - Fixed duration of effects using `.moveTowards()` not being calculated correctly\n- *Effects* - Fixed static image effects\' durations also not being calculated correctly\n\n### Version 0.6.3 Hotfix\n- *Effects* - Fixed effects failing to play static images\n\n### Version 0.6.2\n- *Sequencer* - Further small fixes to how the database registers files\n\n### Version 0.6.1\n- *Sequencer* - Removed the need for `.playIf()` to have to be given a function or a boolean\n- *Sequencer* - Fixed issues with the database when files were listed in arrays\n\n### Version 0.6.0\n**Breaking:**\n- *Effects* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.JB2A()` has been altered to set the gridsize to 200, as it was previously set to 100 - this will halve the size all JB2A on-the-spot effects, sorry! <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n**Additions:**\n- *Sequencer* - Added `SequencerPreloader` - you can now preload images, effects, and sounds for your players, read more on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Preloader)\n- *Sequencer* - Added support for templates and time ranges in database structure, more info on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/How-to:-Sequencer-Database)\n- *Effects* - Added support for static images such as webp, pngs, jpgs, etc\n- *Effects & Sounds* - Added `.startTime()`, `.startTimePerc()`, `.endTime()`, `.endTimePerc()`, and `.timeRange()`, more info on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#start-time)\n- *Sounds* - Added `.addOverride()`, `.baseFolder()`, and `.setMustache()` support to sounds\n\n**Updates & Fixes:**\n- *Sequencer* - `.play()` now reliably resolves its promise at the end of the entire sequence\n- *Effects* - *Vastly* improved effect caching and loading speed of effects and sounds\n- *Effects* - Improved object position handling slightly when providing non-foundry class objects to `.atLocation()` and alike\n- *Effects* - Generally improved compatibility with `TokenDocument` and Foundry D&D 5E documents when getting their positions\n\n### Version 0.5.9\n- *Effects* - Added `.addPostOverride()` as an alternative to `.addOverride()`, which executes at the end of the effect data sanitation\n- *Effects* - Fixed `.gridSize()`, `.startPoint()`, and `.endPoint()` not being respected and being overridden by internal logic\n\n### Version 0.5.8 Hotfix\n- *Macros* - Fixed macros throwing error when playing sequence\n\n### Version 0.5.7\n- *Effects* - Fixed templates sometimes not being found\n- *Effects* - Re-added backwards compatibility with old macros that still use `data.distance` in overrides\n\n### Version 0.5.6\n- *Sequencer* - Added alpha version of the Sequencer Database Viewer\n- *Effects* - Added `.randomOffset()` which can add a random offset similar to `.missed()`, but *within* the bounds of the target token / tile / other. Check out the docs!\n- *Effects* - Fixed `.waitUntilFinished()` not being respected\n- *Effects* - Fixed `.offset()` throwing an error about a missing function\n- *Effects* - Fixed `.repeats()` throwing an error, because the entire function went missing in the last update >.>\n\n### Version 0.5.5 Hotfix\n- *Effects* - Fixed effects sometimes not playing\n\n### Version 0.5.4 Hotfix\n- *Effects* - Fixed melee attacks not picking the right JB2A template\n\n### Version 0.5.3\n- *Sequencer* - Added sound to the Hyperspeed Sample thanks to the wonderful AurelTristen over at [HellScape Tabletop Assets](https://www.patreon.com/HellScapeAssets) (even though they\'re not specifically focused on sound effects)\n- *Effects* - Fixed major issue with JB2A templates, causing effects to pick the wrong ranged attacks & other shenanigans\n- *Effects* - Fixed effect scale inconsistencies across scenes with different grid sizes\n\n### Version 0.5.2\n- *Sequencer* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> Removed support for Foundry Version 0.7.x <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Refactored animations into a dedicated animation engine\n- *Effects* - Added support for static image effects (.jpeg, .png, etc)\n- *Effects* - Fixed grid size sometimes not being taken into account when playing effects with `.reachTowards()`\n- *Sounds* - Vastly improved and fixed sound implementation, big thanks to ghost#2000!\n- *Sounds* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> Removed support for `.fadeIn()` and `.fadeOut()` in Sounds <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n### Version 0.5.1\n- *Sequencer* - Added two sample scenes with macros and accompanying art:\n    - An animated Oujia board made by md-mention2reply\n    - A Star Wars inspired hyperspeed scene-switching scene, effects, and macro\n- *Sequencer* - Removed Token Ease as dependency until we can solve its conflicts with other modules\n- *Effects* - Fixed effects not auto-centering on tokens\n- *Effects* - Fixed effects not finding the proper location when a previous effect\'s `.name()` was given\n- *Animations* - Fixed `.rotate()`, `.opacity()`, and `.volume()`, now they work even without having to use their respective in/out functions\n\n### Version 0.5.0\n- *Sequencer* - Module now depends on [Token Ease](https://github.com/fantasycalendar/FoundryVTT-TokenEase)\n- *Sequencer* - Added the Sequencer Database to help content creators! Read more on the [database documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Database) how to use it!\n- *Effects & Sounds* - Added support for database collections to the `.file()` method - more info can be found in the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#file)\n- *Animations, Effects & Sounds* - Added the following functions:\n    - `.audioVolume()`\n    - `.fadeInAudio()`\n    - `.fadeOutAudio()`\n- *Effects* - Added support for delays on these methods (e.g. a delay of -500 means it will finish 500ms before the end of the duration):\n    - `.rotateOut()`\n    - `.fadeOut()`\n    - `.scaleOut()`\n    - `.fadeOutAudio()`\n- *Animations* - Fixed `.rotateTowards()` to properly rotate towards the target without having to add an offset to properly line them up\n- *Effects* - Made effects more intelligent when determining locations when given partial object data with `id` collections\n- *Effects* - Fixed issues surrounding delays and fades\n- *Sounds* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.fadeIn()` and `.fadeOut()` will become deprecated in a future version, please switch to `.fadeInAudio()` and `.fadeOutAudio()` <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n### Version 0.4.6 Hotfix\n- *Effects* - Fixed effects not playing on tokens on 0.7.10 and below\n\n### Version 0.4.5\n- *Effects* - Added `.offset()` so that you can offset the effect - an optional parameter allows you to offset in local or canvas space\n- *Animations* - Added `.snapToSquare()`, which causes the given object to be snapped to the square it is moving or teleported towards\n- *Animations* - Fixed `.rotateIn()` and `.rotateOut()` not properly calculating rotation\n- *Animations* - Adjusted `.rotateTowards()` to instead consider the target position as the rotation origin, rather than the object\'s current position\n\n### Version 0.4.4\n- *Animations* - Added `.animation()` section - animate tokens and tiles! Check out the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Animations) how to use it!\n- *Effects* - Added official support for tiles in `.atLocation()`, `.moveTowards()`, etc\n- *Effects* - Tweaked how effects get locations when dealing with raw template data\n- *Sequencer* - Added `.sequence()` so you can combine multiple sequences into one\n- *Sequencer* - Updated all sample macros to 0.8.x conventions\n\n### Version 0.4.3 Minor Fixes\n- *Effects* - Removed error catch in `.file()` when providing it with something else than string or array\n- *Effects* - Fixed `.belowTokens()` and `.belowTiles()` throwing errors if no boolean was provided\n\n### Version 0.4.2 Hotfix\n- *Effects* - Added `.rotate()` which adds an offset to the effect\'s rotation\n- *Effects* - Fixed `.moveTowards()` not respecting given easing\n\n### Version 0.4.1\n- *Sequencer* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> **Breaking Changes**: Removed deprecated `.then()` method <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Tweaked `.play()` to now return a promise\n- *Sequencer* - Reworked module class structure\n- *Sequencer* - Added debug setting\n\n### Version 0.4.0\n- *Sequencer* - Renamed `.then()` to `.thenDo()` due to JavaScript reasons — <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.then()` will be removed in 0.4.1 <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Removed the requirement to pass `true` as a second argument to `.then()` (now `.thenDo()`) if the function was async, it will now wait for it to finish if it is an `async function`\n- *Effects* - Added `.mirrorX()` and `.mirrorY()` to mirror the effect on that axis\n- *Effects* - Improved `.JB2A()` to better handle melee weapon attacks\n- *Effects* - Tweaked `.belowTiles()` and `.belowTokens()` to accept an optional boolean parameter whether the effect should play behind the respective element\n- *Effects* - Tweaked effects to assume that .webms have a base 100px internal grid for size consistency\n\n### Version 0.3.13 Hotfix\n- *Effects* - Fixed ANOTHER bug with `.belowTiles()` sometimes not playing below tiles\n\n### Version 0.3.12\n- *Effects* - Added `.opacity()` which controls the alpha of the effect being played\n- *Effects* - Fixed bug with `.belowTiles()` sometimes not playing below tiles\n\n### Version 0.3.11\n- *Effects* - Added `.belowTiles()` to play effects below tiles\n- *Effects* - Implemented better order handling - the effects created first will always be on top, each subsequent effect will be played below the previous\n- *Effects* - Added `.zIndex()` for you to have direct control over the order of effects\n- *Effects & Sounds* - Added `.duration()` which can override the duration of an effect or sound\n- *Effects & Sounds* - Tweaked `.waitUntilFinished()` to accept a single number parameter as a delay or to end the effect or sound earlier - read more in the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki#wait-until-finished)\n- *Sounds* - Added support for `.fadeIn()` and `.fadeOut()` - easing sadly doesn\'t work for sounds yet\n\n### Version 0.3.10\n- *Sequencer* - Added macro pack containing examples of Sequencer usages\n- *Effects* - Added the following animated functions:\n    - `.scaleIn()`\n    - `.scaleOut()`\n    - `.rotateIn()`\n    - `.rotateOut()`\n    - All of these can utilize any of the easings listed here: https://easings.net/\n    - Read the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#scale-in) how to use these\n- *Effects* - Added better error reporting when something goes wrong in the sequence\n- *Effects* - Fixed bug with scale sometimes overriding `.reachTowards()`\n\n### Version 0.3.9\n- *Effects* - Added `.belowTokens()` so you can now play effects, well, below tokens\n- *Effects* - Fixed effects not replicating properly (AGAIN)\n- *Effects* - Fixed effects not being able to use `.name()`d effects if they didn\'t miss - now any effect can be named and be used in future effects\n\n### Version 0.3.8 Hotfix\n- *Effects* - Fixed effects that were supposed to be once-off instead looping\n\n### Version 0.3.7\n- *Effects* - Added `.moveTowards()` and `.moveSpeed()` for missile-like behavior\n- *Effects* - Tweaked the way the effects layer is applied to the canvas\' layers\n- *Effects* - Fixed major issue with the way effects that were using `.missed()` and `.name()` were cached\n- *Sequencer* - Removed stray debug code\n\n### Version 0.3.6\n- *Effects* - Added `.fadeIn()` and `.fadeOut()` - you can now make your effects look slightly nicer!\n- *Effects* - Added support for cone and line templates with `.reachTowards()` and `.rotateTowards()` - it now reaches towards the end point of the template\n- *Effects* - Added `.name()` to effects - this will cause the effect\'s position to be stored and can then be used with `.atLocation()`, `.reachTowards()`, and `.rotateTowards()` to refer to previous effects\' locations\n    - Example: naming an impact effect with `.name("hit_location")` and making it miss with `.missed()`, and then have a subsequent effect use `.rotateTowards("hit_location")` to rotate towards the previous effect\'s calculated location\n- *Effects* - Fixed `.scale()` bug that caused it to not properly set the scale and then cause an error upon calling `.play()`\n- *Effects* - Removed `.moves()` for future implementation\n- *Sequencer* - Tweaked `.async()` and `.waitUntilFinished()` handling\n    - They now act the same on effect and sounds that only play once, but if it `.repeats()`, `.async()` causes the effect or sound to wait between each repetition, `.waitUntilFinished()` causes the sequencer to wait until the effect or sound has finished executing all of its repetitions, which may or may not wait for each effect or sound to play with `.async()`\n- *Sequencer* - Calling `.play()` now returns the sequence\n- *Sequencer* - Removed `FXMaster` dependency and implemented a custom canvas layer and effects class\n\n### Version 0.3.5 Hotfix\n- *Sequencer* - Fixed `.wait()` breaking due to the `.async()` and `.waitUntilFinished()` swap\n\n### Version 0.3.4 Hotfix\n- *Effects* - Fixed issue that caused the wrong scale to be applied when using `.reachTowards()`\n\n### Version 0.3.3\n- *Effects* - Added `.playIf()` ([docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki#play-if)); this allows you to completely ignore playing an effect or sound, depending on a boolean or a function\n- *Sounds* - Added support for `.async()` and `.waitUntilFinished()` for sounds - requires both to be `true` due to code weirdness, I\'ll be refactoring this in the future\n- *Effects* - Refactored `.scale()` when it was provided with a minimum and maximum value, it now randomizes the scale of the effect when executed instead of when the method was called\n- *Effects & Sounds* - Refactored `.file()` for both effects and sounds so that providing an array of files no longer immediately picks one from the array, but randomly picks a file each time the section is executed\n- *Effects & Sounds* - Refactored how `.delay()` interacted with `.repeats()`, which should result in more consistent behavior\n- *Sequencer* - Swapped the functionality of `.async()` and `.waitUntilFinished()`, and clarified in the docs\n- *Sequencer* - Added support for random range within a `.wait()` block (like, `.wait(500, 1000)` etc)\n\n### Version 0.3.2 - 0.8.x ready!\n* *Effects* - Added `.playbackRate()` to effects, you can now speed up the play rate of your effects\n* *Sequencer* - Tweaked internal handling of `.async()` together with `.waitUntilFinished()` improved\n* *Sequencer* - Tweaked to use `ready` instead of `init` to load module\n\n### Version 0.3.1\n- *Effects* - Refactored `.randomizeMirror()` into `.randomizeMirrorX()` and `.randomizeMirrorY()`\n- *Effects* - Refactored scaling algorithm for `.reachTowards()`\n- *Sequencer* - Added support for random `.wait()` interval\n\n### Version 0.3.0\n- *Effects* - Refactored `.aimTowards()` into `.rotateTowards()` and `.reachTowards()`\n- *Effects* - Refactored how `.missed()` chooses the location to hit and now takes token size into account\n- *Effects* - Added `.JB2A()` to automatically set the effect to handle their sprites in the best way possible\n- *Effects* - Added `.randomizeMirror()` to randomly mirror sprites on the Y axis\n- *Effects* - Added Mustache support in file names\n\n### Version 0.2.0\n- *Sequencer* - Added support for executing macros\n- *Sequencer* - Added support for playing sounds\n- *Sequencer* - Wrapped classes in proxies to simplify fluid interface (gets rid of `.done()` on effects and sounds)\n\n### Version 0.1.0\n- First implementation\n';
+const changelogText = '## Changelog\n\n# Version 4.3.0\n- *Sequencer* - Fixed finished sequences never being cleared out when the Sequencer Manager was never opened\n- *Effects* - Effects placed on or aimed at a placeable (`.atLocation()`, `.attachTo()`, `.stretchTo()`, `.rotateTowards()`) now follow its visible position when it is moving via a `.motion()`. Pass `ignoreMotion: true` to use the document position instead, for example to keep a shadow on the ground beneath a flying token\n- *Effects* - Fixed `.copySprite()` leaking video memory on tokens with a token ring enabled\n- *Effects* - Fixed `.mask()` no longer applying to a token or tile after its image was changed\n- *Effects* - Fixed `.loopProperty()` ignoring the `absolute` option, which made looping `alpha` or `effectAlpha` between specific values impossible\n- *Effects* - Fixed persistent effects from other scenes showing up in the Sequencer Manager\n- *Effects* - Fixed persistent effects using `persistTokenPrototype` with `.mask()` on a token not appearing on other scenes\n- *Effects* - Fixed `.mask()` on a token or tile not applying to persistent effects after reloading Foundry\n- *Sounds* - Sounds placed on or aimed at a placeable (`.atLocation()`, `.attachTo()`, `.toLocation()`) now follow its visible position when it is moving via a `.motion()`, with the same `ignoreMotion: true` opt-out\n- *Sounds* - Fixed persistent sounds from other scenes being loaded when switching scenes\n- *Animations* - Fixed `.animation()` getting stuck waiting forever on a token that never finished drawing\n- *Motions* - Added `.motion()`! A new section that visually animates a Token, Tile, or Drawing\'s sprite without touching the underlying document, so position, rotation, scale, alpha, and tint can be animated without the placeable\'s actual coordinates ever changing. See the [documentation](https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/motion) for all the methods available\n- *Motions* - Added `.moveTo()` for moving the sprite to a destination. When the destination is a placeable its visible position is used, so moving toward a token flying via a `.motion()` lands where it appears\n- *Motions* - Added `.noise()` for random shake / jitter onto a motion additively\n- *Motions* - Added `.oscillate()` for layering a periodic wave onto a motion additively\n- *Motions* - Added `.tintTo()` for tinting the sprite to a different color temporarily\n- *Motions* - Added `.scaleTo()` for scaling the sprite relative to its normal size, uniformly or per axis\n- *Motions* - Added `.rotateTo()` for rotating the sprite to an angle\n- *Motions* - Added `.fadeTo()` for fading the sprite to an opacity\n- *Motions* - Added `.moveBy()` for offsetting the sprite by a fixed amount, or toward or away from another object for knockback and grapple effects\n- *Motions* - Added `.rotateBy()` for rotating the sprite by an amount, like a full spin that ends where it started\n- *Motions* - Added `.scaleBy()` for growing or shrinking the sprite\'s scale by an amount, where `.scaleTo()` scales it to a multiple of its normal size\n- *Motions* - Added `.fadeBy()` for shifting the sprite\'s opacity up or down by an amount\n- *Motions* - Added `.persist()`, which holds the displaced position indefinitely until `Sequencer.MotionManager.endMotions()` plays the return animation\n- *Motions* - Added `.persistUntilUpdate()`, which holds the motion until the placeable\'s document is updated and then ends the motion without its return animation. Useful for adding motion to a token before updating its position with no visible snap!\n- *Motions* - Added `.zIndex()` for drawing the sprite in front of its same-elevation neighbors while the motion runs, so a token a motion lifts up is drawn on top instead of ordering by its normal position\n- *Motions* - Added `Sequencer.MotionManager` for ending or inspecting motions\' actual world position\n- *Crosshairs* - `Sequencer.Crosshair.collect()` now collects placeables at their visible position, so a crosshair over a token flying via a `.motion()` catches what you see under it. Pass `{ ignoreMotion: true }` to collect at the document position instead\n- *Crosshairs* - `Sequencer.Crosshair.collect()` now takes its arguments as a single options object: `collect(crosshair, { types, filterMethod, ignoreMotion })`. The old positional form still works but is deprecated and will be removed in a future version\n\n# Version 4.2.3\n- *Sequencer* - Adjusted module typing (thank you MrVauxs on github!)\n- *Effects* - Fixed position calculation on effects and sounds with tiles on v14 (thank you aljames-arctic on github!)\n- *Effects* - Fixed custom PF2e template shapes not working with `.scaleToObject()` (thank you MrVauxs on github!)\n- *Effects* - Fixed `.loopOptions()` with `loops` set not limiting the number of loops when combined with a `.duration()` longer than the effect file\'s own duration\n\n# Version 4.2.2\n- *Effects* - Fixed `.copySprite()` not copying the sprites of tokens with scale on them\n- *Effects* - Fixed `.mask()` not working on Tokens or Tiles\n\n# Version 4.2.1\n- *Effects* - Fixed effects not appearing on scenes that only have the default scene level on Foundry v14\n\n# Version 4.2.0\n- *Sequencer* - Fixed the Sequencer Manager not scrolling when the list of running effects and sounds was taller than the window\n- *Effects* - Greatly improved lookup speed of effects that needed to be deleted across scenes\n- *Effects* - Added `.onLevels()` to limit an effect to specific scene levels on Foundry v14\n- *Effects* - Added support for `.elevation([bottom, top])` to give an effect a vertical elevation range that stays visible on every scene level it reaches on Foundry v14\n- *Effects* - Added a `topInclusive` option to `.elevation([bottom, top])` that mirrors the same property on Foundry Regions, including the top boundary in the range so the effect counts as part of the level above\n- *Effects* - Fixed `.zIndex()` not working with `.screenSpace()` effects\n- *Effects* - Fixed effects showing across every scene level on Foundry v14\n- *Effects* - Fixed `.copySprite()` no longer animating when used on animated webm tokens, and ignoring the token\'s Scale setting and copying at the grid footprint size instead of the visible size\n- *Effects* - Fixed `.filter("ColorMatrix", ...)` breaking when any of `hue`, `brightness`, `contrast`, or `saturate` was given `null` or `undefined`\n- *Effects* - Fixed attached persistent effects not coming along when copy/pasting a token, drawing, tile, template, or region\n- *Effects* - Tweaked `.blendMode()` to create a warning when using `"overlay"`, `"soft-light"`, `"hard-light"`, `"color-dodge"`, `"color-burn"`, `"darken"`, `"lighten"`, `"difference"`, `"exclusion"`, `"hue"`, `"saturation"`, `"color"`, or `"luminosity"`; as these modes are not available in Foundry\'s renderer\n- *Sounds* - Added `.elevation()` to override or offset a positional sound\'s Z, used by the level-distance attenuation\n- *Sounds* - Added `.onLevels()` to limit a sound to specific scene levels on Foundry v14\n- *Sounds* - Fixed sounds played at a position not attenuating across scene levels on Foundry v14\n- *Sounds* - Fixed attached persistent sounds not coming along when copy/pasting a token, drawing, tile, template, or region\n\n# Version 4.1.0\n- *Sequencer* - Added Czech localization, and updated Polish localization (thank you, Lethrendis and Lioheart on github!)\n- *Effects* - Added `.blendMode()` to effect sections, accepting either a string name (e.g. `"multiply"`, `"screen"`, `"soft-light"`) or the `PIXI.BLEND_MODES` const\n- *Effects* - Added `.constrainedByWalls()` for clipping effects to wall-bounded line of sight, independent of the Walled Templates module\n- *Effects* - Added `Sequencer.Helpers.computeWallPolygon()` and extended `.mask()` to accept raw `PIXI.Polygon`, `PIXI.Circle`, or `PIXI.Rectangle` shapes\n- *Effects* - Fixed effects attached to or targeting a Region rendering below tiles that should sit beneath them\n- *Effects* - Fixed `.mask()` rejecting Regions even though Regions were already supported by the effect mask renderer\n- *Effects* - Fixed .atLocation(tile) placing effects at the tile\'s top-left instead of centering them on the tile (thanks aljames-arctic on GitHub)\n\n# Version 4.0.2\n- *Sequencer* - Fixed the Effect Player\'s Alt hotkey leaving attach mode and stretch-to-attach stuck on after release\n- *Sequencer* - Fixed `TypeError: Failed to fetch` (CORS) when previewing a remote asset (e.g. S3) in the Sequencer Database before playing it on the canvas\n- *Sequencer* - Fixed `Sequencer.Presets.get()` freezing Foundry when given a dotted preset name whose fallbacks were not registered\n- *Sequencer* - Fixed `.thenDo()` silently accepting non-function input and failing later mid-sequence with an unhelpful error\n- *Sequencer* - Fixed `Sequencer.Database.registerEntries` with `override: true` not unmarking a module\'s previous private state\n- *Sequencer* - Fixed declining the overwrite prompt while saving an Effect Player preset throwing a `ReferenceError`\n- *Sequencer* - Fixed the Sequencer Database spritesheet preview leaking object URLs and failing to release frames when switching entries\n- *Sequencer* - Fixed deprecation warnings by using `foundry.applications.apps.FilePicker`, `foundry.applications.api.DialogV2`, `foundry.canvas.containers.PreciseText`, `foundry.canvas.geometry.Ray`, and `ui.notifications` progress bars instead of their deprecated globals\n- *Sequencer* - Fixed `.forUsers()` throwing when given `User` objects instead of user IDs, even though both are documented to work\n- *Effects* - Fixed forced-index database keys ending in two or more digits (e.g. `effect.12`) playing the wrong frame\n- *Effects* - Fixed `.zIndex()` having no effect on `.screenSpaceAboveUI()` effects\n- *Effects* - Fixed sequences erroring out for users that did not have permission to play effects, or were excluded by `.forUsers()`\n- *Effects* - Fixed sequences getting stuck waiting forever when an effect failed to load or was ended before it had finished setting up\n- *Effects* - Fixed `.moveTowards()` with `cacheLocation: true` throwing instead of caching the target\'s position\n- *Effects* - Fixed clicking overlapping effects in the Sequencer Manager not consistently selecting the visually top-most one\n- *Effects* - Fixed effect assets being loaded twice and leaking the duplicate when the same file was spawned in rapid succession\n- *Effects* - Fixed memory leak in spritesheet generation\n- *Effects* - Fixed effect file cache where the most recently used files were evicted first instead of the least recently used\n- *Sounds* - Fixed `.forUsers()` being ignored, causing sounds to play for every connected user instead of only the listed users\n- *Sounds* - Fixed persistent sound data being saved into the wrong storage on world load, causing sounds to not migrate correctly between Sequencer versions\n- *Sounds* - Fixed the `endedSequencerSound` hook never firing for persistent sounds when they end\n- *Animations* - Fixed `.repeats()` on animation sections only running once and `_abort()` not interrupting a mid-flight animation\n- *Crosshairs* - Fixed `.borderColor()` always throwing when called without an `alpha` option\n- *Crosshairs* - Fixed `.repeats()` on crosshair sections only running once and `_abort()` not interrupting a pending placement\n- *Crosshairs* - Fixed the crosshair clobbering other modules\' canvas wheel handlers on activation and teardown\n- *Crosshairs* - Fixed cancelling a crosshair with `.persist()` still creating a template on the scene at the cursor position\n- *Canvas Pan* - Fixed `.canvasPan()` ignoring its `duration` and `speed` arguments when called positionally\n- *Canvas Pan* - Fixed `.canvasPan().speed()` being ignored by the pan animation and mistiming any `.lockView()` or `.shake()` set on the same section\n\n# Version 4.0.1\n- *Sequencer* - Reverted `Sequencer.Database.entryExists` to accept partial segment matches (e.g. `"attack"` matching `"attack1"`), which was unintentionally broken in 4.0.0. A console warning is now logged when a partial segment match occurs; this behavior will be tightened in a future version\n- *Sequencer* - Added Portuguese localization (Thank you Kharmans on GitHub!)\n- *Effects* - Fixed `.mask()` not working on Foundry v13 due to the mask filter\'s fragment shader not being passed to the PIXI filter constructor\n- *Effects* - Fixed non-persistent effects not disappearing from the Sequencer Manager after finishing playback\n\n# Version 4.0.0\n- *Sequencer* - Updated to support FoundryVTT v14\n- *Sequencer* - Removed support for FoundryVTT v12\n- *Sequencer* - Removed the socketlib dependency; Sequencer now manages its own data internally\n- *Sequencer* - Introduced a new internal UI foundation with proper dark mode support\n- *Sequencer* - Fixed `preloadForClients` blocking indefinitely when a client is tabbed away or disconnects mid-preload\n- *Effects* - Reworked internal effect storage to use a centralized hidden journal, reducing token and actor update overhead and improving performance in effect-heavy games\n- *Effects* - Removed deprecated methods, warnings are now errors\n- *Effects* - Due to the changes to the storage of effect data, setting `local: true` on the Sequence\'s `play()` method will no longer make the effect entirely local, and still store it in the DB without anyone else seeing it\n- *Effects* - Effects now visually "punch through" region highlights (matches how Foundry\'s own tokens behave with always displayed regions)\n- *Effects* - `.sortLayer()`, `.zIndex()`, `.belowTokens()`, and `.belowTiles()` now work as documented on Foundry v13 & v14\n- *Effects* - `.aboveLighting()` now actually anchors the effect above all lighting elements within the interface layer, but not its interface elements\n- *Effects* - Fixed `.copySprite()` only capturing the subject texture on dynamic-ring tokens; the ring is now included via render-to-texture\n- *Sounds* - Added `.persist()`, which causes the sound to persist on the scene, very cool!\n- *Sounds* - Added `.attachTo()`, which attaches the sound to the target (only supports `bindVisibility` and `bindElevation` at this moment)\n- *Sounds* - Added `.panSound()` which causes the sound to pan left and right when the token you have selected moves to the right or left of the sound\n  - You can control the distance from which it starts panning with `innerEaseDistance`, which is how many grid units away from the source that the ease starts. Use `outerEaseDistance` to control where the sound will be fully panning - if `innerEaseDirstance` is set to 10, and `outerEaseDistance` is set to 30, within 10 grid units the sound will not be panning, between 10 and 30 it will slowly blend to a panning sound, and beyond 30 it will be fully panning\n- *Sounds* - Added `.extraEndDuration()`, which adds additional ending duration to persisted sounds\n- *Sounds* - Added `.loopOptions()`, which controls the looping options of the sounds\n- *Sounds* - Added `.toLocation()`, which will evaluate the target location, but still play at the `.atLocation()` position - this is useful when the sound has multiple files for different ranges\n- *Sounds* - Added `.moveTowards()`, which will cause the sound to move towards the target location - best **not** used with `.toLocation()`\n- *Sounds* - Added `.globalSound()`, which prevents any `.atLocation()` sound from only playing on the canvas, and instead always plays globally.\n- *Sounds* - Added support for the database range-finding implementation typically found in effects; sounds can be defined with 5ft, 15ft, 30ft, 60ft, and 90ft files, and using the above methods will select the correct sound file to play\n- *Animations* - Fixed chained light animations reading the origin position before the previous animation\'s document update had committed, causing the second animation to start from the wrong location\n\nSequencer now has a Patreon if you wish to support its development! Join us now at:\nhttps://www.patreon.com/cw/fantasycomputerworks\n\n# Version 3.6.11\n- *Sequencer* - Fixed `remote` on `.play()` not forcing local on the executing user\'s machine\n- *Sequencer* - Added a one-time dialog promoting our patreon\n- *Effects* - Fixed `.copySprite()` using the wrong texture with `.file()` being set\n\n# Version 3.6.10\n- *Effects* - Fixed `.copySprite()` not copying dynamic token rings (thank you ChasarooniZ on github!)\n- *Effects* - Fixed `.rotateTowards()` with `attach: true` not working properly (thank you RobinCodesStuff on github!)\n- *Effects* - Upgraded `.from()` into a loud deprecation - please use `.copySprite()` instead \n- *Effects* - Upgraded `.attachTo()` with `followRotation` into a loud deprecation - please use `bindRotation` instead \n- *Effects* - Upgraded `.noLoop()` into a loud deprecation - please use `.loopOptions({ loops: 1 })` instead\n- *Scrolling Text* - Fixed inputting `"CENTER"` to `.anchor()` not working\n- *Effects* - Fixed `.screenSpace()` on isometric scenes \n\n# Version 3.6.9\n- *Animations* - Fixed animations not working at all\n\n# Version 3.6.8\n- *Crosshairs* - Fix right click drag, when mouse up happens after holding cursor still (Thanks dmrickey on Github!)\n- *Crosshairs* - Fixed some issues with limit max range on gridless scenes\n- *Sequencer* - Updated all Sequencer types (Thanks LukeAbby on Github!)\n- *Sequencer* - Made crosshair data types optional (Thanks MrVauxs on Github!)\n- *Animations* - Removed token support for `ease` from the following methods due to Foundry removing support for custom easing of token movement:\n  - `.moveTowards()`\n  - `.rotateTowards()`\n  - `.rotateIn()`\n  - `.rotateOut()`\n  - `.fadeIn()`\n  - `.fadeOut()`\n\n# Version 3.6.7\n- *Effects* - Fixed persistent effects not actually being persistent\n- *Effects* - Fixed `.shape()`\'s `fillColor` not liking `#000000` and overriding it to white\n\n# Version 3.6.2\n- *Crosshairs* - Added `.texture()` (Thank you david aka claudekennilol on Discord!)\n- *Crosshairs* - Added `alpha` as an option to `.border()` and `.fillColor()` (Thank you david aka claudekennilol on Discord!)\n- *Sounds* - Fixed sounds with `.atLocation()` not working together with crosshairs \n\n# Version 3.6.1\n- *Sequencer* - Fixed some lingering issues in Foundry v13\n\n## Version 3.6.0\n- *Sequencer* - Updated Sequencer for Foundry v13 while still remaining compatible with v12\n\n## Version 3.5.4\n- *Effects* - Fixed minor issue with isometric & walled templates plugin implementation\n\n## Version 3.5.3\n- *Sequencer* - Fixed overly aggressive welcome chat message\n- *Sequencer* - Sequencer will now fully prevent from launching if socketlib is not properly set up or installed \n\n## Version 3.5.2\n- *Effects* - Fixed `complete` effect versions not playing correctly without `.persist()`\n- *Effects* - Fixed isometric support with better plugin implementation\n\n## Version 3.5.1\n- *Effects* - Fixed issue where effects would get "stuck" on scenes after being played through Automated Animations\n- *Effects* - Fixed issue where the effect manager would break if opened with an effect that had pre-defined ranges in its `.file()` method \n- *Effects* - Fixed .webm\'s with sounds would not play its sound if played as an effect \n- *Crosshairs* - Fixed snap position resolution being undefined by default, causing it to not snap if not defined \n- *Crosshairs* - Elaborated on some crosshairs function documentation\n\n## Version 3.5.0\n- *Sequencer* - Updated TJS implementation to latest versions\n- *Sequencer* - Updated Italian and Polish localization (thank you GregoryWarn and Lioheart on Github!)\n- *Effects* - Improved the sprite sheet generator\'s premultiplied alpha handling (Thanks Codas!)\n- *Effects* - Fixed issues with effects trying to play before the canvas had been fully initialized (Thanks Codas!)\n\n## Version 3.4.9\n- *Sequencer* - Added tooltips to Sequencer database viewer buttons\n- *Animations* - Fixed animation sections with tint throwing error due to missing import\n- *Crosshairs* - Fixed resolution 0 resulting in Foundry crashing (due to internal Foundry handling of 0 resolution)\n- *Effects* - Fixed `binary/octet-stream` not being considered a valid content type\n- *Effects* - Fixed screenspace effects scaling based on the grid-size of the current scene (thank you Vauxs!)\n- *Sounds* - Fixed once-off location-based sounds crashing Foundry  (thank you Vauxs!)\n\n# Version 3.4.8\n- *Sequencer* - Added Italian localization (thanks GregoryWarn!)\n- *Sequencer* - Added `override` to `Sequencer.Database.registerEntries` (thanks MrVauxs)\n- *Effects* - Fixed `.tint()` not working in v12 (thanks MrVauxs)\n- *Effects* - Added `.sortLayer()` to typing (thanks MrVauxs)\n- *Sounds* - Fixed sound breaking because of missing offset function implementation (thanks MrVauxs)\n- *Crosshairs* - Added grid-snapping resolution to the snap property (thanks Spappz)\n\n# Version 3.4.7\n- *Effects* - Fixed `.stretchTo(target, { attachTo: true })` with range-finding effects not properly preloading its different files\n- *Effects* - Fixed `.playbackRate()` not working well with `.fadeOut()` and similar `out` animations\n- *Effects* - Fixed `.stretchTo`\'s `tiling` option not working on scenes with non-100px grid sizes (thanks Codas!)\n- *Sequencer* - Updated Polish localization (thanks Lioheart!)\n\n# Version 3.4.6\n- *Effects* - Added `effect` as a valid `.animateProperty()` and `.loopProperty()` target\n- *Effects* - Added `sourceOffset` and `targetOffset` to `.animateProperty()` and `.loopProperty()` property target\n  - This is used as such: `.animateProperty("effect", "targetOffset.x", { from: 0, to: 200, duration: 5000 })`\n- *Effects* - Deprecated `.from()` in favor for `.copySprite()` which is a more descriptive method name\n- *Effects* - Fixed `anchor` not being optional for `.shape()` (Thanks Codas!)\n- *Effects* - Fixed `scale()` for tiling textures using `stretchTo()` overly stretching the effect (Thanks Codas!)\n- *Effects* - Fixed some issues with caching of generated spritesheets (Thanks Codas!)\n- *Effects* - Disabled spriteshet generation for animated tiling textures - too many visual defects at the moment (Thanks Codas!)\n- *Sequencer* - Fixed audio controls in the Sequencer Database viewer (Thanks Vauxs!)\n- *Sequencer* - Added audio filtering in the Sequencer Database viewer (Thanks Vauxs!)\n- *Crosshairs* - Fixed issue with `updateCrosshair` causing label text to break the canvas\n\n# Version 3.4.5\n- *Effects* - Added `anchor` as an optional argument to `.shape()` (see docs)\n- *Effects* - Fixed `.shape()` not working if no `.file()` was used with `.screenSpace()` and `.screenSpaceScale({ fitX: true, fitY: true })`\n- *Effects* - Fixed calculation of dimensions for canvas tiles (thanks Codas!)\n- *Effects* - Fixed spritesheets generated by just-in-time conversion not having the correct framerate (thanks Codas!)\n- *Effects* - Fixed `.stretchTo()` not having the correct scale after using `.scale()`\n- *Crosshairs* - Fixed `Sequencer.Crosshair.collect()` being broken due to missing import \n\n# Version 3.4.4\n- *Canvas Pan* - Added support for named locations with in-sequence crosshairs\n- *Scrolling Text* - Added support for named locations with in-sequence crosshairs\n- *Effects* - Fixed effects that should have been invisible to users being visible when utilizing `.attachTo()` with `bindVisibility` set to `true` (Thanks Codas!)\n- *Effects* - Fixed `.file()` with specific range-based effects not correctly using the default grid template data (Thanks Codas!)\n- *Effects* - Fixed `.aboveLighting()` being above lighting but not over certain elements\n- *Effects* - Fixed some effects sticking around on tokens even after being deleted\n- *Effects* - Added missing `anchor` documentation to the `.text()` method\n\n# Version 3.4.3\n- *Sequencer* - Fixed slight performance issue with the Sequencer layer querying mouse position even when not active (thanks Codas!)\n- *Effects* - Fixed `.shape()` and `.text()` not working on effects without an underlying sprite (thanks Codas!)\n- *Effects* - Fixed `.xray()` not working (thanks Codas!)\n- *Effects* - Fixed `.screenSpace()` not working due to upgrades to `.animateProperty()` messing with sprite width and such\n- *Crosshairs* - Fixed `displayRangePoly` not working due to missing import\n\n# Version 3.4.2\n- *Effects* - Fixed canvas breaking after playing some types of effects\n\n# Version 3.4.1\n- *Effects* - Fixed effects with internal loops not playing & looping correctly (thanks Codas!)\n- *Effects* - Tweaked just-in-time spritesheet generation to not scale resulting spritesheets as much (thanks Codas!) \n\n# Version 3.4.0\n- *Sequencer* - Added support for custom FPS for flipbooks through an `_fps` database tag\n- *Sequencer* - Added support for spritesheet type effects through linking the spritesheet `.json` manifest in the database\n- *Sequencer* - Added a just-in-time compiler to transform webm video-based effects to gpu-optimized spritesheets\n  - This greatly improves performance when many instances of the same persisted effects are playing at once\n  - Persisted effects are automatically transformed to spritesheets in background threads. Once the compiled spritesheets are available, video effects are seamlessly replaced with spritesheets, greatly reducing the overhead for video decoding for those effects. Depending on size of the effect, spritesheet generation is expected to take anywhere from 5 seconds to 90 seconds. The size of generated Spritesheet textures is limited to 8192x8192px to maximize compatibility and limit memory usage\n  - Generated spritesheets are cached client-side in a semi-persistent, file-based browser cache\n  - Spritesheet generation for video files is only supported in trusted contexts (meaning https or hosted and connected locally on the same machine). This is a hard limitation by the browser vendors and not expected to be lifted in the future\n- *Sequencer* - Tweaked `Sequencer.Presets.get()` to support fall-backs to lower-complexity named entries\n  - If you have added a preset named `spell.ranged` and attempt to get a non-existent `spell.ranged.fire`, it will return the `spell.ranged` entry as a fallback\n  - You can enable the previous behavior by passing `true` as a secondary argument, which causes the method to require an exact match\n- *Crosshairs* - Added `displayRangePoly` to `.location()` and the `Sequencer.Crosshair.show()` API\n- *Crosshairs* - Fixed some minor crosshair issues surrounding utilizing them for effects\n- *Crosshairs* - Fixed `Sequencer.Crosshair.collect()` not working correctly with some crosshair shapes\n- *Effects* - Fixed flipbook animations framerate being tied to canvas FPS\n- *Effects* - Fixed offset from `.rotateTowards()` applying to the source location instead of the target\n- *Effects* - Fixed effects with added text and `.rotateTowards()` having their anchor point moved to an unexpected location\n- *Effects* - Fixed persisted `.stretchTo()` effects not correctly looping the effect in certain cases\n- *Effects* - Fixed `.loopOptions()` not working correctly for persisted effects when combined with `.timeRange()`\n- *Effects* - Fixed `.scaleOut()` end value being multiplied by a potentially set `.scaleIn()` value.\n  - `scaleIn(0.25).scaleOut(2)` now scales the effect in from 0.25 to 1. Plays the animation at 1x size and then scales the animation out to 2x default animation size. Previously, the animation would scale out to 0.5x the default effect size.\n- *Effects* - Fixed `attachTo()` not working on in-flight crosshairs\n\nBig thanks to Codas for his incredible work on the just-in-time compiler, general optimizations, and many fixes! Please support him at the following link: <https://ko-fi.com/Codas>\n\n# Version 3.3.8\n- *Effects* - Fixed `screenSpace` being a required property instead of optional for `.animateProperty()` and `.loopProperty()`\n\n# Version 3.3.7\n- *Sequencer* - Fully removed custom PIXI filters in favor of dedicated Sequencer implementation\n- *Crosshairs* - Added `.width()` for ray-type crosshairs\n- *Effects* - Added `screenspace` (boolean) parameter to `.animateProperty()` and `.loopProperty()`\n  - This makes the values used in these methods for position, width, or height to take the screen-size into account, meaning an `.animateProperty()` with the x position going from 0.0 to 1.0 will have the effect move from the left side of the screen to the right\n- *Effects* - Fixed `.screenSpace()` effects not supporting animating their width when `.screenSpaceScale({ fitX: true, fitY: true })` was set\n- *Effects* - Fixed `.screenSpaceAboveUI()` not correctly setting its renderable status when effects were played on its layer  (thank you Codas!)\n- *Effects* - Fixed `.shape()` not being affected by `.fadeIn()`, `.fadeOut()`, or `.opacity()`  (thank you Codas!)\n\n# Version 3.3.6\n- *Sequencer* - Reverted PIXI filters plugin to more compatible version\n- *Sounds* - Fixed `.startTime()` and `.endTime()` not working\n\n# Version 3.3.5\n- *Effects* - Fixed `.screenSpaceAboveUI()` not correctly falling back to the below UI screenspace layer if the above UI layer is disabled\n- *Animations* - Fixed named sequence-crosshairs not working as a target position\n- *Sequencer* - Fixed minor Foundry v12 deprecation warnings\n- *Sequencer* - Updated PIXI filters\n\n# Version 3.3.4\n- *Crosshairs* - Fixed `.crosshair()`\'s `.persist()` option not working with subsequent `.effect()` sections\n- *Crosshairs* - Fixed typos on `.gridHighlight()` (thanks Vauxs!)\n- *Crosshairs* - Fixed crosshair documentation and typing (thanks Vauxs and Spappz on github!)\n- *Crosshairs* - Fixed `.crosshair()`\'s default size being smaller than the grid\n- *Effects* - Removed `.attachTo()` warning when using `.attachTo()` with a named location (specifically `.persist()`ing crosshairs)\n- *Effects* - Fixed `.name()` not passing mirrorX/Y, rotation, and random rotation to the subsequent effects\n- *Sounds* - Added `.audioChannel()` to sounds, which controls which output they are played through (thank you Oxy949 on github!)\n\n# Version 3.3.3\n- *Crosshairs* - Added `Sequencer.Crosshair.CALLBACKS.STOP_COLLIDING` callback\n- *Crosshairs* - Added `updateCrosshair` method to crosshairs\n- *Crosshairs* - Fixed invalid placement positions being cached and then used even if the crosshair was placed somewhere else\n- *Effects* - Fixed `.attachTo()`\'s `align` not playing well with `.stretchTo()`\n- *Effects* - Fixed `.persist(true, { persistTokenPrototype: true })` not storing more than one persistent effect on the token\n\n# Version 3.3.2\n- *Sequencer* - Fixed `.thenDo()` typing (thank you Vauxs!)\n- *Sequencer* - Tweaked `.addNamedLocation()` to better handle nonconforming inputs\n- *Effects* - Fixed `.screenSpaceAboveUI()` not working with recent optimizations (thanks you Codas!)\n- *Effects* - Fixed `.text()` not utilizing the `PreciseText` Foundry class\n\n# Version 3.3.1\n- *Sequencer* - Added `.addNamedLocation()` which allows you to store and cache locations as a string for later use in the sequence\n- *Effects* - Fixed `.tint()` and `.fadeIn()`/`.fadeOut()` not working properly (thank you Codas!)\n- *Effects* - Fixed `.from()` breaking antialiasing on token textures\n- *Animations* - Fixed using named locations and named crosshairs not working in animations\n\n# Version 3.3.0\n- *Crosshairs* - Added crosshairs! It can be used with `Sequencer.Crosshair.show()` (like warpgate) or with `.crosshair()` on a sequence. See the documentation ([here](https://fantasycomputer.works/FoundryVTT-Sequencer/#/crosshair) and [here](https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/crosshair)) for more info.\n- *Sequencer* - Fixed issues with preloading arrays of files\n- *Sequencer* - Added polish localization (thank you Lioheart!)\n- *Effects* - Greatly improved effect efficiency by improving batching capabilities (thank you Codas, you\'re a legend)\n\nUnfortunately, Sequencer is now a V12 only module.\n\n## Version 3.2.17\n- *Sequencer* - Updated types (Thanks Vauxs on github!)\n- *Effects* - Fixed some issues with the vision masking shader relating to the batch batching optimizations (Thanks Codas on github!)\n- *Effects* - Fixed above UI layer not working with recent render batching optimizations (Thanks Codas on github!)\n\n## Version 3.2.16\n- *Effects* - Major improvements to the way that effects are rendered to better support render batching (thank you Codas, you damn legend!)\n- *Effects* - Tweaked flag manager to better handle effects with broken IDs\n- *Animations* - Fixed `.teleportTo()` triggering regions that react upon movement (thanks Michael on github!)\n- *Sounds* - Fixed sounds not playing on the right channel in v12\n- *Sounds* - Fixed sounds not working with `.fadeInAudio()` and `.fadeOutAudio()`\n- *Sounds* - Fixed sounds with `.atLocation()` and `randomOffset` in v12 not synchronizing the exact location between clients \n\n## Version 3.2.15\n- *Effects* - Fixed non-`.xray()` effects showing in the fog of war\n- *Sounds* - Removed stray debugger\n\n## Version 3.2.14 Hotfix\n- *Sounds* - Fixed sounds again (thank you, Vauxs!)\n\n## Version 3.2.13\n- *Sequencer* - Tweaks and fixes to documentation (thank you, Vauxs!)\n- *Effects* - Fixed templates getting deleted shortly after being used for an effect would cause a Foundry crash\n- *Effects* - Fixed effects sticking around after documents that they were attached to had been deleted\n- *Sounds* - Fixed sounds not working properly in certain macros\n\n## Version 3.2.12\n- *Sequencer* - Further updates to typing information (thank you, Vauxs!)\n- *Sequencer* - Tweaked `preload` optional argument on `Sequence#play` to batch preload files (thank you, Codas!)\n- *Sequencer* - Fixed `local` optional argument on `Sequence#play` to actually only play effects and sounds locally\n- *Sequencer* - Tweaked Sequencer Manager to be more robust and less error prone when invalid effects are active\n- *Effects* - Added `absolute` optional argument to `.animateProperty()` and `.loopProperty()`\n- *Effects* - Fixed some effects not playing in the correct location, which fixes effect position issues with the Isometric module\n- *Sounds* - Fixed sounds not playing in v11 (thank you, Vauxs!)\n- *Canvas Pan* - Fixed initiating a shake with a frequency or duration of 0 would cause the canvas to freeze\n\n## Version 3.2.11\n- *Sequencer* - Updated `Sequence#play` to have two additional secondary parameters:\n  - `preload: boolean` - causes any section with `.file()` entries to preload all files that would be played\n  - `local: boolean` - causes sections to be played only locally to the user executing the sequence\n- *Sequencer* - Improved typing information (thank you, Vauxs!)\n- *Effects* - Fixed non-ASCII text breaking some effects played with Automated Animations due to its usage with the Effect Manager\n- *Effects* - Fixed the alpha of tokens and tiles not being respected with `attachTo()`\n- *Effects* - Fixed `.template()` on effects not overwriting database templates\n- *Effects* - Fixed `CanvasEffect#addAnimatedProperties` causing errors when used twice in a row as it would try to incorrectly serialize entire PIXI sprites\n\n## Version 3.2.10\n- *Sequencer* - Fixed `{ name }` filters on `Sequencer.EffectManager` and `Sequencer.SoundManager` methods not working with regex-like strings\n- *Effects* - Tweaked and improved the animation engine to better handle stacked animations on the same property\n- *Effects* - Fixed `.persist()`ing effects with internal loop assets not finishing the ending portion when the effect was ended\n- *Effects* - Fixed one shot effects replaying the first frame before disappearing\n- *Effects* - Fixed `.aboveInterface()` effects blocking mouse interactions\n- *Effects* - Fixed some looping inconsistencies with `.loopOptions()`\n- *Effects* - Fixed being unable to snap effects to the grid when moved with the Sequencer Player\n\n## Version 3.2.9\n- *Effects* - Fixed effects with `.attachTo()` sometimes throwing errors and causing the scene to freeze\n- *Effects* - Fixed `.mask()`ed effects not following measured templates correctly\n\n## Version 3.2.8\n- *Sequencer* - Fixed Sequencer Manager throwing A DIFFERENT error when trying to see active\n- *Effects* - Fixed `.persist()` effects not looping when first created (but would loop if enough time had passed & user had refreshed - very odd)\n\n## Version 3.2.7 Hotfix\n- *Effects* - Fixed `.persist()` effects not looping\n\n## Version 3.2.6\n- *Sequencer* - Fixed Sequencer Manager throwing an error when trying to see active Sequences\n- *Effects* - Added `.sortLayer()` to be able to more directly control which layer the effect lands on (only in Foundry v12)\n  - This also fixes `.belowTokens()` being below tiles\n  - Thank you Codas on GitHub!\n- *Effects* - Added `.loopOptions()` to allow users to control how an effect loops\n- *Effects* - Deprecated `.noLoop()` in favor of the above, will be elevated to loud deprecation in a future major version\n\n## Version 3.2.5\n- *Effects* - Updated documentation to include `.volume()`, `.fadeInAudio()`, and `.fadeOutAudio()`\n- *Effects* - Fixed some issues with effect scaling when using `.loopProperty()` and `.animateProperty()`\n- *Sounds* - Fixed `Sequencer.SoundManager.endAllSounds()` not ending all sounds\n- *Sounds* - Fixed `Sequencer.SoundManager.endSounds()` sometimes not correctly ending the right sounds\n- *Sounds* - Fixed calling `.sound()` would break sequences in both Foundry v11 and v12\n\n## Version 3.2.4\n- *Sequencer* - Fixed `.preset()` not working when called directly on a sequence (thanks MrVauxs!)\n- *Effects* - Added deprecation warning to `.file()` instead of an error when giving it a second boolean parameter\n- *Effects* - Fixes to the isometric module - may still not be 100%, but it shouldn\'t error anymore\n- *Sounds* - Fixed sounds not playing on v11 (again!)\n\n## Version 3.2.3 Hotfix\n- *Effects* - Fixed issue with effects not playing their full duration\n\n## Version 3.2.2\n- *Sequencer* - ACTUALLY fixed welcome message being posted multiple times in bigger worlds (will also get rid of duplicates)\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` not working when used on `alphaFilter`\n- *Effects* - Fixed effects that were attached to temporary templates (like warpgate\'s crosshairs) not disappearing after the crosshair had been placed\n- *Effects* - Fixed issue with `complete`-loop type effects not playing correctly\n\n## Version 3.2.1\n- *Sequencer* - Fixed welcome message being posted multiple times on The Forge - my apologies for this\n- *Sequencer* - Fixed `Sequencer.Preloader` not being properly set up (thanks Codas on github!)\n- *Effects* - Added `antialiasing` optional argument to `.file()` - expects `PIXI.SCALEMODES.LINEAR` or `PIXI.SCALEMODES.NEAREST`\n- *Effects* - Fixed `.moveTowards()` not working\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` not properly animating effects\n- *Effects* - Fixed `.timeRange()` and `.endTime()` not working properly\n- *Sounds* - Fixed `.atLocation()` incorrectly throwing errors when on Foundry v12 (thanks Codas on github!)\n- *Sounds* - Fixed sounds not working on Foundry v11\n\n## Version 3.2.0\n- *Sequencer* - Added support for FoundryVTT v12 while remaining backwards compatible with v11\n- *Sequencer* - Added startup chat message with links to relevant external resources\n- *Sequencer* - Added support for the [Isometric module](https://foundryvtt.com/packages/grape_juice-isometrics) (thanks grape_juice for their assistance with this integration!) \n- *Sequencer* - Added `Sequencer.SoundManager` which is a sound interface that mirrors `Sequencer.EffectManager`\n- *Effects* - Greatly improved responsiveness of attached effects actually following their targets more accurately\n- *Effects* - Removed deprecated methods `.offset()` and `.randomOffset()` as those should now be done with the relevant location-based secondary parameters\n- *Effects* - Added `.syncGroup()` which allows you to synchronize the playback of multiple effects in the same scene\n- *Effects* - Tweaked `.scaleToObject()` to cache its target\'s scale when first created, unless paired with `.attachTo()` and `bindScale` (see below)\n- *Effects* - Added `bindScale` (defaults to `true`) to `.attachTo()`, that if combined with `.scaleToObject()` it will always scale with the object\n- *Effects* - Fixed `.tint()` not being applied when used with `.attachTo()` and `.stretchTo()` with `{ attachTo: true }`\n- *Effects* - Tweaked `.attachTo()`\'s `followRotation` to be named `bindRotation` (will remain backwards compatible until 3.3.0 before becoming deprecated)\n- *Sounds* - Added support for the following methods (see the [`.sound()` documentation](https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/sound) for more info):\n  - `.name()`\n  - `.origin()`\n  - Below only in Foundry v12:\n    - `.atLocation()`\n    - `.radius()`\n    - `.constrainedByWalls()`\n    - `.distanceEasing()`\n    - `.alwaysForGMs()`\n    - `.baseEffect()`\n    - `.muffledEffect()`\n\n## Version 3.1.4\n- *Effects* - Added better support for the Walled Templates module\n- *Effects* - Fixed effects becoming invisible when using both `offset` and `local` with just a source location and no target\n- *Effects* - Fixed `.shape()`s `isMask` property not working when the shape type was set to `polygon`\n- *Sounds* - Fixed "End All Sounds" button not working in the Sequencer Manager\n\n## Version 3.1.3\n- *Sequencer* - Removed stray debugger, whoops\n- *Animations* - Fixed `.rotateTowards()` being off by a few degrees\n- *Effects* - Added `.temporary()`, which causes an effect to not set any flags on any objects, which means a refresh will make the effect disappear\n- *Effects* - Fixed `.zIndex()` not working with `.screenSpace()`\n- *Effects* - Fixed `offset`\'s `local` modifier not applying correctly when using `.stretchTo()` and the like\n\n## Version 3.1.2\n- *Sequencer* - Fixed Sequencer\'s ready hooks sometimes not firing when canvas was fully ready\n- *Effects* - Improved persistent effects behavior when pasted across scenes \n\n## Version 3.1.1\n- *Effects* - Fixed `.shape()` with `mask: true` not masking its parent\n- *Effects* - Hopefully fixed issues surrounding effects sometimes not being cleared properly\n- *Effects* - Fixed effects in v11 sometimes ending up in the top left corner after switching scenes\n\n## Version 3.1.0\n- *Sequencer* - Fixed a bug in the database when copying some file paths would not work properly\n- *Effects* - Added `.aboveInterface()`\n\n## Version 3.0.14\n- *Sequencer* - Improved Database-to-Database binding when considering custom metadata\n- *Animations* - Fixed cases where if a newly created token had `.animation()`s applied to them would sometimes fail due to `Token#mesh` not being initialized (Thanks LukeAbby & TMinz)\n- *Effects* - Vastly improved `.mask()` performance and behavior all thanks to dev7355608!\n- *Effects* - Fixed a rare case where range-finding effects would fail to determine the right video file to play\n\n## Version 3.0.13\n- *Effects* - Added `.randomSpriteRotation()`\n- *Effects* - Fixed a bug with cached locations and `.mask()`\n- *Effects* - Fixed database-to-database mappings\n\n## Version 3.0.12\n- *Sequencer* - Fixed console error caused by the clean-up of old expired effects (Thanks LukeAbby on Github!)\n- *Sequencer* - Added `fullyQualified` secondary parameter to `Sequencer.Database.getPathsUnder()` (Thanks LukeAbby on Github!)\n- *Animations* - Added support for elevation in `.teleportTo()`\n- *Canvas Pan* - Fixed `.canvasPan()` not working other clients than the executing client\n- *Effects* - Slightly adjusted how `.missed()` interacts with `.stretchTo()` when two tokens are right next to each other\n- *Effects* - Fixed `.playbackRate()` causing effects to have the incorrect amount of playback time\n- *Effects* - Fixed `.rotateTowards()` not working with `.text()`\n\n## Version 3.0.11\n- *Sequencer* - Made PIXI fix settings default to being turned off\n- *Sequencer* - Fixed strange interaction with `.preset()` not working when certain functions were called in the preset\n- *Sequencer* - In Foundry v11, `.macro()` now requires the secondary parameter to be an object, as the behavior of Advanced Macros have been partially integrated in v11\n- *Effects* - Fixed some persistent effects not being deleted from scenes after their attached sources were deleted\n- *Effects* - Fixed effects targeting drawings not properly using the drawing position and dimensions\n- *Effects* - Fixed `.playbackRate()` not working well with internal loops and `.persist()`\n\n## Version 3.0.10\n- *Sequencer* - Fixed Effect Player not working in Foundry v11\n- *Sequencer* - Fixed private modules showing up in the Database Viewer\n\n## Version 3.0.9\n- *Canvas Pan* - Added `.shake()` which can be used to add camera shake to the canvas\n- *Effects* - Fixed glow filter not working in v11\n- *Effects* - Fixed `.belowTokens()` being below tiles as well\n\n## Version 3.0.8\n- *Effects* - Fixed `stretchTo()` effects sometimes not being visible\n\n## Version 3.0.7\n- *Effects* - Added `requiresLineOfSight` and `hideLineOfSight` to the secondary arguments of `.stretchTo()`\n  - This requires `attachTo` to be true in `stretchTo()`\n  - `requiresLineOfSight` causes the effect to immediately end if the line of sight between the source and target is broken\n  - `hideLineOfSight` modifies the above behavior to temporarily hide the effect until the line of sight is unbroken\n- *Effects* - Fixed the "External Effect Opacity" setting, which causes effects playing for other players to show up as faint for GMs to let them know that players has effects playing for them, but would not work if the opacity was set to 0\n- *Effects* - Improved dual-attached effects performance\n\n## Version 3.0.6\n- *Sequencer* - Fixed issue with Sequencer trying to make users migrate tokens and effects they do not own \n- *Effects* - Fixed effects not updating reliably when the target\'s opacity and/or hidden status changes\n\n## Version 3.0.5\n- *Effects* - Fixed support for google bucket files (it meant to be `video/x-webm` instead of `video/webm-x`)\n- *Effects* - Fixed dual attached effects disappearing once going beyond the range of the initial effect\n\n## Version 3.0.4\n- *Effects* - Added support for file buckets that contain `video/webm-x` files (mostly Google Buckets)\n- *Effects* - Fixed `.scaleToObject()` taking into account token scale when it should not (unless `considerTokenScale` is set to `true`)\n\n## Version 3.0.3\n- *Sequencer* - Fixed edge case with `.addSequence()` that would cause a sequence to ignore `softFail`\n- *Effects & Sounds* - Removed secondary boolean argument for `.file()` as it is covered by the Sequence-wide soft fail\n\n### Version 3.0.2\n- *Sequencer* - Added backwards compatibility to the old format of `new Sequence(moduleName, softFail)`\n- *Sequencer* - Added `remote` support for `.wait()`\n- *Sequencer* - Added `moduleName` and `softFail` support for `remote`\n- *Animations* - Fixed `.snapToGrid()` sometimes not working well on hex scenes \n- *Effects* - Fixed `.xray()` causing effects to disappear\n- *Sounds* - Fixed `softFail` not working properly\n\n### Version 3.0.1\n- *Effects* - Fixed `cacheLocation` not working on effect locations\n- *Effects* - Fixed dual attached effects not working\n\n### Version 3.0.0\n- *Sequencer* - Updated Sequencer Database Viewer:\n  - Improved UI and added nested tree view\n  - Added ctrl modifier to buttons that copy paths, which adds quotes around the copied paths\n- *Sequencer* - Updated Sequencer Effect Player:\n  - Improved UI based on the design of MatthijsKok on github - thanks a lot for the inspiration!\n- *Sequencer* - Reworked the Sequencer Effect Manager to the Sequencer Manager:\n  - Added the ability to stop running sounds\n  - Added a Sequence view where you can see the sequences as they are running, and stop the entire execution or their individual sections\n- *Sequencer* - Added `.scrollingText()` which allows playing scrolling text on the canvas for users\n- *Sequencer* - Added `.canvasPan()` which allows panning the canvas for connected users\n- *Sequencer* - Added `.toJSON()` and `.fromJSON()` to Sequences to be able to be serialized and deserialized; only sequences with effects, sounds, and scrolling texts can be serialized\n- *Sequencer* - Added options to `.play()`, which may contain an object; currently supports `{ remote: true/false }` which will serialize the sequence (see above), and send it to each client for local playback, instead of the person running the sequence sending data to clients as it is being executed\n- *Sequencer* - Added database support for `_timestamps` metadata on effect files, which will trigger the `sequencerEffectTimestamp` hook when effects reach the point of the timestamps for that file\n- *Sequencer* - Added support for flipbook-type effects through a `_flipbook` database tag\n- *Animations* - Improved playback of movement, fade in/out, and rotation animations on tokens\n- *Effects* - Added `CanvasEffect#addAnimatedProperties`, which will allow you to easily add animations to properties of existing effects\n- *Effects* - Improved screenspace above UI effect performance by not rendering the extra canvas when not in use\n- *Effects* - Fixed screenspace effects being affected by the vision mask\n- *Effects* - Fixed `.stretchTo()` effects would be visible when not in vision\n- *Effects* - Fixed `.fadeOut()` and `.scaleOut()` not working at all\n- *Effects* - Reworked how effects are replicated on linked tokens when `.persist()`\'s `persistPrototypeToken` is enabled, improving performance\n\n### Version 2.414\n- *Sequencer* - Included missing CSS file\n\n### Version 2.413\n- *Sequencer* - Added support for database paths that resolve to other database paths\n- *Sequencer* - Isolated Sequencer\'s styling so that it doesn\'t leak out into other modules or systems\n- *Effects* - Fixed `.loopProperty()` not respecting `loops: 0`\n- *Effects* - Fixed `.animateProperty()` not keeping track of relative values when animating the same property multiple times\n- *Effects* - Fixed named screenspace effects without a specific location not playing and throwing errors\n- *Sounds* - Fixed `softFail` not allowing sounds to softly fail\n\n### Version 2.412\n- *Sequencer* - Added setting to hide/show the Sequencer buttons in the left sidebar when in the token controls\n- *Animation* - Fixed `.moveTowards()` going into infinite loop if the source and targets are on top of each other\n- *Effects* - Fixed `.shape()` taking grid size into account multiple times\n- *Effects* - Fixed `.volume()`, `.fadeInAudio()`, and `.fadeOutAudio()` not working on webms with embedded audio \n\n### Version 2.411\n- *Sequencer* - Fixed infinite recursion when using `.waitUntilFinished()` in the middle of a sequence\n- *Sequencer* - Undid some minor issues in the database viewer\n\n### Version 2.410\n- *Sequencer* - Added support for playing sounds in the Sequencer Database (thank you ZotyDev for the pull request!)\n- *Sequencer* - Calling methods on the sequence that it does not have will be attempted to be cast to the last section\n- *Sequencer* - You can now provide `false` as an argument to `.waitUntilFinished()`, which will negate its call\n- *Effects* - Fixed animations on `alphaFilter`\'s `alpha` not working\n\n### Version 2.49\n- We don\'t talk about this version\n\n### Version 2.4.8\n- *Effects* - Fixed rectangle measurable templates would be off by 45 degrees\n- *Effects* - Fixed tokens with locked rotation would cause attached effects to be rotated anyway\n- *Effects* - Fixed `.tint()` not applying to `.stretchTo()` effects\n\n### Version 2.4.7\n- *Effects* - Actually fixed shapes\n\n### Version 2.4.6\n- *Effects* - Fixed effects with only shapes would not play properly\n- *Effects* - Fixed error when users tried to play effects even when `softFail` was set to `true`\n\n### Version 2.4.5\n- *Effects* - Fixed effects playing on the same scene as the user\'s current scene, even if the target of the effect was on another scene\n- *Effects* - Fixed `.from()` not working with the new `softFail` sequence parameter\n- *Effects* - Fixed being able to pass non-valid parameters to `.atLocation()` and similar functions without errors\n\n### Version 2.4.4\n- *Sequencer* - Tweaked the arguments to `new Sequence("moduleName")` to `new Sequence(inOptions)` - it now takes a single object that can contain:\n  - `moduleName` <string> - The name of the module that is creating this sequence - this is for other users to know which module used Sequencer\n  - `softFail` <boolean> - Setting this to `true` causes any failures to find files for effects, sounds, or macros to softly fail, rather than halt the entire sequence\n- *Effects* - Tweaked `.shape()`s parent to be the `spriteContainer` rather than the `sprite`, so that animations to the sprite doesn\'t affect the shapes\n- *Effects* - Fixed `.shape()` not considering their offset with `isMask` enabled  \n\n### Version 2.4.3\n- *Sequencer* - Switched `Disable Pixi Fix` to `Enable Pixi Fix` to make it more consistent with other settings\n- *Sequencer* - Added `Enable Global Pixi Fix` which fixes the alpha on animated tiles if enabled (use with caution) \n- *Effects* - Fixed `.atLocation()` and `.persist()` throwing errors and thus failing to persist the effect on the scene\n- *Effects* - Slight tweaks to visibility logic of effects to be more consistent\n- *Effects* - Tweaked `.attachTo()`\'s `align` and `edge` to not consider token scale when determining the edge of the token\n\n### Version 2.4.2\n- *Sequencer* - Added `Sequencer.Presets` which allows you to create and save reusable bits of sequences\n- *Sequencer* - Added `.preset()` which allows you to use the aforementioned presets\n- *Sequencer* - Added optional `considerTokenScale` to the optional `options` parameter to `.scaleToObject()`, you can set it to `true` in order for the visual effect to also consider the token scale\n- *Sequencer* - Added support for persistent visual effects on "fake" tokens created by Multilevel Tokens (only supports effects that are applied to the prototype token) \n- *Sequencer* - Slightly improved the speed of document updates when visual effects are first applied\n- *Sequencer* - Added a throttled console warning when the Photosensitive Mode is enabled and a client is trying to play effects (only warns once every 10 seconds when effects are played)\n- *Effects* - Fixed `.scaleToObject()` always taking token scale into account, which it shouldn\'t do by default\n\n### Version 2.4.1\n- *Effects* - Fixed minor typo in `.mask()`\n\n### Version 2.4.0\n- *Sequencer* - Added `Seqencer.EffectManager` to the autocomplete types\n- *Sequencer* - Fixed minor issue with the Effect Manager sometimes trying to load non-existent effect data\n- *Effects* - Added `.shape()`, which allows you to create simple shapes on the canvas\n  - See: <https://fantasycomputer.works/FoundryVTT-Sequencer/#/api/effect?id=shape>\n- *Effects* - Fixed `.attachTo()` would attempt to apply flags on temporary templates such as warpgate crosshairs\n\n### Version 2.3.21\n- *Sequencer* - Fixed interaction with the `Advanced Macros` module past version 1.19.2 (Thanks MrVaux!)\n- *Sequencer* - Fixed issue with `Sequencer.Helpers.shuffle_array` not handling complex arrays very well\n- *Effects* - Fixed `.from()` not taking token scale into account\n\n### Version 2.3.20\n- *Sounds* - Fixed sounds not working\n\n### Version 2.3.19\n- *Sequencer* - Created a new wiki for Sequencer:\n  - <https://fantasycomputer.works/FoundryVTT-Sequencer/> \n- *Sequencer* - Added full support for Sequencer typings in the ***Monaco Macro Editor*** (thanks to laquasicinque for your initial work!)\n- *Sequencer* - Changed all settings to use Foundry v10\'s `requiresReload` instead of reloading the app\n- *Sequencer* - Removed compendium of sample macros, in favor of the new wiki\n- *Effects* - Added further support for webm\'s loaded through S3 buckets (files with type `application/octet-stream` now supported)\n- *Sounds* - Sounds\' `.file()` now has a secondary parameter to allow a false-y primary input to soft fail, instead of halting the entire Sequence\n\n### Version 2.3.18\n- *Sequencer* - Added support for Foundry\'s photosensitive setting, which disables all effects without impacting other functionality \n- *Sequencer* - Fixed incompatibility with the Foundry team\'s ***A House Divided*** adventure, the scenes should no longer appear to have a dark overlay\n- *Sequencer* - Updated `.macro()` to work with the latest version of the ***Advanced Macros*** module\n\n### Version 2.3.17\n- *Effects* - Fixed `.tieToDocuments()` not working for embedded documents on unlinked tokens\n\n### Version 2.3.16\n- *Effects* - Adjusted approach when ending effects when using `.tieToDocuments()`\n\n### Version 2.3.15\n- *Sequencer* - Fixed registering similar named modules in the database would cause the second to not register properly \n\n### Version 2.3.14\n- *Effects* - ACTUALLY fixed `.tieToDocuments()` (send help)\n\n### Version 2.3.13\n- *Effects* - Fixed deeper issue with `.tieToDocuments()` as it was not recognizing actors or items as parents in respect to UUIDs\n\n### Version 2.3.12\n- *Effects* - Fixed `.missed()` and `.stretchTo()`\'s `randomOffset` having weird interactions when `.name()` was used to play effects at target locations\n- *Effects* - Fixed `.tieToDocuments()` throwing errors and not removing effects when the tied documents were deleted \n\n### Version 2.3.11\n- *Sequencer* - Added `Sequencer.Database.inverseFlattenedEntries` which is a map object with the key being the file path and the value being the database path for that file\n- *Effects* - Added `bindElevation` (default `true`) as a secondary argument to `.attachTo()` which can be used to make effects not follow the target\'s elevation\n- *Effects* - Made `.elevation()` be relative to the target of the effect by default, you can pass a secondary object with `absolute: true` to make it absolutely elevated on the scene\n- *Effects* - Improved internal logic when trying to play effects on clients who have disabled them - previously it had a chance to throw an error when clients with effects disabled would run sequences that included effects (as they would not know the duration of the effect)\n\n### Version 2.3.10\n- *Effects* - Fixed race condition when deleting multiple attached effects in a row would leave some lingering effects\n\n### Version 2.3.9\n- *Effects* - Fixed effects sticking around after deleting the document they were attached to\n- *Effects* - Fixed error when deleting documents relating to named effects\n- *Effects* - Fixed setting the position of screenspace effects would not work\n\n### Version 2.3.8\n- *Sequencer* - Removed double declaration of socketlib hook\n- *Effects* - Fixed error if no scenes has been created yet\n- *Effects* - Fixed screenspace effects not working without setting its location\n- *Effects* - Fixed `.animateProperty()` not working very well with `width` and `height`\n- *Effects* - Improved the way effects interacts with Foundry hooks (it is more efficient)\n\n### Version 2.3.7\n- *Effects* - Fixed `.rotateTowards()`\'s `rotationOffset` parameter not working properly\n\n### Version 2.3.6\n- *Effects* - Fixed multiple `.attachTo()` and `.strechTo()` with `attach: true` sometimes causing crashes due to overloading Foundry\'s tick function\n- *Effects* - Fixed ColorMatrix `hue` and `.animateProperty()` not working well together\n- *Effects* - Fixed `.atLocation()` with `randomOffset: true` would cause weird effects with `.stretchTo()`\n\n### Version 2.3.5\n- *Sequencer* - Removed Ouija Board example macros, this is now a separate module made by md-mention2reply, check it out!\n    - <https://foundryvtt.com/packages/ouija-board-for-sequencer>\n- *Sequencer* - Updated module manifest to be more V10 compatible\n- *Effects* - Fixed ColorMatrix `hue` property to be able to be animated with `animateProperty()` and `.loopProperty()`\n- *Effects* - Fixed `.mask()` not working with tiles or measurable templates\n- *Effects* - Fixed mirror and random mirror X/Y not actually flipping the effect\n\n### Version 2.3.4\n- *Animations* - Fixed `.rotateTowards()` throwing update error\n\n### Version 2.3.3\n- *Effects* - Fixed code to remove deprecation warning when both `.mask()` and `.persist()` was used\n- *Effects* - Fixed rare issue where the temporary template layer would not be initialized and would cause Sequencer to error and stop working \n- *Effects* - Fixed Sequencer Effects Player deprecation warnings\n- *Effects* - Added warning to console for players trying to play effects when they do not have permission to do so\n  - I realize warnings is not desired in most cases, but this has been an ongoing point of support, so to preserve my own sanity, this is just how it is now.\n\n### Version 2.3.2 (Both Foundry V9 and V10)\n- *Animation* - Fixed `.rotateTowards()` throwing errors\n- *Effects* - Fixed `.loopProperty()` with property `scale` would incorrectly scale effect\n\n### Version 2.3.1\n- *Effects* - Fixed `.from()` and `.mask()` throwing errors about missing files\n\n### Version 2.3.0 (V10 only)\n- *Sequencer* - Added Spanish localization (thanks to Git-GoR!)\n- *Effects* - Re-enabled `scale.x` and `scale.y` on `.animateProperty()` and `.loopProperty()` \n- *Effects* - Deprecated `.belowTokens()` and `.belowTiles()` in favor of `.elevation()` due to fundamental changes in Foundry\'s V10 update. These methods will be removed in a future update\n- *Effects* - Fully removed deprecated methods: `.addPostOverride()`, `.reachTowards()`, `.gridSize()`, `.startPoint()`, `.endPoint()`\n\n### Version 2.2.4\n- *Effects* - Fixed `.rotateTowards()`\'s `rotationOffset` parameter not working properly\n- \n### Version 2.2.3\n- Re-released 2.2.2, git pulled a fast one and the changes in that version never got out\n\n### Version 2.2.2\n- *Animation* - Fixed `.rotateTowards()` throwing errors (again)\n- *Effects* - Fixed `.atLocation()` with `randomOffset: true` would cause weird effects with `.stretchTo()`\n- *Effects* - Fixed error that would sometimes pop up during startup if the template layer has not been initialized\n\n### Version 2.2.1\n- *Animation* - Fixed `.rotateTowards()` throwing errors\n- *Effects* - Fixed `.loopProperty()` with property `scale` would incorrectly scale effect\n- \n### Version 2.2.0 (last V9 update, except maybe some bug fixes)\n**Additions:**\n- *Effects* - Added `.tieToDocuments()` which allows you to tie an effect to Foundry documents - such as Active Effects or Tokens. When these are deleted, the effect is automatically ended.\n- *Effects* - Added secondary `offset` parameter to `.atLocation()`, `.attachTo()`, `.rotateTowards()`, `.from()`, and `.stretchTo()` which can be used to offset the location of the source or target\n  - Note: This means that `.offset()` is becoming deprecated - it will remain for a few versions with a silent warning\n- *Effects* - Added `.spriteScale()` which can be used to scale the sprite of the effect separately from `.scale()`\n\n**Tweaks:**\n- *Animations* - Renamed `.rotateTowards()`\'s secondary parameter\'s `offset` property to be more accurately named `rotationOffset`\n- *Effects* - Upgraded `.animateProperty()` and `.loopProperty()` to be additive, which means two animations can now target the same property on the same effect\n- *Effects* - Renamed `.rotateTowards()`\'s secondary parameter\'s `offset` property to be more accurately named `rotationOffset`\n\n**Fixes:**\n- *Sequencer* - Fixed issue where copying the file path of a Database entry that has multiple ranges would always copy the file path for the middle-most range\n- *Sequencer* - Rewrote the database traversal method to be more robust and carry metadata down to lower children\n- *Effects* - Fixed long-running issue with lag and performance impact from Sequencer on some computers - the cause was the `.screenSpace()` layers, which have now been reworked. A setting to disable the Above UI Screenspace effects layer has been added to further support impacted individuals.\n- *Effects* - Fixed `randomOffset` secondary option on `.attachTo()` not working\n- *Effects* - Fixed `.scaleToObject()` and `.scale()` not playing nicely together\n- *Effects* - Fixed loop markers not properly working\n\n### Version 2.1.14\n- *Sequencer* - Removed PIXI fix for Foundry .webm tiles to apply premultiplied alpha, native Foundry behavior is now active\n- *Effects* - Fixed fatal canvas errors when `persistTokenPrototype` was active and masked to the target of the effect\n- *Effects* - Added warning when using `persistTokenPrototype` with masks _other_ than masks applied to the source target\n- *Effects* - Added support for `.file()` to override `.from()`\'s file while keeping the other settings intact\n- *Effects* - Improved robustness of placeable object document retrieval\n\n### Version 2.1.13\n- *Sequencer* - Removed stray `console.log`\n- *Sequencer* - Fixed Ouija board macro error, slightly improved effect positioning\n- *Effects* - Added `.spriteRotation()` which allows you set the rotation of the effect in place - this differs from `.rotate()` in the sense that this is applied only locally to the sprite, after any other offsets or transformations\n\n### Version 2.1.12\n- *Effects* - Fixed `.strechTo()` with parameter `attachTo: true` resulting in no stretching\n\n### Version 2.1.11\n- *Effects* - Fixed effects attached to temporary templates causing errors in core Foundry code\n- *Effects* - Effects attached to temporary objects (like warpgate cursors) are now propagated to other clients (call `.locally()` to make it only appear for the creator)\n\n### Version 2.1.10\n- *Sequencer* - Fixed Sequencer Effect Manager not accepting Foundry documents as object references when filtering for effects\n- *Sequencer* - Fixed Sequencer Effect Player showing private database entries\n- *Effects* - Fixed attached effects not showing up for non-GMs\n\n### Version 2.1.9 \n- *Sequencer* - Unlocked keybinds so that users may configure their own keybinds for Sequencer\'s layers\n- *Sequencer* - Added support for `minDelay` and `maxDelay` on `.waitUntilFinished()`, so you can now have a random wait delay between sections\n- *Effects* - Added `fromEnd` to `.animateProperty()` which causes the animation to play at the end of the effect\'s duration\n- *Effects* - Added `gridUnits` support to `.animateProperty()` and `.loopProperty()` when using `position.x` or `position.y` as the animated target\n- *Effects* - Added `gridUnits` as a secondary option to both `.offset()` and `.spriteOffset()`\n- *Effects* - Fixed persistent prototype token effects not applying on every instance of its token\n- *Effects* - Fixed `.playbackRate()` only adjusting effect duration, and not the actual playback rate\n\n### Version 2.1.8\n- *Sequencer* - Added setting to allow clients to disable Sequencer\'s PIXI alpha fix for base textures\n\n### Version 2.1.7\n- *Effects* - Fixed string normalization\n\n### Version 2.1.6\n- *Sequencer* - Updated compendium of Sequencer macro samples\n- *Effects* - Fixed finding effects by name with accents in them silently failing\n- *Effects* - Fixed `.attachTo()` not following the target\'s rotation\n\n### Version 2.1.5\n- *Effects* - Fixed switching scenes would sometimes break effects\n\n### Version 2.1.4\n- *Effects* - Fixed issue with hovering over persistent effects attached to objects sometimes causing Foundry\'s layers to crash\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` applying grid-size ratio on animated scales\n\n### Version 2.1.3\n- *Effects* - Fixed attached effects disappearing\n- *Effects* - Fixed `.randomOffset()` not randomly offsetting effects (still deprecated, see 2.1.0 release notes)\n\n### Version 2.1.2 Hotfix\n- *Effects* - Fixed effects sometimes not becoming visible\n\n### Version 2.1.1\n- *Sequencer* - Fixed canvas layer bug that caused performance issues for some users\n- *Sequencer* - Fixed missing default template causing some effects to not play properly\n- Added `.aboveLighting()`, which causes the effect to always be visible, regardless of sight, fog of war, or walls.\n  - Note that if an effect is attached to an object via `.attachTo()`, you may need to disable `bindVisibilty` if the object is hidden\n- *Effects* - Fixed `.from()`, it now uses the object\'s image when the effect plays, rather than when the Sequence was first created\n- *Effects* - Fixed highlight box when hovering over effects in the Effect Manager UI not taking effect rotation into account\n- *Effects* - Fixed effects sometimes not fully following its attached object \n\n### Version 2.1.0\n**Additions:**\n- *Sequencer* - Added support for the Effect Manager to be able to manipulate effects on other scenes, which means you can now end effects on other scenes than the one you\'re on via the API\n- *Sequencer* - Added secondary options parameter to `Sequencer.Database.getEntry`, where `softFail: true` will cause the method to not throw errors when an entry was not found. \n- *Sequencer* - Added `Sequencer.EffectManager.getEffectPositionByName` which will allow you retrieve an effect\'s position by name, in real time\n- *Effects* - Added `.mask()`, which can now clip-mask effects to only show them within tokens, templates, tiles, or drawings - this supports the [Walled Templates module](https://foundryvtt.com/packages/walledtemplates)!\n- *Effects* - Added a secondary options parameter to `.persist()`, which can accept `persistTokenPrototype: true` to persist the effect on the token\'s prototype data, useful for active effect-based VFX\n- *Effects* - Added vision masking - now token vision affects how much of an effect they can see\n- *Effects* - Added `.xray()` which can be used to turn off vision masking on individual effects \n- *Effects* - Added support in the Sequencer Database for internal effect loops, see the [documentation for more information](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/How-to:-Sequencer-Database#Internal-loops)\n- *Effects* - Added `edge` option to `.attachTo()`, which can be set to `inner`, `on`, or `outer` to align the effect on the attached object\'s edge when used with `align` \n- *Effects* - Added `.screenSpaceAboveUI()`, which causes `.screenSpace()` effects to play above _all_ UI elements in Foundry (use with caution)\n- *Effects* - Added options parameter to `.scaleToObject()`, which can be passed `uniform: true` to cause the scaling to always be uniform (it picks the largest dimension of the object)\n- *Macros* - Added the ability to reference compendiums when creating `.macro()`s in sequences\n\n**Fixes:**\n- *Sequencer* - As `SequencerDatabase` was deprecated in 2.0.0 in favor of `Sequencer.Database`, the former has now been removed\n- *Sequencer* - Adjusted Database methods with more validation so that searching with empty strings won\'t throw hard to read errors\n- *Sequencer* - Removed bogus Effect Player warning about permissions that no longer reflects what Sequencer does\n- *Sequencer* - Fixed some issues when copying and playing effects through the Database Viewer\n- *Effects* - Fixed effects being invisible to players if the effect was created out of sight (thanks @dev7355608!)\n- *Effects* - Fixed `align` on `.attachTo()` not working as expected when an effect\'s scale or size was set\n- *Effects* - Fixed blur filter not taking given properties into account\n- *Effects* - The following functions now have loud deprecation warnings:\n    - `.addPostOverride()`\n    - `.reachTowards()`\n    - `.gridSize()`\n    - `.startPoint()`\n    - `.endPoint()`\n- *Effects* - Deprecated `.randomOffset()` in favor of adding `randomOffset` as a secondary argument on `.atLocation()`, `.stretchTo()`, `.rotateTowards()`, and `.attachTo()`\n\n### Version 2.0.16\n- *Sequencer* - Added japanese localization (thanks to the illustrious Brother Sharp#6921!)\n\n### Version 2.0.15\n- *Effects* - Fixed errors relating to tiling textures\n- *Effects* - Fixed drifting effect animations when FPS dropped\n- *Effects* - Improved performance relating to always updating the position of the sprites, even when attached objects weren\'t moving\n- *Effects* - Hopefully fixed some memory leaks relating to assets not being deleted properly \n- *Effects* - Fixed attached effects\' rotations being funky\n- *Effects* - Fixed effects attached to temporary objects (such as the warpgate crosshair) would not be properly removed from the effect manager \n\n### Version 2.0.14\n- *Database* - Fixed the database sometimes getting confused by paths that have `ft` in them without being range-finding\n- *Effects* - Fixed double-attached effects sometimes resulting in the sprite freezing (or in rare cases, browser crashes), though this type of effect is still expensive!\n- *Effects* - Fixed `rotateTowards` with `attachTo` enabled not respecting actual target position end position\n- *Effects* - Fixed `.rotation()` with `.loopProperty()` on the `spriteContainer`\'s `rotation` causing rotational strangeness\n- *Effects* - Fixed `.repeat()` with partial database path not picking random images for each repetition\n- *Sounds* - Fixed error when playing sounds\n\n### Version 2.0.13\n- *Effects* - Fixed flipped tiles and measurable templates (with negative width or height) causing effects to not play on the correct location\n- *Effects* - Fixed `.rotateTowards()` not following the rotation of attached objects\n- *Sounds* - Fixed `.fadeInAudio()` and `.fadeOutAudio()` being broken\n\n### Version 2.0.12\n- *Effects* - Fixed effects with only `.text()` and no `.file()` not working properly\n- *Effects* - Fixed `.text()` combined with `.screenSpace()` would not be scaled properly \n\n### Version 2.0.11\n- *Effects* - Fixed `.extraEndDuration()` not working properly when `.waitUntilFinished()` was provided a negative number\n- *Effects* - Fixed `.noLoop()` effects sometimes not reaching their proper end time when `.endTime()`, `.endTimePerc()` or `.timeRange()` was used\n\n### Version 2.0.10\n- *Sequencer* - Fixed error in `Database.validateEntries()`\n- *Sequencer* - Updated `pre` hooks to cancel the action if any function return `false`\n- *Sequencer* - Updated Rope and Chain macros in compendium\n- *Effects* - Added `.tilingTexture()` - this will replace the `tiling` parameter on `.stretchTo()` in the long term\n- *Effects* - Deleting the object an effect is attached to will now actually trigger the effect\'s `.fadeOut()`, `.scaleOut()` etc\n\n### Version 2.0.9 Hotfix\n- *Effects* - Fixed nasty issue with rotation on effects\n- *Effects* - Made all effects have an assumed internal grid size of 100\n\n### Version 2.0.8\n- *Sequencer* - Added rope and chain sample macros to the Sequencer macro compendium\n- *Sequencer* - Removed non-functional Chain Lightning macro from macro collection\n- *Sequencer* - Added warnings to Preloader when it is given invalid parameters\n- *Effects* - Added `tiling` as an option to `.stretchTo()`\n- *Effects* - Fixed `.randomRotation()` not working with `.attachTo()`\n- *Effects* - Fixed issue with effects with a defined width and height were still being scaled by the scene-effect grid size difference\n\n### Version 2.0.7\n- *Sequencer* - Fixed broken macro in the Ouija example\n- *Animations* - Fixed various animation methods not resulting accurate movement or teleportation\n- *Effects* - Fixed `.randomRotation()` not working\n\n### Version 2.0.6\n- *Sequencer* - Improved intelligence of webm cache \n- *Effects* - Added `.private()` method to hide effects in the effect manager - DO NOT USE IF YOU DO NOT KNOW WHAT YOU ARE DOING\n- *Effects* - Fixed issue where ending effects by name would cause other effects without a name to get _ended\n- *Effects* - Fixed issue where filtering for effects with the Effect Manager would cause it to split the given name on each whitespace \n\n### Version 2.0.5 Hotfix Hotfix\n- *Effects* - Hotfix for the hotfix. It\'s just hotfixes all the way down, man.\n\n### Version 2.0.4 Hotfix\n- *Effects* - Fixed some modules causing Sequencer to complain \n- *Effects* - Actually fixed copying objects would not copy the effects on it\n\n### Version 2.0.3\n- *Effects* - Fixed some issues regarding file paths on ForgeVTT, though they did most of the legwork on their side\n- *Effects* - Fixed issue where `.scaleToObject()` would fail to scale to the object properly\n- *Effects* - Fixed Effect Manager not finding effects to end when it was only provided an object\n- *Effects* - Fixed copying tokens and other objects with ongoing effects would not properly play it for everyone\n- *Effects* - Fixed screenspace effects would sometimes not play properly \n\n### Version 2.0.2\n- *Sequencer* - Fixed the preloader throwing error about recursion\n- *Effects* - Fixed rotational animations not working properly\n- *Effects* - Fixed the update interface not allowing attribute paths like core Foundry does\n- *Effects* - Fixed effects lingering for other users after their attached objects were deleted\n- *Effects* - Fixed issues with using `.from()` on tiles\n\n### Version 2.0.1\n- *Sequencer* - Fixed preloader throwing error about missing functions\n- *Sequencer* - Fixed Effect Manager complaining if trying to filter effects by name while some effects didn\'t have a valid name\n- *Effects* - Added the ability to use Effects as elements to play other Effects on\n- *Effects* - Added cache-busting for when the Sequencer .webm cache would get larger than 1GB\n- *Effects* - Fixed persistent effects attached to WarpGate crosshairs throwing errors\n- *Effects* - Fixed `cacheLocation` throwing errors regarding missing function\n- *Effects* - Fixed `endedSequencerEffect` being called too late for users to be able to use its parameters\n- *Effects* - Fixed error when deleting the object an effect was attached to through both `.attachTo()` and `.stretchTo()` \n\n### Version 2.0.0\n**Breaking changes:**\n- *Sequencer* - Sequencer now requires the `socketlib` module\n- *Sequencer* - All existing persistent effects created using 1.X.X Sequencer will be updated to the 2.0.0 system, but it\'s nigh impossible to catch all the edge cases, so please report any strangeness!\n- *Effects* - Removed support for audio methods on effects (hardly used and caused a whole host of problems)\n- *Effects* - Deprecated `.reachTowards()` and renamed it to `.stretchTo()`. The deprecated method will be removed in 2.1.0.\n- *Effects* - Deprecated `.addPostOverride()`, please use `.addOverride()` instead. The deprecated method will be removed in 2.1.0.\n- *Effects* - Deprecated `.gridSize()`, `.startPoint()`, and `.endPoint()` in favor for `.template({ gridSize, startPoint, endPoint })`. The deprecated methods will be removed in 2.1.0.\n- *Effects* - Removed deprecated method `.JB2A()`\n\n**Tweaks:**\n- *Sounds & Effects* - Tweaked `.forUsers()` to also accept player names (case-sensitive) instead of just IDs\n- *Effects* - Tweaked attached effects\' layer handling - effects can now be attached but exist below _all_ Tokens, for example\n- *Effects* - Tweaked `.filter()` to allow being called multiple times, which now layers the filters in the order they were created\n\n**Additions:**\n- *Sequencer* - Added selection tool to the Effect Layer - select, move, reattach, and delete effects on the canvas!\n- *Sequencer* - Added `updateEffects` to the Effect Manager\'s API\n- *Sequencer* - Added `updateSequencerEffect` hook\n- *Sequencer* - Added support to `.macro()`s to be able to supply additional arguments (requires the Advanced Macros module)\n- *Sequencer* - Added wildcard support when filtering for named effects in the Effect Manager\'s API (such as `getEffects`, `endEffects`, etc)\n- *Sequencer* - Added support to filter for `source` and `target` in the Effect Manager\'s API (such as `getEffects`, `endEffects`, etc)\n- *Sequencer* - Added "private" boolean flag to `Sequencer.Database.registerEntries()` which causes the entries to not be visible in the Database Viewer and Effect Player\n- *Sequencer* - Added Setting to be able to hide Sequencer\'s tools on the toolbar\n- *Sequencer* - Added checkbox to Database Viewer to show all ranges of a single effect, which is by default set to false\n- *Sequencer* - Added `Sequencer.Helpers`, a library of useful methods - check them out on the wiki: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Helper-Functions\n- *Animations* - Added `.hide()` and `.show()` to hide or show the animated object\n- *Effects* - Added more secondary options parameters to `.stretchTo()`, which accepts:\n    - At long last, this can now `attachTo` (boolean) to the given target. Combine with `.attachTo()` to link an effect between two tokens!\n    - `onlyX` (boolean), if set to true, this will cause stretchTo to only stretch the X axis of the sprite towards the target (keeping Y at 1.0, or your given scale)\n- *Effects* - Added support to `.file()` for an object map containing the feet range and filepath key-value pair. Check out the file wiki entry to understand what this means: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#file\n- *Effects* - Added secondary options parameter to `.attachTo()`, which accepts:\n    - `align` (string, default "center"), accepts `top-left`, `center`, `left`, `bottom-right`, etc. Read the wiki: https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#attach-to\n    - `bindVisibility` (boolean, default true), if set to false, the effect will not be hidden if the attached object is hidden\n    - `bindAlpha` (boolean, default true), if set to false, the effect\'s alpha will be independent of the attached object\n    - `followRotation` (boolean, default true), if set to false, the effect will not follow the rotation of the attached object\n- *Effects* - Added options to `.size()` which allows for `{ gridUnits: true }` - this makes the size given to the method scale to the scene\'s grid, instead of setting the exact width and height\n- *Effects* - Added the same option as above to `.animateProperty()` and `.loopProperty()`, which only works if you animate the `width` or `height`\n\n**Fixes:**\n- *Sequencer* - Fixed module permissions settings being slightly wonky\n- *Sequencer* - Fixed number inputs not throwing errors on `NaN` values\n- *Animations* - Fixed users not being able to teleport or move tokens they do not own\n- *Animations* - Fixed `.moveSpeed()` not affecting the duration of the animation\n- *Animations* - Fixed `.delay()` not being respected\n- *Effects* - Fixed memory leak where effect textures were not properly destroyed\n- *Effects* - Adjusted `.origin()` to be able to accept a `Document` object to infer the UUID from\n- *Effects* - Fixed `.from()` not taking mirror x/y into account on tokens\n- *Effects* - Tokens with effects attached to them can now be _ended by anyone who can update the token (owners of the token, GMs, etc)\n- *Effects* - Increased default resolution of `.text()` to 10 (should increase quality)\n- *Effects* - Fixed `.screenSpace()` effects still being affected by grid size normalization\n\n### Version 1.3.5\n- *Sequencer* - Fixed Permissions being broken in the latest Foundry update, and moved Sequencer specific permissions into module settings instead\n- *Effects* - <img src="images/siren.gif" width="18px" height="18px" alt="Siren"> Breaking change <img src="images/siren.gif" width="18px" height="18px" alt="Siren"> - Fixed issue where setting the `.size()` of an effect and then scaling it would result in unexpected behavior. As a result, `.scaleIn()` and `.scaleOut()` now function as _multipliers_ to the existing scale on the effect\n\n### Version 1.3.4\n- *Sequencer* - Added popup warning the first time a GM opens the Effect Player to tell them about the custom Permissions\n- *Sequencer* - Added button to open Foundry\'s Permissions directly from the Effect Player how-to page\n\n### Version 1.3.3\n- *Sounds* - Fixed `.fadeInAudio()` and `.fadeOutAudio()` being broken\n\n### Version 1.3.2\n- *Sequencer* - Minor backend updates to flag handling\n- *Effects* - Fixed static images failing to load in v9\n- *Effects* - Fixed effects attached to tokens that were copied to another scene would not play\n- *Effects* - Suppressed recent deprecation warnings until the next release\n- *Effects* - Reverted some code that would break persisting effects\n\n### Version 1.3.1\n- *Sequencer* - Fixed minor spelling issue\n\n### Version 1.3.0\n- *Sequencer* - Sequencer is now v9 ready!\n- *Sequencer* - Improved search accuracy functionality on the Effect Player\n- *Animations* - Added `relativeToCenter` option to `.teleportTo()` and `.moveTowards()`, which will offset the location relative to the object\'s center, effectively centering the animated object on the location - use with `.snapToGrid()` for reliable snapping!\n- *Animations* - Fixed `.fadeOut()`, `.fadeOutAudio()`, and `.rotateOut()` not correctly setting the duration of the animation, causing `.waitUntilFinished()` to not actually wait for the animation to finish\n- *Effects* - Deprecated `.JB2A()` as the recommended workflow is now to use Database paths\n\n### Version 1.2.12 Hotfix\n- *Effects* - Fixed `.animateProperty()` and `.loopProperty()` applying animations that were already complete\n\n### Version 1.2.11\n- *Sequencer* - Added French localization (thanks to Elfenduil)\n- *Sequencer* - Fixed error with `Sequencer.Database.validateEntries()` throwing an error\n- *Effects* - Improved handling of the `Glow` filter when used with `.fadeIn()` and `.fadeOut()`\n    - Due to this change, it is now recommended that if you use `.animateProperty()` or `.loopProperty()` on the `sprite`\'s `alpha` property to instead use it on the `alphaFilter`\'s `alpha` property\n- *Macros* - Updated the Misty Step macro to be more generic and not specifically _require_ MidiQOL\n\n### Version 1.2.10\n- *Sequencer* - Fixed misspelled permission which caused players to not be able to see the toolbar buttons\n- *Sequencer* - Added `End All Effects` button to the Effect Manager\n\n### Version 1.2.9\n- *Sequencer* - Removed error from the Effect Manager when no effects were removed\n- *Effects* - Fixed `.randomOffset()` on tiles would result in pretty crazy behavior\n\n### Version 1.2.8\n- *Sequencer* - Added sidebar tool permissions, you can now hide them from players\n- *Effects* - Added `.origin()` which provides a way to tag an effect with a string you can then search for with the Effect Manager\n- *Effects* - Added support for using both `.reachTowards()` and `.scale()` and will now scale the effect whilst keeping the range finding correct\n\n### Version 1.2.7 Hotfix\n- *Sounds* - ACTUALLY Fixed sounds being broken\n\n### Version 1.2.6 Hotfix\n- *Sounds* - Fixed sounds being broken\n\n### Version 1.2.5\n- *Sequencer* - Made hooks `createSequencerEffect` and `endedSequencerEffect` instead supply the CanvasEffect itself, rather than its data\n- *Effects* - Fixed bug that caused effects to linger for other clients after having been _ended\n\n### Version 1.2.4\n- *Sequencer* - Fixed error caused by preload option on Sequencer Effect Player\n- *Sequencer* - Fixed error when pressing ESC in the Sequencer Layer\n- *Sequencer* - Fixed permissions not being loaded properly\n- *Effects & Animations* - Added `.tint()` which allows you to tint effects, tokens, and tiles\n\n### Version 1.2.3\n- *Sequencer* - Added granular permissions - check it out in Configure Settings -> Open Permissions Configuration\n- *Sequencer* - Added localization support\n- *Sequencer* - Fixed the Sequencer Player throwing an error if the layer was active while switching scene\n\n### Version 1.2.2\n- *Sequencer* - Added Stretch or Move checkbox to Sequencer Player\n- *Sequencer* - Added Move Speed input to Sequencer Player\n\n### Version 1.2.1\n- *Sequencer* - Fixed file picker being broken\n\n### Version 1.2.0\n- *Sequencer* - Added the [Sequencer Effect Player](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Effect-Player)!\n- *Sequencer* - Refactored the Sequencer Animation Engine, which fixes some animation funkiness\n- *Sequencer* - Fixed the Sequencer Preloader sometimes not succeeding and getting stuck\n- *Animations* - Removed the `.snapToSquare()` method, use `.snapToGrid()` instead\n- *Effects* - Added `.spriteOffset()` which allows you to add an offset to the effect\'s sprite\'s location\n- *Effects* - Added optional boolean parameters to `.randomizeMirrorX()` and `.randomizeMirrorY()`\n\n### Version 1.1.5\n- *Effects* - Fixed bug that caused all effects to stay transparent after playing an effect for specific user\n- *Effects* - Fixed bug with `.missed()` and `.reachTowards()` failing to play any effect\n- *Effects* - Fixed all effects sharing users\n\n### Version 1.1.4\n- *Sequencer* - Fixed error in the Sequencer Preloader when pre-loading files from Database paths\n- *Effects* - Fixed bug that caused persistent effects to end when a client connected after it was created\n\n### Version 1.1.3\n- *Sequencer* - Added `sequencerEffectManagerReady` hook which is called when every effect has been set up on the scene that\'s currently loaded\n- *Sequencer* - Added `validateEntries` method to the Sequencer Database, which is helpful for module creators to validate their asset collections to the database\n- *Sequencer* - Added `getPathsUnder` method to the Sequencer Database, which retrieves valid collections under a certain database path\n- *Sequencer* - Minor speed improvements to how the database retrieves files\n- *Sequencer* - Removed the requirement for a user to be trusted to use the Database Viewer\n- *Sequencer* - Fixed `Sequencer.EffectManager.endEffects` not throwing error when incorrect or incomplete parameters were given, and instead _ended all effects (whoops)\n- *Effects* - Made user-created effects that were made to be displayed only for other users also show up for GMs, though saturated and with 50% opacity. This is to ensure no player-to-player abuse would occur\n- *Effects* - Fixed scaled tokens causing effects to not play on the correct location\n- *Effects* - Fixed temporary effects attached to warpgate cursors no longer stays around for longer than they should\n\n### Version 1.1.2\n- *Sequencer* - Removed compatibility warning regarding Perfect Vision as the module was updated to support Sequencer\n- *Sequencer* - Added warning when trying to register database collections under a module name containing dots (as it uses dot-notated paths)\n\n### Version 1.1.1\n- *Sequencer* - Removed Hyperspace sample from compendiums, as it was getting too big\n- *Sequencer* - Added compatibility warning if user has Perfect Vision installed\n- *Sequencer* - Added warning for Hyperspace assets that are going to be removed in a future update, and instead put into a separate module:\n    - https://foundryvtt.com/packages/nrsap by Nachtrose#9287 on Discord\n- *Sequencer* - Prepared Sequencer for v9, it _should_ be compatible to test\n- *Effects* - Added `.text()` which allows you to create text snippets on the canvas\n- *Effects* - Added `.from()` which creates an effect based on the given object, effectively copying the object as an effect\n- *Effects* - Added support for `.attachTo()` for temporary measured templates before they have been created, for use with WarpGate\n- *Effects* - Removed warning when `.attachTo()` and `.atLocation()` are used on the same effect - `.attachTo()` always wins out\n\n### Version 1.1.0\n- *Sequencer* - Added hooks:\n    - `createSequencerSequence`\n    - `endedSequencerSequence`\n    - Effects:\n        - `preCreateSequencerEffect` - Provides the effect\'s data\n        - `createSequencerEffect` - Provides the effect\'s data\n        - `endedSequencerEffect` - Provides the effect\'s data\n    - Sounds:\n        - `preCreateSequencerSound` - Provides the sound\'s data\n        - `createSequencerSound` - Provides the sound\'s data\n        - `endedSequencerSound` - Provides the sound\'s data\n- *Sequencer* - Hook for `sequencer.ready` is becoming deprecated in favor for `sequencerReady`\n- *Sequencer* - Vastly improved the speed of the Database Viewer (thanks to Naito#1235 on discord!)\n- *Effects* - Added screen space layer for UI effects!\n    - Added `.screenSpace()` which causes the effect to be played on the screen rather than in the game canvas\n    - Added `.screenSpaceAnchor()` which causes the effect to anchor itself to a side on the screen space layer\n    - Added `.screenSpacePosition()`, pretty straightforward what this does, sets the position of the effect in screen space\n    - Added `.screenSpaceScale()` which can help you stretch and fit the effect to the screen, even on different screen sizes\n- *Effects* - Added `.spriteAnchor()` which controls the effect\'s core anchor point within its container (defaults to 0.5 on X and Y)\n- *Effects* - Added support on `.atLocation()` for a secondary options object, which currently accepts:\n    - `cacheLocation: boolean` - causes the given object\'s location to be cached immediately rather than retrieved during the Sequence\'s runtime\n- *Effects* - Added `.snapToGrid()` which snaps the effect to the given location\'s closest grid section\n- *Effects* - Added `.scaleToObject()` which scales the effect to the bounds of the object, with an optional scalar on top of that\n- *Effects* - Added `.zeroSpriteRotation()` which causes an effect\'s sprite to remain un-rotated when its container rotates in animations\n- *Effects* - Tweaked `.size()` to also accept only one of height or width, the other will be automatically resized to keep the effect\'s ratio\n- *Effects* - Fixed `.persist()`ing effects with an end duration that doesn\'t loop would not properly stop at its end duration\n- *Effects* - Improved look of transparent .webm files\n- *Animations* - Renamed `.snapToSquare()` method to `.snapToGrid()` - the old method will be fully removed in 1.2.0\n- *Foundry* - Added libwrapper patch for .webm transparency not playing correctly in Foundry\n- *Sequencer* - Updated some sample macros\n- *Sequencer* - The `SequencerDatabase` accessor has been removed, and is now accessible with `Sequencer.Database`\n- *Sequencer* - The `SequencerDatabaseViewer` accessor has been removed, and is now accessible with `Sequencer.DatabaseViewer`\n- *Sequencer* - The `SequencerPreloader` accessor is deprecated, and is now accessible with `Sequencer.Preloader`\n\n### Version 1.0.3\n- *Sequencer* - Added animated space backgrounds (thanks to Keirsti on the Foundry VTT discord server)\n- *Sequencer* - Fixed Hyperspace macro placing the hyperspace intro and out incorrectly\n\n### Version 1.0.2 Hotfix\n- *Sequencer* - Changed Effect Viewer icon to something less controversial\n\n### Version 1.0.1\n- *Sequencer* - Renamed `.sequence()` method on Sequences to `.addSequence()` due to internal code conflicts\n- *Effects* - Added `.filter()` - was technically added in 1.0.0, but was left undocumented\n- *Effects* - Fixed `.size()` being scaled to account for grid size differences - it should now set the exact width/height in pixels\n\n### Version 1.0.0\n- *Sequencer* - Added recent Sequencer tools to the menu in the top left - you can disable these in the module settings\n- *Sequencer* - Added `Sequencer.EffectManager` to manage persistent effects - [read more here](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Effect-Manager)\n- *Sequencer* - Added the ability for you to implement your own Sequencer functions - [read more here](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Section-Manager)\n- *Sequencer* - `SequencerDatabase` is deprecated, and is now accessible with `Sequencer.Database` - 1.1.0 will remove the old path entirely\n- *Sequencer* - `SequencerDatabaseViewer` is deprecated, and is now accessible with `Sequencer.DatabaseViewer` - 1.1.0 will remove the old path entirely\n- *Sequencer* - `SequencerPreloader` is deprecated, and is now accessible with `Sequencer.Preloader` - 1.1.0 will remove the old path entirely\n- *Sequencer* - Fixed Documents sometimes not properly resolving to their PlaceableObject\n- *Sequencer* - Fixed settings not being client side - whoops\n- *Effects* - Added `.attachTo()` which causes the effect to be attached to a given object\n- *Effects* - Added `.persist()` which causes the effect to become permanent on the canvas until removed\n- *Effects* - Added `.extraEndDuration()` which allows `.persist()`-ed effects to stick around for a bit longer instead of end immediately\n- *Effects* - Tweaked `.missed()` to hit an area only facing the origin of the effect, if it had an origin and target\n- *Effects & Sounds* - Added support for wildcard paths, like `modules/jb2a_patreon/Library/1st_Level/Bardic_Inspiration/BardicInspiration_01_*_400x400.webm`\n\n### Version 0.6.12\n- *Sequencer* - Fixed an issue where the preloader would sometimes fail to preload\n- *Effects* - Fixed effects not playing on hex grids\n\n### Version 0.6.11 Hotfix\n- *Effects* - Fixed range-finding effects sometimes not picking the right distance\n\n### Version 0.6.10\n- *Sequencer* - Improved the search speed of the Database Viewer\n- *Sequencer* - Fixed previewing static images through the Database Viewer\n- *Sequencer* - Fixed bugs that caused the Database to sometimes fail registering new files\n- *Effects* - Fixed issue where `.delay()` would incorrectly contribute towards the effect\'s `.waitUntilFinished()` duration\n\n### Version 0.6.9 Hotfix\n- *Sequencer* - Fixed the database sometimes failing to get the correct file\n\n### Version 0.6.8 Hotfix\n- *Sequencer* - Fixed database not correctly finding range-based effects\n\n### Version 0.6.7\n- *Effects & Sounds* - Fixed `.locally()` and `.forUsers()` sometimes erroneously remembering users between different effects & sounds\n- *Effects* - Fixed `.scaleIn()` would not take a custom `.size()` into account\n- *Effects* - Fixed static images sometimes not playing due to duration being set to 0ms\n\n### Version 0.6.6\n- *Sequencer* - Added support for preloading files based on database paths\n- *Effects & Sounds* - Added `.locally()` and `.forUsers()`, which allow you to control which users will have the effect and sounds played for them\n- *Effects* - Improved positional handling of Tiles and TileDocuments\n\n### Version 0.6.5\n- *Sequencer* - Updated Sequencer Database Viewer layout to be more user friendly\n- *Effects* - Fixed bug with templates and raw positions not being respected\n\n### Version 0.6.4\n- *Sequencer* - Added Sequencer Database Viewer to the module settings, it allows you to preview effects and copy any files registered with Sequencer by other modules\n- *Sequencer* - Added client-side settings for users to be able to turn off effects and sounds being played locally\n- *Effects & Sounds* - Fixed effects and sounds playing on scenes they did not originate from\n- *Effects* - Added `.size()`, which sets the width and height of the effect in pixels\n- *Effects* - Added `rotate` option to `.moveTowards()`, which defaults to true. If set to false, the effect will not rotate towards the end location.\n- *Effects* - Fixed duration of effects using `.moveTowards()` not being calculated correctly\n- *Effects* - Fixed static image effects\' durations also not being calculated correctly\n\n### Version 0.6.3 Hotfix\n- *Effects* - Fixed effects failing to play static images\n\n### Version 0.6.2\n- *Sequencer* - Further small fixes to how the database registers files\n\n### Version 0.6.1\n- *Sequencer* - Removed the need for `.playIf()` to have to be given a function or a boolean\n- *Sequencer* - Fixed issues with the database when files were listed in arrays\n\n### Version 0.6.0\n**Breaking:**\n- *Effects* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.JB2A()` has been altered to set the gridsize to 200, as it was previously set to 100 - this will halve the size all JB2A on-the-spot effects, sorry! <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n**Additions:**\n- *Sequencer* - Added `SequencerPreloader` - you can now preload images, effects, and sounds for your players, read more on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Preloader)\n- *Sequencer* - Added support for templates and time ranges in database structure, more info on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/How-to:-Sequencer-Database)\n- *Effects* - Added support for static images such as webp, pngs, jpgs, etc\n- *Effects & Sounds* - Added `.startTime()`, `.startTimePerc()`, `.endTime()`, `.endTimePerc()`, and `.timeRange()`, more info on the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#start-time)\n- *Sounds* - Added `.addOverride()`, `.baseFolder()`, and `.setMustache()` support to sounds\n\n**Updates & Fixes:**\n- *Sequencer* - `.play()` now reliably resolves its promise at the end of the entire sequence\n- *Effects* - *Vastly* improved effect caching and loading speed of effects and sounds\n- *Effects* - Improved object position handling slightly when providing non-foundry class objects to `.atLocation()` and alike\n- *Effects* - Generally improved compatibility with `TokenDocument` and Foundry D&D 5E documents when getting their positions\n\n### Version 0.5.9\n- *Effects* - Added `.addPostOverride()` as an alternative to `.addOverride()`, which executes at the end of the effect data sanitation\n- *Effects* - Fixed `.gridSize()`, `.startPoint()`, and `.endPoint()` not being respected and being overridden by internal logic\n\n### Version 0.5.8 Hotfix\n- *Macros* - Fixed macros throwing error when playing sequence\n\n### Version 0.5.7\n- *Effects* - Fixed templates sometimes not being found\n- *Effects* - Re-added backwards compatibility with old macros that still use `data.distance` in overrides\n\n### Version 0.5.6\n- *Sequencer* - Added alpha version of the Sequencer Database Viewer\n- *Effects* - Added `.randomOffset()` which can add a random offset similar to `.missed()`, but *within* the bounds of the target token / tile / other. Check out the docs!\n- *Effects* - Fixed `.waitUntilFinished()` not being respected\n- *Effects* - Fixed `.offset()` throwing an error about a missing function\n- *Effects* - Fixed `.repeats()` throwing an error, because the entire function went missing in the last update >.>\n\n### Version 0.5.5 Hotfix\n- *Effects* - Fixed effects sometimes not playing\n\n### Version 0.5.4 Hotfix\n- *Effects* - Fixed melee attacks not picking the right JB2A template\n\n### Version 0.5.3\n- *Sequencer* - Added sound to the Hyperspeed Sample thanks to the wonderful AurelTristen over at [HellScape Tabletop Assets](https://www.patreon.com/HellScapeAssets) (even though they\'re not specifically focused on sound effects)\n- *Effects* - Fixed major issue with JB2A templates, causing effects to pick the wrong ranged attacks & other shenanigans\n- *Effects* - Fixed effect scale inconsistencies across scenes with different grid sizes\n\n### Version 0.5.2\n- *Sequencer* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> Removed support for Foundry Version 0.7.x <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Refactored animations into a dedicated animation engine\n- *Effects* - Added support for static image effects (.jpeg, .png, etc)\n- *Effects* - Fixed grid size sometimes not being taken into account when playing effects with `.reachTowards()`\n- *Sounds* - Vastly improved and fixed sound implementation, big thanks to ghost#2000!\n- *Sounds* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> Removed support for `.fadeIn()` and `.fadeOut()` in Sounds <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n### Version 0.5.1\n- *Sequencer* - Added two sample scenes with macros and accompanying art:\n    - An animated Oujia board made by md-mention2reply\n    - A Star Wars inspired hyperspeed scene-switching scene, effects, and macro\n- *Sequencer* - Removed Token Ease as dependency until we can solve its conflicts with other modules\n- *Effects* - Fixed effects not auto-centering on tokens\n- *Effects* - Fixed effects not finding the proper location when a previous effect\'s `.name()` was given\n- *Animations* - Fixed `.rotate()`, `.opacity()`, and `.volume()`, now they work even without having to use their respective in/out functions\n\n### Version 0.5.0\n- *Sequencer* - Module now depends on [Token Ease](https://github.com/fantasycalendar/FoundryVTT-TokenEase)\n- *Sequencer* - Added the Sequencer Database to help content creators! Read more on the [database documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Sequencer-Database) how to use it!\n- *Effects & Sounds* - Added support for database collections to the `.file()` method - more info can be found in the [docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#file)\n- *Animations, Effects & Sounds* - Added the following functions:\n    - `.audioVolume()`\n    - `.fadeInAudio()`\n    - `.fadeOutAudio()`\n- *Effects* - Added support for delays on these methods (e.g. a delay of -500 means it will finish 500ms before the end of the duration):\n    - `.rotateOut()`\n    - `.fadeOut()`\n    - `.scaleOut()`\n    - `.fadeOutAudio()`\n- *Animations* - Fixed `.rotateTowards()` to properly rotate towards the target without having to add an offset to properly line them up\n- *Effects* - Made effects more intelligent when determining locations when given partial object data with `id` collections\n- *Effects* - Fixed issues surrounding delays and fades\n- *Sounds* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.fadeIn()` and `.fadeOut()` will become deprecated in a future version, please switch to `.fadeInAudio()` and `.fadeOutAudio()` <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n\n### Version 0.4.6 Hotfix\n- *Effects* - Fixed effects not playing on tokens on 0.7.10 and below\n\n### Version 0.4.5\n- *Effects* - Added `.offset()` so that you can offset the effect - an optional parameter allows you to offset in local or canvas space\n- *Animations* - Added `.snapToSquare()`, which causes the given object to be snapped to the square it is moving or teleported towards\n- *Animations* - Fixed `.rotateIn()` and `.rotateOut()` not properly calculating rotation\n- *Animations* - Adjusted `.rotateTowards()` to instead consider the target position as the rotation origin, rather than the object\'s current position\n\n### Version 0.4.4\n- *Animations* - Added `.animation()` section - animate tokens and tiles! Check out the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Animations) how to use it!\n- *Effects* - Added official support for tiles in `.atLocation()`, `.moveTowards()`, etc\n- *Effects* - Tweaked how effects get locations when dealing with raw template data\n- *Sequencer* - Added `.sequence()` so you can combine multiple sequences into one\n- *Sequencer* - Updated all sample macros to 0.8.x conventions\n\n### Version 0.4.3 Minor Fixes\n- *Effects* - Removed error catch in `.file()` when providing it with something else than string or array\n- *Effects* - Fixed `.belowTokens()` and `.belowTiles()` throwing errors if no boolean was provided\n\n### Version 0.4.2 Hotfix\n- *Effects* - Added `.rotate()` which adds an offset to the effect\'s rotation\n- *Effects* - Fixed `.moveTowards()` not respecting given easing\n\n### Version 0.4.1\n- *Sequencer* - <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> **Breaking Changes**: Removed deprecated `.then()` method <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Tweaked `.play()` to now return a promise\n- *Sequencer* - Reworked module class structure\n- *Sequencer* - Added debug setting\n\n### Version 0.4.0\n- *Sequencer* - Renamed `.then()` to `.thenDo()` due to JavaScript reasons — <img src="images/siren.gif" width="12px" height="12px" alt="Siren"> `.then()` will be removed in 0.4.1 <img src="images/siren.gif" width="12px" height="12px" alt="Siren">\n- *Sequencer* - Removed the requirement to pass `true` as a second argument to `.then()` (now `.thenDo()`) if the function was async, it will now wait for it to finish if it is an `async function`\n- *Effects* - Added `.mirrorX()` and `.mirrorY()` to mirror the effect on that axis\n- *Effects* - Improved `.JB2A()` to better handle melee weapon attacks\n- *Effects* - Tweaked `.belowTiles()` and `.belowTokens()` to accept an optional boolean parameter whether the effect should play behind the respective element\n- *Effects* - Tweaked effects to assume that .webms have a base 100px internal grid for size consistency\n\n### Version 0.3.13 Hotfix\n- *Effects* - Fixed ANOTHER bug with `.belowTiles()` sometimes not playing below tiles\n\n### Version 0.3.12\n- *Effects* - Added `.opacity()` which controls the alpha of the effect being played\n- *Effects* - Fixed bug with `.belowTiles()` sometimes not playing below tiles\n\n### Version 0.3.11\n- *Effects* - Added `.belowTiles()` to play effects below tiles\n- *Effects* - Implemented better order handling - the effects created first will always be on top, each subsequent effect will be played below the previous\n- *Effects* - Added `.zIndex()` for you to have direct control over the order of effects\n- *Effects & Sounds* - Added `.duration()` which can override the duration of an effect or sound\n- *Effects & Sounds* - Tweaked `.waitUntilFinished()` to accept a single number parameter as a delay or to end the effect or sound earlier - read more in the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki#wait-until-finished)\n- *Sounds* - Added support for `.fadeIn()` and `.fadeOut()` - easing sadly doesn\'t work for sounds yet\n\n### Version 0.3.10\n- *Sequencer* - Added macro pack containing examples of Sequencer usages\n- *Effects* - Added the following animated functions:\n    - `.scaleIn()`\n    - `.scaleOut()`\n    - `.rotateIn()`\n    - `.rotateOut()`\n    - All of these can utilize any of the easings listed here: https://easings.net/\n    - Read the [documentation](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki/Effects#scale-in) how to use these\n- *Effects* - Added better error reporting when something goes wrong in the sequence\n- *Effects* - Fixed bug with scale sometimes overriding `.reachTowards()`\n\n### Version 0.3.9\n- *Effects* - Added `.belowTokens()` so you can now play effects, well, below tokens\n- *Effects* - Fixed effects not replicating properly (AGAIN)\n- *Effects* - Fixed effects not being able to use `.name()`d effects if they didn\'t miss - now any effect can be named and be used in future effects\n\n### Version 0.3.8 Hotfix\n- *Effects* - Fixed effects that were supposed to be once-off instead looping\n\n### Version 0.3.7\n- *Effects* - Added `.moveTowards()` and `.moveSpeed()` for missile-like behavior\n- *Effects* - Tweaked the way the effects layer is applied to the canvas\' layers\n- *Effects* - Fixed major issue with the way effects that were using `.missed()` and `.name()` were cached\n- *Sequencer* - Removed stray debug code\n\n### Version 0.3.6\n- *Effects* - Added `.fadeIn()` and `.fadeOut()` - you can now make your effects look slightly nicer!\n- *Effects* - Added support for cone and line templates with `.reachTowards()` and `.rotateTowards()` - it now reaches towards the end point of the template\n- *Effects* - Added `.name()` to effects - this will cause the effect\'s position to be stored and can then be used with `.atLocation()`, `.reachTowards()`, and `.rotateTowards()` to refer to previous effects\' locations\n    - Example: naming an impact effect with `.name("hit_location")` and making it miss with `.missed()`, and then have a subsequent effect use `.rotateTowards("hit_location")` to rotate towards the previous effect\'s calculated location\n- *Effects* - Fixed `.scale()` bug that caused it to not properly set the scale and then cause an error upon calling `.play()`\n- *Effects* - Removed `.moves()` for future implementation\n- *Sequencer* - Tweaked `.async()` and `.waitUntilFinished()` handling\n    - They now act the same on effect and sounds that only play once, but if it `.repeats()`, `.async()` causes the effect or sound to wait between each repetition, `.waitUntilFinished()` causes the sequencer to wait until the effect or sound has finished executing all of its repetitions, which may or may not wait for each effect or sound to play with `.async()`\n- *Sequencer* - Calling `.play()` now returns the sequence\n- *Sequencer* - Removed `FXMaster` dependency and implemented a custom canvas layer and effects class\n\n### Version 0.3.5 Hotfix\n- *Sequencer* - Fixed `.wait()` breaking due to the `.async()` and `.waitUntilFinished()` swap\n\n### Version 0.3.4 Hotfix\n- *Effects* - Fixed issue that caused the wrong scale to be applied when using `.reachTowards()`\n\n### Version 0.3.3\n- *Effects* - Added `.playIf()` ([docs](https://github.com/fantasycalendar/FoundryVTT-Sequencer/wiki#play-if)); this allows you to completely ignore playing an effect or sound, depending on a boolean or a function\n- *Sounds* - Added support for `.async()` and `.waitUntilFinished()` for sounds - requires both to be `true` due to code weirdness, I\'ll be refactoring this in the future\n- *Effects* - Refactored `.scale()` when it was provided with a minimum and maximum value, it now randomizes the scale of the effect when executed instead of when the method was called\n- *Effects & Sounds* - Refactored `.file()` for both effects and sounds so that providing an array of files no longer immediately picks one from the array, but randomly picks a file each time the section is executed\n- *Effects & Sounds* - Refactored how `.delay()` interacted with `.repeats()`, which should result in more consistent behavior\n- *Sequencer* - Swapped the functionality of `.async()` and `.waitUntilFinished()`, and clarified in the docs\n- *Sequencer* - Added support for random range within a `.wait()` block (like, `.wait(500, 1000)` etc)\n\n### Version 0.3.2 - 0.8.x ready!\n* *Effects* - Added `.playbackRate()` to effects, you can now speed up the play rate of your effects\n* *Sequencer* - Tweaked internal handling of `.async()` together with `.waitUntilFinished()` improved\n* *Sequencer* - Tweaked to use `ready` instead of `init` to load module\n\n### Version 0.3.1\n- *Effects* - Refactored `.randomizeMirror()` into `.randomizeMirrorX()` and `.randomizeMirrorY()`\n- *Effects* - Refactored scaling algorithm for `.reachTowards()`\n- *Sequencer* - Added support for random `.wait()` interval\n\n### Version 0.3.0\n- *Effects* - Refactored `.aimTowards()` into `.rotateTowards()` and `.reachTowards()`\n- *Effects* - Refactored how `.missed()` chooses the location to hit and now takes token size into account\n- *Effects* - Added `.JB2A()` to automatically set the effect to handle their sprites in the best way possible\n- *Effects* - Added `.randomizeMirror()` to randomly mirror sprites on the Y axis\n- *Effects* - Added Mustache support in file names\n\n### Version 0.2.0\n- *Sequencer* - Added support for executing macros\n- *Sequencer* - Added support for playing sounds\n- *Sequencer* - Wrapped classes in proxies to simplify fluid interface (gets rid of `.done()` on effects and sounds)\n\n### Version 0.1.0\n- First implementation\n';
 var root_2 = /* @__PURE__ */ from_html(`<div class="sequencer-changelog-status sequencer-changelog-error"><p> </p> <p><a target="_blank" rel="noopener noreferrer">View on GitHub</a></p></div>`);
 var root_3 = /* @__PURE__ */ from_html(`<div class="sequencer-changelog-status">No changelog entries found.</div>`);
 var root_6 = /* @__PURE__ */ from_html(`<span class="sequencer-changelog-latest-badge">Latest</span>`);
@@ -30836,12 +34944,14 @@ Hooks.once("ready", async function() {
     flagManager._databaseId = database?.id ?? null;
   }
   SequencerFoundryReplicator.registerHooks();
+  SequencerMotionManager.registerHooks();
   InteractionManager.initialize();
 });
 Hooks.on("canvasTearDown", () => {
   canvasReady = false;
   SequencerEffectManager.tearDownPersistentEffects();
   SequencerSoundManager.tearDownPersistentSounds();
+  SequencerMotionManager.tearDownPersistentMotions();
 });
 const setupModule = foundry.utils.debounce(() => {
   if (!moduleValid) return;
@@ -30855,6 +34965,7 @@ const setupModule = foundry.utils.debounce(() => {
     canvasReady = true;
     SequencerEffectManager.initializePersistentEffects();
     SequencerSoundManager.initializePersistentSounds();
+    SequencerMotionManager.initializePersistentMotions();
   }
 }, 25);
 Hooks.on("canvasReady", () => {
@@ -30878,6 +34989,7 @@ function initializeModule() {
     EffectManager: SequencerEffectManager,
     SoundManager: SequencerSoundManager,
     SectionManager: sectionManager,
+    MotionManager: SequencerMotionManager,
     registerEase,
     BaseSection: Section,
     CONSTANTS: {
@@ -30906,6 +35018,7 @@ function initializeModule() {
   SequencerEffectManager.setup();
   SequencerSoundManager.setup();
   PasteManager.setup();
+  SequenceManager.RunningSequences.startPruneTimer();
   PluginsManager.initialize();
   Hooks.on("renderChatMessageHTML", (_message, html2) => {
     const links = html2.querySelectorAll('[data-action="sequencer-show-changelog"]');

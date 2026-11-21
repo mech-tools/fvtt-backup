@@ -1,5 +1,4 @@
 import CounterConfig from "./counterConfig.js";
-import { DurationType } from "./durationType.js";
 import { createDuration, getRemainingDuration } from "./effectUtils.js";
 
 export default class StatusCounter {
@@ -13,13 +12,21 @@ export default class StatusCounter {
      * The type of the counter.
      * @type {string}
      */
-    type = "default";
+    type;
 
     /**
-     * The path to the counter's source value.
-     * @type {string}
+     * @returns {object} The configuration of the counter.
      */
-    dataSource = "flags.statuscounter.value";
+    get config() {
+        return this.parent.getFlag("statuscounter", "config") ?? {};
+    }
+
+    /**
+     * @returns {string} The path to the counter's source value.
+     */
+    get dataSource() {
+        return this.config.dataSource ?? "flags.statuscounter.value";
+    }
 
     /**
      * Indicates whether the counter's value may become negative.
@@ -28,27 +35,29 @@ export default class StatusCounter {
     // allowNegative = false;
 
     /**
-     * Indicates whether the counter should multiply the parent effect's changes.
-     * @type {boolean}
+     * @returns {boolean} Indicates whether the counter should multiply the parent effect's changes.
      */
-    multiplyEffect = false;
+    get multiplyEffect() {
+        return this.config.multiplyEffect ?? false;
+    }
 
     /**
-     * The mode for displaying the effect's duration.
-     * @see DurationType
-     * @type {number}
+     * @returns {boolean} Indicates whether setting values changes the duration instead of the data source.
      */
-    durationType = DurationType.None;
+    get modifyDuration() {
+        return this.config.modifyDuration ?? false;
+    }
 
     /**
-     * Indicates whether setting values changes the duration instead of the data source.
-     * @type {boolean}
+     * @returns {string?} The unit for displaying the effect's duration.
      */
-    modifyDuration = false;
+    get durationUnit() {
+        return this.parent.duration.units;
+    }
 
     constructor(parent, data) {
         this.parent = parent;
-        Object.assign(this, data);
+        this.type = data.type ?? "default";
     }
 
     /**
@@ -74,32 +83,38 @@ export default class StatusCounter {
      */
     static create(document, data) {
         // Apply duration instead of value.
-        const remaining = getRemainingDuration(document);
-        if (remaining > 0 && remaining < 1000 && !data.config.hasOwnProperty("durationType")) {
-            data.config.durationType = DurationType.Round;
-        }
-
         if (data.config.modifyDuration) {
-            const durationType = data.config.durationType ?? DurationType.None;
-            if (durationType !== DurationType.None) {
-                const durationUpdate = createDuration(document, data.value, durationType);
-                document.updateSource(durationUpdate);
-                data.value = 1;
-                data.visible = false;
-            }
+            const durationUpdate = createDuration(document, data.value, document.duration.units);
+            document.updateSource(durationUpdate);
+            data.value = 1;
+            data.visible = false;
         }
 
         data.visible ??= data.value > 1 || game.settings.get("statuscounter", "displayOne") === "always";
 
         if (data.config.hasOwnProperty("dataSource")) {
             document.updateSource({ [data.config.dataSource]: data.value });
-        } else if (game.modules.get("dae")?.active && document.getFlag("dae", "stackable")?.startsWith("count")) {
-            // Use Dynamic Active Effects stack count for its stackable effects.
-            data.config.dataSource = "flags.dae.stacks";
-            document.updateSource({ "flags.dae.stacks": data.value });
         }
 
         document.updateSource({ "flags.statuscounter": data });
+    }
+
+    /**
+     * Applies data for a modified counter to the given document update.
+     * @param {Document} document The document that is being updated.
+     * @param {object} changes The changes of the update.
+     */
+    static update(document, changes) {
+        if (foundry.utils.hasProperty(changes, "flags.statuscounter.visible")) return;
+
+        const { statusCounter } = document;
+        if (!statusCounter || !statusCounter.dataSource) return;
+
+        // Refresh visibility when an external data source changes.
+        const value = foundry.utils.getProperty(changes, statusCounter.dataSource);
+        if (value !== undefined) {
+            foundry.utils.setProperty(changes, "flags.statuscounter.visible", statusCounter._isVisible(value));
+        }
     }
 
     /**
@@ -141,7 +156,6 @@ export default class StatusCounter {
 
     /**
      * @returns {number} The source value of the counter.
-     * @private
      */
     get _sourceValue() {
         return foundry.utils.getProperty(this.parent._source, this.dataSource)
@@ -158,11 +172,9 @@ export default class StatusCounter {
         // if (!this.allowNegative) value = Math.max(0, value);
         if (this._isNegative(value)) return this._deleteParent();
 
-        const displayOne = game.settings.get("statuscounter", "displayOne");
-        const visible = value > 1 || displayOne === "always" || displayOne === "countdown" && this._sourceValue > 1;
         return this.parent.update({
             [this.dataSource]: value,
-            "flags.statuscounter.visible": visible,
+            "flags.statuscounter.visible": this._isVisible(value),
         });
     }
 
@@ -172,9 +184,7 @@ export default class StatusCounter {
      * @returns {Promise} A promise representing the effect update.
      */
     increment(alt = false) {
-        let { modifyDuration } = this;
-        if (alt) modifyDuration = !modifyDuration;
-        return modifyDuration ? this.setDuration(this.displayDuration + 1) : this.setValue(this._sourceValue + 1);
+        return this._shouldModifyDuration(alt) ? this.setDuration(Math.max(0, this._sourceDuration) + 1) : this.setValue(this._sourceValue + 1);
     }
 
     /**
@@ -183,9 +193,7 @@ export default class StatusCounter {
      * @returns {Promise} A promise representing the effect update.
      */
     decrement(alt = false) {
-        let { modifyDuration } = this;
-        if (alt) modifyDuration = !modifyDuration;
-        return modifyDuration ? this.setDuration(this.displayDuration - 1) : this.setValue(this._sourceValue - 1);
+        return this._shouldModifyDuration(alt) ? this.setDuration(this._sourceDuration - 1) : this.setValue(this._sourceValue - 1);
     }
 
     /**
@@ -195,24 +203,33 @@ export default class StatusCounter {
      * @returns {Promise} A promise representing the effect update.
      */
     set(value, alt = false) {
-        let { modifyDuration } = this;
-        if (alt) modifyDuration = !modifyDuration;
-        return modifyDuration ? this.setDuration(value) : this.setValue(value);
+        return this._shouldModifyDuration(alt) ? this.setDuration(value) : this.setValue(value);
     }
 
     /**
      * @returns {number?} The remaining duration to display.
      */
     get displayDuration() {
-        switch (this.durationType) {
-            case DurationType.Round: return Math.ceil(getRemainingDuration(this.parent));
-            case DurationType.Turn:
-                const remaining = this.parent.duration?.remaining ?? 0;
-                const rounds = Math.floor(remaining);
-                const turnsPerRound = game.combat?.turns.length ?? 1;
-                return Math.round(rounds * turnsPerRound + (remaining - rounds) * 100);
-            default: return null;
-        }
+        if (this.hideDuration) return null;
+        const remaining = getRemainingDuration(this.parent);
+        return remaining === null ? null : Math.ceil(remaining);
+    }
+
+    /**
+     * @returns {string} A human-readable string representing the {@link displayDuration}.
+     */
+    get renderedDuration() {
+        const { displayDuration } = this;
+        if (displayDuration === null) return "";
+        if (displayDuration <= 0) return "X";
+        return `${displayDuration}`;
+    }
+
+    /**
+     * @returns {number} The source duration of the effect.
+     */
+    get _sourceDuration() {
+        return getRemainingDuration(this.parent) ?? 0;
     }
 
     /**
@@ -221,10 +238,19 @@ export default class StatusCounter {
      * @returns {Promise} A promise representing the effect update.
      */
     setDuration(value) {
-        if (this.durationType === DurationType.None) return Promise.resolve();
         if (this._isOver(value)) return this._deleteParent();
+        if (this.parent.start) {
+            // Only change the value when updating an existing duration.
+            const delta = value - this._sourceDuration;
+            return this.parent.update({
+                duration: {
+                    value: this.parent._source.duration.value + delta,
+                    expired: false,
+                },
+            });
+        }
 
-        const durationUpdate = createDuration(this.parent, value, this.durationType);
+        const durationUpdate = createDuration(this.parent, value, this.durationUnit);
         return this.parent.update(durationUpdate);
     }
 
@@ -264,12 +290,21 @@ export default class StatusCounter {
     }
 
     /**
+     * Determines if an operation should modify the value or the duration.
+     * @param {boolean} alt Toggle the modification of the value or the duration. 
+     * @returns True if the duration should be modified, false if the value should be modified.
+     */
+    _shouldModifyDuration(alt) {
+        return alt ? !this.modifyDuration : this.modifyDuration;
+    }
+
+    /**
      * Removes the parent effect from its actor.
      * @returns {Promise} A promise representing the deletion.
      */
     _deleteParent() {
-        if (game.system.id === "sfrpg" && this.parent.actor?._isCondition(this.parent)) {
-            return this.parent.actor.setCondition(this.parent.name.toLowerCase(), false);
+        if (game.system.id === "sfrpg" && this.parent.actor?.hasCondition(this.parent.name.toLowerCase())) {
+          return this.parent.actor.setCondition(this.parent.name.toLowerCase(), false);
         }
 
         return this.parent.transfer ? this.parent.update({ disabled: true }) : this.parent.delete();
@@ -282,5 +317,17 @@ export default class StatusCounter {
      */
     _multiplyDelta(delta) {
         return this.multiplyEffect && typeof (delta) === "number" ? delta * this.displayValue : delta;
+    }
+
+    /**
+     * Determines if the counter should be visible after changing to the given value.
+     * @param {number} value The new value to display.
+     * @returns {boolean} Whether the counter should be visible.
+     */
+    _isVisible(value) {
+        if (value > 1) return true;
+
+        const displayOne = game.settings.get("statuscounter", "displayOne");
+        return displayOne === "always" || displayOne === "countdown" && this._sourceValue > 1;
     }
 }

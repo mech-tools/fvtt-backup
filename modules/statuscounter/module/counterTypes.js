@@ -1,6 +1,6 @@
 import StatusCounter from "./counter.js";
-import { DurationType } from "./durationType.js";
 import { getEffectId } from "./effectUtils.js";
+import { getDefaultConfig } from "./settings.js";
 
 /**
  * Map of registered counter types and their implementation class.
@@ -60,62 +60,36 @@ export function initializeCounters() {
         });
 
         Hooks.on("preCreateItem", item => {
-            if (item.actor?._isCondition(item)) _createDocumentCounter(item, item.name.toLowerCase());
+            if (item.actor?._isStatusEffect(item.name.toLowerCase()) && !item.actor?.hasCondition(item.name.toLowerCase())) _createDocumentCounter(item, item.name.toLowerCase());
         });
     }
-
-    // Register hook to adjust the cached instance when its data changes.
-    Hooks.on("updateActiveEffect", (effect, changes) => {
-        const counterData = foundry.utils.getProperty(changes, "flags.statuscounter.config");
-        if (counterData) Object.assign(effect._statusCounter, counterData);
-    });
-
-    // Register hook to redraw counters when duration changes.
-    Hooks.on("updateCombat", (combat, changes, _options, userId) => {
-        if (!(changes.hasOwnProperty("round") || changes.hasOwnProperty("turn"))) return;
-
-        for (const combatant of combat.combatants) {
-            const { actor, token } = combatant;
-            if (!actor || !token?.object) continue;
-
-            let hasDuration = false;
-            for (const effect of actor.appliedEffects) {
-                const duration = effect.statusCounter.displayDuration;
-                if (duration === null) continue;
-                if (effect.statusCounter._isOver(duration)) {
-                    if (game.user.id === userId && game.user.isGM) effect.statusCounter._deleteParent();
-                } else {
-                    hasDuration = true;
-                    break;
-                }
-            }
-
-            if (game.system.id === "sfrpg") hasDuration ||= (actor.system.timedEffects?.size ?? 0) > 0;
-            if (hasDuration) token.object.renderFlags.set({ refreshEffects: true });
-        }
-    });
 
     // Extend add and multiply operations on active effects.
     if (game.modules.get("lib-wrapper")?.active) {
         // Override using libWrapper: https://github.com/ruipin/fvtt-lib-wrapper
-        libWrapper.register("statuscounter", "CONFIG.ActiveEffect.documentClass.prototype._applyAdd",
-            function (wrapped, actor, change, current, delta, changes) {
-                wrapped(actor, change, current, this.statusCounter._multiplyDelta(delta), changes);
+        libWrapper.register("statuscounter", "CONFIG.ActiveEffect.documentClass.applyChange",
+            function (wrapped, actor, change, options) {
+                _multiplyChange(change);
+                return wrapped(actor, change, options);
             }, "WRAPPER");
-        libWrapper.register("statuscounter", "CONFIG.ActiveEffect.documentClass.prototype._applyMultiply",
-            function (wrapped, actor, change, current, delta, changes) {
-                wrapped(actor, change, current, this.statusCounter._multiplyDelta(delta), changes);
-            }, "WRAPPER");
+        libWrapper.register("statuscounter", "CONFIG.Actor.documentClass.prototype.onUpdateEffectDurations",
+            function (effects, event, context) {
+                _refreshEffectDurations(this, effects);
+            }, "LISTENER");
     } else {
         // Manual override.
-        const originalAdd = CONFIG.ActiveEffect.documentClass.prototype._applyAdd;
-        CONFIG.ActiveEffect.documentClass._applyAdd = function (actor, change, current, delta, changes) {
-            return originalAdd.apply(this, [actor, change, current, this.statusCounter._multiplyDelta(delta), changes]);
+        const ActiveEffect = foundry.documents.ActiveEffect.implementation;
+        const originalApplyChange = ActiveEffect.applyChange;
+        ActiveEffect.applyChange = function (actor, change, options) {
+            _multiplyChange(change);
+            return originalApplyChange.apply(this, [actor, change, options]);
         }
 
-        const originalMultiply = CONFIG.ActiveEffect.documentClass.prototype._applyMultiply;
-        CONFIG.ActiveEffect.documentClass._applyMultiply = function (actor, change, current, delta, changes) {
-            return originalMultiply.apply(this, [actor, change, current, this.statusCounter._multiplyDelta(delta), changes]);
+        const Actor = foundry.documents.Actor.implementation;
+        const originalDurationCallback = Actor.prototype.onUpdateEffectDurations;
+        Actor.prototype.onUpdateEffectDurations = async function (effects, event, context) {
+            _refreshEffectDurations(this, effects);
+            return originalDurationCallback.apply(this, arguments);
         }
     }
 }
@@ -153,13 +127,23 @@ export function queueCreation(token, statusId, value, alt) {
  * Fetches any stored creation data for the given document and removes it from the queue.
  * @param {Document} document The effect to create.
  * @param {string} statusId The id of the created effect's status.
- * @returns {object} The creation data for the effect.
+ * @returns {object?} The creation data for the effect or null if no creation was queued.
  */
 export function unqueueCreation(document, statusId) {
     const statusKey = `${document.parent?.uuid}-${statusId}`;
     const entry = creationQueue.get(statusKey);
     creationQueue.delete(statusKey);
-    return entry ?? document.flags?.statuscounter ?? { value: 1, alt: false };
+    return entry;
+}
+
+/**
+ * Multiplies the delta value of the given ActiveEffect change by the counter's stack count.
+ * @param {foundry.documents.types.ActiveEffectChangeData} change The change to multiply.
+ */
+function _multiplyChange(change) {
+    if (change.effect?.statusCounter && ["add", "subtract", "multiply"].includes(change.type)) {
+        change.value = change.effect.statusCounter._multiplyDelta(change.value);
+    }
 }
 
 /**
@@ -168,21 +152,47 @@ export function unqueueCreation(document, statusId) {
  * @param {string} statusId The id of the status that the document represents.
  */
 function _createDocumentCounter(document, statusId) {
-    const entry = unqueueCreation(document, statusId);
+    let entry = unqueueCreation(document, statusId);
+    if (!entry && document.flags?.statuscounter) return; // Don't touch copied effects with existing data.
+    entry ??= { value: 1, alt: false };
 
     // Load and merge defaults from settings.
     const type = statusTypes[statusId] ?? "default";
     const defaultData = {
         value: entry.value,
-        config: game.settings.get("statuscounter", "counterDefaults")?.[statusId] ?? {},
+        config: getDefaultConfig(statusId),
     };
-    defaultData.config.type ??= type;
-    if (entry.alt) {
-        defaultData.config.modifyDuration = !defaultData.config.modifyDuration;
-        if (defaultData.config.modifyDuration) defaultData.config.durationType ||= DurationType.Round;
+
+    // Apply default unit unless the effect already has a configured duration.
+    if (defaultData.config.durationUnit) {
+        if (!document.isTemporary) {
+            document.updateSource({ "duration.units": defaultData.config.durationUnit });
+        }
+
+        delete defaultData.config.durationUnit;
     }
+
+    // When holding alt, invert the duration behavior of the default configuration.
+    if (entry.alt) defaultData.config.modifyDuration = !defaultData.config.modifyDuration;
 
     // Finalize data with implementing class.
     const cls = counterTypes[type] ?? StatusCounter;
     cls.create(document, defaultData);
+
+    // Revert the inversion used for initializing counter data.
+    if (entry.alt) document.updateSource({ "flags.statuscounter.config.modifyDuration": !defaultData.config.modifyDuration });
+}
+
+/**
+ * Determines if any of the given effects has a visible duration and refreshes the effects accordingly.
+ * @param {foundry.documents.Actor} actor The parent actor of the effects.
+ * @param {foundry.documents.ActiveEffect[]} effects The effects that changed their duration.
+ */
+function _refreshEffectDurations(actor, effects) {
+    const SHOW_ICON = CONST.ACTIVE_EFFECT_SHOW_ICON;
+    const hasDisplayedDurations = effects.some(e => {
+        const hasIcon = e.showIcon === SHOW_ICON.ALWAYS || (e.showIcon === SHOW_ICON.CONDITIONAL && e.isTemporary);
+        return hasIcon && e.statusCounter.displayDuration !== null;
+    });
+    if (hasDisplayedDurations) actor.getActiveTokens().forEach(token => token.renderFlags.set({ refreshEffects: true }));
 }

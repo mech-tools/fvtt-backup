@@ -1,5 +1,174 @@
 # Changelog
 
+## [v8.4.2] - 2026-10-20
+- Added localizations for the October Halloween FXMaster+ release, Living Shadows
+
+## [v8.4.1] - 2026-09-27
+Welcome to FXMaster v8.4! I've been focused on performance for this release, to be fair it's something that never really feels done. Thankfully performance has seen some huge improvements that should be noticeable for all users (I hope). In my own personal testing I saw gains of 100-150 fps on a 240 fps monitor for performance testing scenes that had previously (purposefully) struggled. This pass also cleaned up some existing masking bugs I came across during testing that had not been reported
+- The compositor has been cleaned up to avoid building duplicate (equivalent) suppression masks and cutouts wherever found
+- Reduced CPU work (especially on leveled scenes) by improving the rendering operations tree
+- Reduced total rendering passes by avoiding unnecessary intermediate filter captures
+- Improved the masking system by reusing compatible allocations from previous camera positions. This especially improves panning performance on Levels scenes by avoiding repeatedly destroying and recreating large textures in many instances
+- Worked with an artist to create a consistent set of FXMaster and FXMaster+ particle effect icons. Because the icons have been added piecemeal over time I wasn't happy with the mish-mash of styles, finally took the time to have that cleaned up.
+- Increased the size of particle and filter effect icons in the managers for better visibility
+- Added icons to the particle and filter effect region behavior lists
+- Added a Region Boundary Avoidance parameter to Animal type particles deployed within Regions. This setting will cause those particles to avoid the region border, which can solve issues like a bat flying directly through a wall, fish swimming directly into a beach, etc
+- Updated particle and filter effects to consistently fade in and out when turned on or off at the scene level
+- Updated particle effects to consistently fade in and out when parameter changes are made at the scene level
+- Updated the Predator filter with a Token Heat Seek mode, which will highlight tokens with a heat map effect
+- Resolved a bug where using the Below Tiles parameter in a region could cause an effect to crash
+- Cleaned up a few region lifecycle issues introduced when effect parameters were allowed to be adjusted in real time within region behaviors
+- Cleaned up and added localizations for the September FXMaster+ Fireworks effect
+
+## [v8.4.0] - 2026-09-27
+Welcome to FXMaster v8.4! I've been focused on performance for this release, to be fair it's something that never really feels done. Thankfully performance has seen some huge improvements that should be noticeable for all users (I hope). In my own personal testing I saw gains of 100-150 fps on a 240 fps monitor for performance testing scenes that had previously (purposefully) struggled. This pass also cleaned up some existing masking bugs I came across during testing that had not been reported
+- The compositor has been cleaned up to avoid building duplicate (equivalent) suppression masks and cutouts wherever found
+- Reduced CPU work (especially on leveled scenes) by improving the rendering operations tree
+- Reduced total rendering passes by avoiding unnecessary intermediate filter captures
+- Improved the masking system by reusing compatible allocations from previous camera positions. This especially improves panning performance on Levels scenes by avoiding repeatedly destroying and recreating large textures in many instances
+- Worked with an artist to create a consistent set of FXMaster and FXMaster+ particle effect icons. Because the icons have been added piecemeal over time I wasn't happy with the mish-mash of styles, finally took the time to have that cleaned up.
+- Increased the size of particle and filter effect icons in the managers for better visibility
+- Added icons to the particle and filter effect region behavior lists
+- Added a Region Boundary Avoidance parameter to Animal type particles deployed within Regions. This setting will cause those particles to avoid the region border, which can solve issues like a bat flying directly through a wall, fish swimming directly into a beach, etc
+- Updated particle and filter effects to consistently fade in and out when turned on or off at the scene level
+- Updated particle effects to consistently fade in and out when parameter changes are made at the scene level
+- Updated the Predator filter with a Token Heat Seek mode, which will highlight tokens with a heat map effect
+- Resolved a bug where using the Below Tiles parameter in a region could cause an effect to crash
+- Cleaned up a few region lifecycle issues introduced when effect parameters were allowed to be adjusted in real time within region behaviors
+- Cleaned up and added localizations for the September FXMaster+ Fireworks effect
+
+## [v8.3.6] - 2026-08-30
+- Added additional parameters to the Predator effect. Now includes Thermal options to make the Predator effect more realistic.
+- Added new Above Darkness parameter to Filter Effects to allow them to play above Foundry darkness. This applies to Lightning, Lightning Bolts, Aurora Borealis, Fire, Neon, and Sunlight
+- Added module setting cache accessor, should help performance on scenes with many tokens. Thanks Hamilcarbarcas!
+- Added aboveDarkness as a Presets API optional, default true
+- Some performance improvements for large scenes using Suppression.
+- Resolved bug where tokens on different levels could display cutouts in a suppression region which would incorrectly display particle or filter effects
+- Updated localizations for August FXMaster+ effect, Neon
+
+## [v8.3.5] - 2026-08-09
+- Added new module setting 'Disable Grid Movement Highlighting'. This setting will disable the full grid highlighting for a tokens path in gridded mode. This setting is meant for users who want to more clearly see Token Interaction events (tokens disrupting leaves, popping bubbles, etc)
+- Updated Cloudy and Partly Cloudy presets to have an opacity of 0.5
+- Updated the Manage API Effects window to have better column spacing
+- Resolved suppression regions applying suppression to overhead levels when the 'Apply Region Behaviors to Overhead Levels' setting was turned off
+- Resolved some invalid particle naming in the Foundry default Weather Effect list
+- Resolved issue with particle or filter effects applied to multiple levels not displaying properly
+- Resolved a couple of performance bugs
+
+## [v8.3.4] - 2026-08-02
+- Added Orbit mode to the Clouds particle effect. Should give some fun options
+- Added Token Disposition multi-select to Token Avoidance effects (Rats, Spiders, Ghosts, etc). This allows stopping rats from avoiding enemy type tokens, for example.
+
+## [v8.3.3] - 2026-07-27
+- Resolved a bug where some Particle parameters would not display
+
+## [v8.3.2] - 2026-07-27
+Welcome to FXMaster V8.3.0! This is an incredibly exciting update with some features I've been working on for a while that enhance the natural feel of effects on canvas. Many effects now have either a Background mode, Token Trails mode, or both! These options can really spice up your environmental effects with persistent time-based background fills, and token trails that interact with various particles and filters! The Wind and Duststorm effects for FXMaster+ also get some exciting updates that allow tying particle effects direction into the wind direction, and the ability to paint Wind areas to allow defining trees, bushes, etc that should be effected by wind displacement/movement. Tons of other small tweaks all over the place
+- Added Background mode to FXMaster effects Snow, Snowstorm, Rain, and Autumn Leaves. Added background mode to FXMaster+ effects Summer Leaves, Sakura Bloom, Duststorm, and Sandstorm
+  - Background mode contains a number of parameters including fill over time or fixed background density. Fill over time will allow setting a time to fill which will cause the background to organically introduce the effect in the background over time.
+- Added Token Interactivity to FXMaster effects Fog, Snow, Snowstorm, Rain, Autumn Leaves, Bubbles, Rats, and Spiders. Added Token Interactivity to FXMaster+ effects Water, Sakura Bloom, Duststorm, Sandstorm, Fish, Fireflies, and custom user particle effects
+  - Token Interactivity covers a number of different interactions including bubbles popping, leaves flying into the air as a token walks through them, paths created in snowy areas, and more!
+- Added Tooltip compass nomenclature readout for effects with a Direction parameter. This will update in real time to display N/E/S/etc depending on the degrees set.
+- Added tint parameter to the Lightning effect
+- Added direction parameter to the Fog filter effect, allows further customization for fog which was a bit limited.
+- Updated Rain effect. Rain now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and looks better imo
+- Updated Snowstorm effect. Snowstorm now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and definitely looks better. Snowstorm also receives a sweeping snow effect when the background is turned on that can emulate a heavy snowstorm really well.
+- Updated and improved V14 levels logic by converting some bespoke FXMaster code to use Foundrys native detection handling
+- Updated Detach Window handling in V14 to fix a few bugs and remove empty deadspace
+- Removed the FXMaster compendium pack. The macro examples there were outdated, macros can be saved and inspected by generating them directly from the Save Particle and Filter Effects as Macro controls button
+- Resolved V14 levels issue where multiple levels with a suppression behavior would not properly suppress in certain levels scenarios.
+- Resolved regions not normalizing fxmaster parameter values properly at runtime
+- Resolved isometric modules causing FXMaster scene effects to not apply properly
+
+## [v8.3.2] - 2026-07-26
+Welcome to FXMaster V8.3.0! This is an incredibly exciting update with some features I've been working on for a while that enhance the natural feel of effects on canvas. Many effects now have either a Background mode, Token Trails mode, or both! These options can really spice up your environmental effects with persistent time-based background fills, and token trails that interact with various particles and filters! The Wind and Duststorm effects for FXMaster+ also get some exciting updates that allow tying particle effects direction into the wind direction, and the ability to paint Wind areas to allow defining trees, bushes, etc that should be effected by wind displacement/movement. Tons of other small tweaks all over the place
+- Added Background mode to FXMaster effects Snow, Snowstorm, Rain, and Autumn Leaves. Added background mode to FXMaster+ effects Summer Leaves, Sakura Bloom, Duststorm, and Sandstorm
+  - Background mode contains a number of parameters including fill over time or fixed background density. Fill over time will allow setting a time to fill which will cause the background to organically introduce the effect in the background over time.
+- Added Token Interactivity to FXMaster effects Fog, Snow, Snowstorm, Rain, Autumn Leaves, Bubbles, Rats, and Spiders. Added Token Interactivity to FXMaster+ effects Water, Sakura Bloom, Duststorm, Sandstorm, Fish, Fireflies, and custom user particle effects
+  - Token Interactivity covers a number of different interactions including bubbles popping, leaves flying into the air as a token walks through them, paths created in snowy areas, and more!
+- Added Tooltip compass nomenclature readout for effects with a Direction parameter. This will update in real time to display N/E/S/etc depending on the degrees set.
+- Added tint parameter to the Lightning effect
+- Added direction parameter to the Fog filter effect, allows further customization for fog which was a bit limited.
+- Updated Rain effect. Rain now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and looks better imo
+- Updated Snowstorm effect. Snowstorm now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and definitely looks better. Snowstorm also receives a sweeping snow effect when the background is turned on that can emulate a heavy snowstorm really well.
+- Updated and improved V14 levels logic by converting some bespoke FXMaster code to use Foundrys native detection handling
+- Updated Detach Window handling in V14 to fix a few bugs and remove empty deadspace
+- Removed the FXMaster compendium pack. The macro examples there were outdated, macros can be saved and inspected by generating them directly from the Save Particle and Filter Effects as Macro controls button
+- Resolved V14 levels issue where multiple levels with a suppression behavior would not properly suppress in certain levels scenarios.
+- Resolved regions not normalizing fxmaster parameter values properly at runtime
+- Resolved isometric modules causing FXMaster scene effects to not apply properly
+
+## [v8.3.1] - 2026-07-25
+Welcome to FXMaster V8.3.0! This is an incredibly exciting update with some features I've been working on for a while that enhance the natural feel of effects on canvas. Many effects now have either a Background mode, Token Trails mode, or both! These options can really spice up your environmental effects with persistent time-based background fills, and token trails that interact with various particles and filters! The Wind and Duststorm effects for FXMaster+ also get some exciting updates that allow tying particle effects direction into the wind direction, and the ability to paint Wind areas to allow defining trees, bushes, etc that should be effected by wind displacement/movement. Tons of other small tweaks all over the place
+- Added Background mode to FXMaster effects Snow, Snowstorm, Rain, and Autumn Leaves. Added background mode to FXMaster+ effects Summer Leaves, Sakura Bloom, Duststorm, and Sandstorm
+  - Background mode contains a number of parameters including fill over time or fixed background density. Fill over time will allow setting a time to fill which will cause the background to organically introduce the effect in the background over time.
+- Added Token Interactivity to FXMaster effects Fog, Snow, Snowstorm, Rain, Autumn Leaves, Bubbles, Rats, and Spiders. Added Token Interactivity to FXMaster+ effects Water, Sakura Bloom, Duststorm, Sandstorm, Fish, Fireflies, and custom user particle effects
+  - Token Interactivity covers a number of different interactions including bubbles popping, leaves flying into the air as a token walks through them, paths created in snowy areas, and more!
+- Added Tooltip compass nomenclature readout for effects with a Direction parameter. This will update in real time to display N/E/S/etc depending on the degrees set.
+- Added tint parameter to the Lightning effect
+- Added direction parameter to the Fog filter effect, allows further customization for fog which was a bit limited.
+- Updated Rain effect. Rain now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and looks better imo
+- Updated Snowstorm effect. Snowstorm now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and definitely looks better. Snowstorm also receives a sweeping snow effect when the background is turned on that can emulate a heavy snowstorm really well.
+- Updated and improved V14 levels logic by converting some bespoke FXMaster code to use Foundrys native detection handling
+- Updated Detach Window handling in V14 to fix a few bugs and remove empty deadspace
+- Removed the FXMaster compendium pack. The macro examples there were outdated, macros can be saved and inspected by generating them directly from the Save Particle and Filter Effects as Macro controls button
+- Resolved V14 levels issue where multiple levels with a suppression behavior would not properly suppress in certain levels scenarios.
+- Resolved regions not normalizing fxmaster parameter values properly at runtime
+- Resolved isometric modules causing FXMaster scene effects to not apply properly
+
+## [v8.3.0] - 2026-07-25
+Welcome to FXMaster V8.3.0! This is an incredibly exciting update with some features I've been working on for a while that enhance the natural feel of effects on canvas. Many effects now have either a Background mode, Token Trails mode, or both! These options can really spice up your environmental effects with persistent time-based background fills, and token trails that interact with various particles and filters! The Wind and Duststorm effects for FXMaster+ also get some exciting updates that allow tying particle effects direction into the wind direction, and the ability to paint Wind areas to allow defining trees, bushes, etc that should be effected by wind displacement/movement. Tons of other small tweaks all over the place
+- Added Background mode to FXMaster effects Snow, Snowstorm, Rain, and Autumn Leaves. Added background mode to FXMaster+ effects Summer Leaves, Sakura Bloom, Duststorm, and Sandstorm
+  - Background mode contains a number of parameters including fill over time or fixed background density. Fill over time will allow setting a time to fill which will cause the background to organically introduce the effect in the background over time.
+- Added Token Interactivity to FXMaster effects Fog, Snow, Snowstorm, Rain, Autumn Leaves, Bubbles, Rats, and Spiders. Added Token Interactivity to FXMaster+ effects Water, Sakura Bloom, Duststorm, Sandstorm, Fish, Fireflies, and custom user particle effects
+  - Token Interactivity covers a number of different interactions including bubbles popping, leaves flying into the air as a token walks through them, paths created in snowy areas, and more!
+- Added Tooltip compass nomenclature readout for effects with a Direction parameter. This will update in real time to display N/E/S/etc depending on the degrees set.
+- Added tint parameter to the Lightning effect
+- Added direction parameter to the Fog filter effect, allows further customization for fog which was a bit limited.
+- Updated Rain effect. Rain now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and looks better imo
+- Updated Snowstorm effect. Snowstorm now uses a procedural shader rather than dedicated particle sprites. This should improve performance especially on larger scenes and definitely looks better. Snowstorm also receives a sweeping snow effect when the background is turned on that can emulate a heavy snowstorm really well.
+- Updated and improved V14 levels logic by converting some bespoke FXMaster code to use Foundrys native detection handling
+- Updated Detach Window handling in V14 to fix a few bugs and remove empty deadspace
+- Removed the FXMaster compendium pack. The macro examples there were outdated, macros can be saved and inspected by generating them directly from the Save Particle and Filter Effects as Macro controls button
+- Resolved V14 levels issue where multiple levels with a suppression behavior would not properly suppress in certain levels scenarios.
+- Resolved regions not normalizing fxmaster parameter values properly at runtime
+- Resolved isometric modules causing FXMaster scene effects to not apply properly
+
+## [v8.2.4] - 2026-06-23
+- Secondary update to the scene flag-wipe bug to prevent un-migrated scenes from being effected. Make sure to update to this version if on a build between 8.2.0 - 8.2.3
+
+## [v8.2.3] - 2026-06-20
+- Resolved a nasty bug that would wipe all scene flags instead of only the FXMaster scene flags that needed normalization migration.
+- Updated rain splashes to use a small delta in size ranges so that the splashes feel more natural.
+
+## [v8.2.2] - 2026-06-20
+- Resolved a nasty bug that would wipe all scene flags instead of only the FXMaster scene flags that needed normalization migration
+- Updated rain splashes to use a small delta in size ranges so that the splashes feel more natural
+
+## [v8.2.1] - 2026-06-20
+- Added new animated spritesheets for the Rain particle's rain drops option. On top of being animated, rain drops also now have a dedicated top-down version while in top-down mode along with a side-view version
+- Updated pt-br localizations, thanks Kharmans!
+- Resolved region initialization issue in the SWADE system that prevented a world from starting while fxmaster was active
+
+## [v8.2.0] - 2026-06-19
+Welcome to FXMaster V8.2.0!
+- Added new core filter effect, Screen Shake! This has a persistent or timed mode, along with an audio aware mode to allow activating based on audio bass level for things like integrating cleanly with Lightning if desired.
+- Added new Orbit mode to all Animal particles, along with Bubbles, Embers, Autumn Leaves, and Stars. This mode rotates the particles in a band around the center point of the scene or the region container with modifiable distance from center. Should allow some fun implementations for things like crows circling a battlefield or birds circling a seaside port.
+- Added new setting to allow playing effects over Fog of War/Token Vision. This is a request I've received a few times to allow effect visibility when players cannot see the area the effect is taking place in.
+- Added new api's for stopping all scene level effects on a scene, stopping all region level effects on a scene, and starting all regions level effects on a scene
+- Added right click option to the Clear Particle and Filter Effects button which will disable all region particle and filter effects for a given scene. This will not delete the behaviors.
+- Added new splash parameter to the presets api to allow turning Rain's splash option on/off
+- Updated compatability with V14 regions so that fxmaster effects respect Foundrys Wall Restrictions optionals
+- Updated effect direction normalization. Took a pass at modifying the direction parameter for all effects to respect geometric definitions. 0 should face right on the x-axis for all effects, with the angle increasing counterclockwise.
+- Updated effect normalization for many parameters to provide a 0-1 range instead of the arbitrary numeric values previously used in various places. This should be more consistent from a usability standpoint as non-numeric specific effects now effectively act on a 0-100% scale.
+- Updated Crows, Birds, and Eagles particle effects to have a higher cap for max density
+- Update Spiders particle effect to have a lower available minimum density
+- Updated Lightning, Lightning Bolt, and Screen Shake filter effects audio aware api parameter name from 'Thunder Aware' to 'Audio Aware' for more clarity. Tooltip now contains a reference to Thunder audio being a common use case for this parameter.
+- Resolved mask placement issue when Restricts Weather or FXMaster Restricts Particle/Filter was enabled for an overhead Tile with a mode other than Fade Entire Tile.
+- Resolved Embers, Stars, Fireflies, and Magic Crystals particle effects not displaying over top of Foundry darkness. When those effects are active in a scene with darkness, they will play outside of FXMaster's layers constructor and so will not be order-able against other effects - playing on top by default.
+- Resolved filter effects not fully displaying if a scene did not have a background applied.
+- Added localizations for the new Orbit mode and the new FXMaster+ Fire particle and filter effects!
+
 ## [v8.1.4] - 2026-06-01
 - Resolved an edge case bug where a region with no shape data could cause a scene crash under certain circumstances
 
