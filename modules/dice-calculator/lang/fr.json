@@ -1,0 +1,126 @@
+{
+	"DICE_TRAY": {
+		"Adv": "Avt",
+		"Advantage": "Avantage",
+		"DiceTray": "Plateau de dés",
+		"Dis": "Dsv",
+		"Disadvantage": "Désavantage",
+		"FateDice": "Dés Fate",
+		"For": "For",
+		"Fortune": "Fortune",
+		"Misfortune": "Infortune",
+		"Mis": "Inf",
+		"Wild": "Joker",
+		"Ace": "As",
+		"WildDie": "Dé Joker",
+		"ExplodingDie": "Dé explosif",
+		"PlusOneDie": "+1d",
+		"MinusOneDie": "-1d",
+		"PlusOneDieLong": "Augmenter la taille du dé",
+		"MinusOneDieLong": "Diminuer la taille du dé",
+		"KeepHighest": "Garder le plus haut",
+		"KeepLowest": "Garder le plus bas",
+		"Roll": "Lancer",
+
+		"Optional": "Facultatif",
+
+		"DiceCreator": {
+			"CreateDice": "Créer un dé",
+			"Formula": {
+				"name": "Formule",
+				"hint": "La formule qui sera ajoutée au chat."
+			},
+			"Row": {
+				"name": "Rangée",
+				"hint": "La rangée sur laquelle le bouton sera placé."
+			},
+			"Image": {
+				"name": "Image"
+			},
+			"Label": {
+				"name": "Libellé",
+				"hint": "Le libellé affiché si le dé n’a pas d’image."
+			},
+			"Tooltip": {
+				"name": "Infobulle",
+				"hint": "L’infobulle affichée au survol du bouton. Par défaut, la formule."
+			},
+			"Color": {
+				"name": "Couleur",
+				"hint": "La couleur qui remplit l’image."
+			},
+			"Alternative": {
+				"name": "Affichage alternatif",
+				"hint": "Cochez cette option si l’image ne se charge pas."
+			}
+		},
+
+		"DiceRows": {
+			"Preview": "Aperçu",
+			"Pool": "Réserve de dés",
+			"compactMode": {
+				"label": "Mode compact"
+			},
+			"hideNumberInput": {
+				"label": "Masquer le champ de modificateur"
+			},
+			"hideNumberButtons": {
+				"label": "Masquer les boutons de modificateur"
+			},
+			"hideRollButton": {
+				"label": "Masquer le bouton Lancer"
+			}
+		},
+
+		"KEYBINGINDS": {
+			"popout": {
+				"name": "Afficher/masquer la fenêtre du plateau de dés"
+			}
+		},
+
+		"SETTINGS": {
+			"DiceCreator": "Éditeur de dé",
+			"DiceRowSettings": "Configuration des rangées de dés",
+			"autoOpenPopout": {
+				"name": "Ouvrir la fenêtre automatiquement",
+				"hint": "Ouvre automatiquement la fenêtre du plateau de dés au chargement de la page."
+			},
+			"enableDiceTray": {
+				"name": "Activer le plateau de dés",
+				"hint": "Affiche un plateau de dés sous la zone de saisie du chat. Réglage propre à chaque utilisateur, pour les joueurs qui n’en veulent pas."
+			},
+			"hideAdv": {
+				"name": "Masquer les boutons supplémentaires",
+				"hint": "Masque les boutons KH/KL."
+			},
+			"popout": {
+				"name": "Bouton de la fenêtre du plateau de dés",
+				"hint": "Ajoute un bouton dans la barre des contrôles pour afficher/masquer la fenêtre du plateau de dés. Vous pouvez aussi le faire avec un raccourci clavier.",
+				"options": {
+					"all": "Tous les contrôles"
+				}
+			},
+			"rightClickCommand": {
+				"name": "Action du clic droit",
+				"hint": "Définit l’effet d’un clic droit sur un bouton de dé.",
+				"options": {
+					"decrease": "Par défaut (retirer un dé)",
+					"roll": "Lancer un seul dé"
+				}
+			},
+			"PF2E": {
+				"flatCheckLabel": "{dc} {text}",
+				"flatCheck": {
+					"name": "Ajouter des boutons de test nu",
+					"hint": "Remplace les boutons Fortune/Infortune par des boutons de test nu DD 5/11."
+				}
+			},
+			"SWADE": {
+				"wildDieBehavior": {
+					"name": "Utiliser la réserve de dés pour le bouton Joker",
+					"hint": "Quand Joker est actif, cliquer à nouveau sur le même dé ajoute des dés à la réserve au lieu d’augmenter le dé déjà présent dans la liste."
+				}
+			}
+		}
+	}
+}

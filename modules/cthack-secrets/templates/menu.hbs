@@ -1,0 +1,8 @@
+{{#if user.isGM}}
+  <section class="cthack module secrets flexcol">
+    <h4 class="divider">{{localize "SECRETS.Sidebar.title"}}</h4>
+    <div class="buttons flexrow">
+      <div class="icon icon-suivi{{#if statusSuivi}} active{{/if}}" data-tooltip="{{#if statusSuivi}}Fermer le suivi{{else}}Ouvrir le suivi{{/if}}"></div>
+    </div>
+  </section>
+{{/if}}

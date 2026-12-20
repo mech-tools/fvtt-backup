@@ -1,0 +1,24 @@
+{
+    "id": "ghorin-no-token-dragruler",
+    "title": "Remove the drag ruler of tokens",
+    "description": "Remove the drag ruler of tokens when we move them on a scene",
+    "version": "0.0.3",
+    "compatibility": {
+      "minimum": "13",
+      "verified": "14.361",
+      "maximum": "14"
+    },
+    "authors": [
+      {
+        "name": "Ghorin",
+        "url": "ostolinde.free.fr",
+        "discord": "ghorin"
+      }
+    ],
+    "esmodules": [
+        "main.mjs"
+    ],
+    "url": "https://gitlab.com/ghorin/ghorin-no-token-dragruler",
+    "manifest": "https://gitlab.com/ghorin/ghorin-no-token-dragruler/-/raw/main/module.json",
+    "download": "https://gitlab.com/ghorin/ghorin-no-token-dragruler/-/archive/0.0.3/ghorin-no-token-dragruler-0.0.3.zip"
+}

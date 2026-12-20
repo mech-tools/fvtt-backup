@@ -1,0 +1,42 @@
+{{!log "hbs suivi" this}}
+<div>
+  <div>
+    <h1>Le SEA-YOU</h1>
+    <div class="formGroup">
+      <label>Charbon : </label>
+      <div>{{formInput fields.seayou.fields.charbon value=suivi.seayou.charbon disabled=isPlayer}}</div>
+      {{#if hasCharbon}}
+        <div>
+          <i class="fas fa-dice-d20 rollable" data-tooltip="Jet de réserve de charbon" data-action="rollCharbon" data-value="{{suivi.seayou.charbon}}"></i>
+        </div>
+      {{/if}}
+    </div>
+    <div class="formGroup">
+      <label>Matériaux de construction : </label>
+      <div>{{formInput fields.seayou.fields.materiaux value=suivi.seayou.materiaux disabled=isPlayer}}</div>
+      {{#if hasMateriaux}}
+        <div>
+          <i class="fas fa-dice-d20 rollable" data-tooltip="Jet de matériaux" data-action="rollMateriaux" data-value="{{suivi.seayou.materiaux}}"></i>
+        </div>
+      {{/if}}
+    </div>
+
+    <div class="formGroup">
+      <label>Solidité : </label>
+      <div class="solidite">
+        {{#times suivi.seayou.solidite.max}}
+          <input type="checkbox" class="{{getCheckboxStyle @index}}" data-indice-seayou="{{@index}}" name="seayou.solidite" {{#if (checkSolidite ../suivi.seayou.solidite.current @index)}}checked{{/if}}/>    
+        {{/times}}
+      </div>
+    </div>
+
+  </div>
+  {{#if isGM}}
+  <h1>La porte d'Ishtar</h1>
+  <div class="formGroup porte">
+    {{#times suivi.porte.max}}
+        <input type="checkbox" class="rond" data-indice-porte="{{@index}}" name="porte.solidite" {{#if (checkSolidite ../suivi.porte.current @index)}}checked{{/if}}/>    
+    {{/times}}
+  </div>
+  {{/if}}
+</div>

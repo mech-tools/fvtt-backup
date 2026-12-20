@@ -1,0 +1,30 @@
+{
+  "title": "Les Secrets de Milo",
+  "system": "cthack",
+  "id": "les-secrets-de-milo",
+  "coreVersion": "14.371",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.371"
+  },
+  "systemVersion": "6.4.3",
+  "lastPlayed": "Sun Dec 20 2026 15:51:08 GMT+0100 (Central European Standard Time)",
+  "playtime": 81633,
+  "packs": [
+    {
+      "label": "FR - Matériel",
+      "type": "Item",
+      "name": "fr-materiel",
+      "path": "packs/fr-materiel",
+      "system": "cthack",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "package": "world"
+    }
+  ],
+  "description": "",
+  "flags": {}
+}
