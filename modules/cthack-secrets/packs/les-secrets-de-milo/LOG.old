@@ -1,8 +1,8 @@
-2026/12/20-15:55:54.259910 70caaa7ed6c0 Recovering log #363
-2026/12/20-15:55:54.264030 70caaa7ed6c0 Delete type=0 #363
-2026/12/20-15:55:54.264078 70caaa7ed6c0 Delete type=3 #362
-2026/12/20-15:55:58.215848 70caa93ff6c0 Level-0 table #367: started
-2026/12/20-15:55:58.215887 70caa93ff6c0 Level-0 table #367: 0 bytes OK
-2026/12/20-15:55:58.216634 70caa93ff6c0 Delete type=0 #365
-2026/12/20-15:55:58.221291 70caa93ff6c0 Manual compaction at level-0 from '!adventures!gHIYefOW4f9Gd6A4' @ 72057594037927935 : 1 .. '!adventures!gHIYefOW4f9Gd6A4' @ 0 : 0; will stop at (end)
-2026/12/20-15:55:58.221998 70caa93ff6c0 Manual compaction at level-1 from '!adventures!gHIYefOW4f9Gd6A4' @ 72057594037927935 : 1 .. '!adventures!gHIYefOW4f9Gd6A4' @ 0 : 0; will stop at (end)
+2026/12/20-16:31:18.378135 7c97659fa6c0 Recovering log #369
+2026/12/20-16:31:18.382229 7c97659fa6c0 Delete type=3 #368
+2026/12/20-16:31:18.382302 7c97659fa6c0 Delete type=0 #369
+2026/12/20-18:25:25.260309 7c97173ff6c0 Level-0 table #373: started
+2026/12/20-18:25:25.260379 7c97173ff6c0 Level-0 table #373: 0 bytes OK
+2026/12/20-18:25:25.261584 7c97173ff6c0 Delete type=0 #371
+2026/12/20-18:25:25.264267 7c97173ff6c0 Manual compaction at level-0 from '!adventures!gHIYefOW4f9Gd6A4' @ 72057594037927935 : 1 .. '!adventures!gHIYefOW4f9Gd6A4' @ 0 : 0; will stop at (end)
+2026/12/20-18:25:25.264482 7c97173ff6c0 Manual compaction at level-1 from '!adventures!gHIYefOW4f9Gd6A4' @ 72057594037927935 : 1 .. '!adventures!gHIYefOW4f9Gd6A4' @ 0 : 0; will stop at (end)
