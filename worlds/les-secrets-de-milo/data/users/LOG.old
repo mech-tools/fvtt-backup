@@ -1,24 +1,8 @@
-2026/12/20-16:31:18.013043 7c97651f96c0 Recovering log #401
-2026/12/20-16:31:18.013183 7c97651f96c0 Level-0 table #403: started
-2026/12/20-16:31:18.015617 7c97651f96c0 Level-0 table #403: 6265 bytes OK
-2026/12/20-16:31:18.020117 7c97651f96c0 Delete type=3 #400
-2026/12/20-16:31:18.020198 7c97651f96c0 Delete type=0 #401
-2026/12/20-18:25:25.268336 7c97173ff6c0 Level-0 table #406: started
-2026/12/20-18:25:25.268375 7c97173ff6c0 Level-0 table #406: 0 bytes OK
-2026/12/20-18:25:25.270083 7c97173ff6c0 Delete type=0 #404
-2026/12/20-18:25:25.277019 7c97173ff6c0 Manual compaction at level-0 from '!users!0BmZqyGPUdZtMc3I' @ 72057594037927935 : 1 .. '!users!x0TP44l5YPJ3r20N' @ 0 : 0; will stop at '!users!yVC4Q2tGSL1ksUUk' @ 256 : 0
-2026/12/20-18:25:25.277031 7c97173ff6c0 Compacting 2@0 + 0@1 files
-2026/12/20-18:25:25.278709 7c97173ff6c0 Generated table #407@0: 7 keys, 4586 bytes
-2026/12/20-18:25:25.278763 7c97173ff6c0 Compacted 2@0 + 0@1 files => 4586 bytes
-2026/12/20-18:25:25.280231 7c97173ff6c0 compacted to: files[ 0 1 1 0 0 0 0 ]
-2026/12/20-18:25:25.280380 7c97173ff6c0 Delete type=2 #403
-2026/12/20-18:25:25.280537 7c97173ff6c0 Delete type=2 #388
-2026/12/20-18:25:25.285150 7c97173ff6c0 Manual compaction at level-0 from '!users!yVC4Q2tGSL1ksUUk' @ 256 : 0 .. '!users!x0TP44l5YPJ3r20N' @ 0 : 0; will stop at (end)
-2026/12/20-18:25:25.285282 7c97173ff6c0 Manual compaction at level-1 from '!users!0BmZqyGPUdZtMc3I' @ 72057594037927935 : 1 .. '!users!x0TP44l5YPJ3r20N' @ 0 : 0; will stop at '!users!yVC4Q2tGSL1ksUUk' @ 256 : 0
-2026/12/20-18:25:25.285291 7c97173ff6c0 Compacting 1@1 + 1@2 files
-2026/12/20-18:25:25.287166 7c97173ff6c0 Generated table #408@1: 5 keys, 4536 bytes
-2026/12/20-18:25:25.287199 7c97173ff6c0 Compacted 1@1 + 1@2 files => 4536 bytes
-2026/12/20-18:25:25.288295 7c97173ff6c0 compacted to: files[ 0 0 1 0 0 0 0 ]
-2026/12/20-18:25:25.288370 7c97173ff6c0 Delete type=2 #362
-2026/12/20-18:25:25.288437 7c97173ff6c0 Delete type=2 #407
-2026/12/20-18:25:25.288506 7c97173ff6c0 Manual compaction at level-1 from '!users!yVC4Q2tGSL1ksUUk' @ 256 : 0 .. '!users!x0TP44l5YPJ3r20N' @ 0 : 0; will stop at (end)
+2026/12/21-23:23:11.149653 7c9717fff6c0 Recovering log #411
+2026/12/21-23:23:11.154044 7c9717fff6c0 Delete type=0 #411
+2026/12/21-23:23:11.154098 7c9717fff6c0 Delete type=3 #409
+2026/12/22-00:05:39.234628 7c97173ff6c0 Level-0 table #417: started
+2026/12/22-00:05:39.235769 7c97173ff6c0 Level-0 table #417: 197 bytes OK
+2026/12/22-00:05:39.237005 7c97173ff6c0 Delete type=0 #415
+2026/12/22-00:05:39.243697 7c97173ff6c0 Manual compaction at level-0 from '!users!0BmZqyGPUdZtMc3I' @ 72057594037927935 : 1 .. '!users!qRlw1dJVvwQV56Ou' @ 0 : 0; will stop at (end)
+2026/12/22-00:05:39.247652 7c97173ff6c0 Manual compaction at level-1 from '!users!0BmZqyGPUdZtMc3I' @ 72057594037927935 : 1 .. '!users!qRlw1dJVvwQV56Ou' @ 0 : 0; will stop at (end)
