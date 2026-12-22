@@ -1,14 +1,14 @@
-2026/12/21-23:23:11.142133 7c9717fff6c0 Recovering log #508
-2026/12/21-23:23:11.145764 7c9717fff6c0 Delete type=0 #508
-2026/12/21-23:23:11.145813 7c9717fff6c0 Delete type=3 #506
-2026/12/22-00:05:39.237115 7c97173ff6c0 Level-0 table #514: started
-2026/12/22-00:05:39.238238 7c97173ff6c0 Level-0 table #514: 2628 bytes OK
-2026/12/22-00:05:39.239186 7c97173ff6c0 Delete type=0 #512
-2026/12/22-00:05:39.243746 7c97173ff6c0 Manual compaction at level-0 from '!settings!0DbJ4lim78XPDDSz' @ 72057594037927935 : 1 .. '!settings!zjTTGzME3rhBkbgZ' @ 0 : 0; will stop at '!settings!w4AIAGkOApy8dVCj' @ 3663 : 1
-2026/12/22-00:05:39.243764 7c97173ff6c0 Compacting 1@0 + 1@1 files
-2026/12/22-00:05:39.246522 7c97173ff6c0 Generated table #515@0: 187 keys, 31557 bytes
-2026/12/22-00:05:39.246545 7c97173ff6c0 Compacted 1@0 + 1@1 files => 31557 bytes
-2026/12/22-00:05:39.247302 7c97173ff6c0 compacted to: files[ 0 1 0 0 0 0 0 ]
-2026/12/22-00:05:39.247418 7c97173ff6c0 Delete type=2 #510
-2026/12/22-00:05:39.247529 7c97173ff6c0 Delete type=2 #514
-2026/12/22-00:05:39.247670 7c97173ff6c0 Manual compaction at level-0 from '!settings!w4AIAGkOApy8dVCj' @ 3663 : 1 .. '!settings!zjTTGzME3rhBkbgZ' @ 0 : 0; will stop at (end)
+2026/12/22-00:05:57.715346 7c97651f96c0 Recovering log #513
+2026/12/22-00:05:57.718369 7c97651f96c0 Delete type=3 #511
+2026/12/22-00:05:57.718423 7c97651f96c0 Delete type=0 #513
+2026/12/22-11:29:21.424463 7c97173ff6c0 Level-0 table #519: started
+2026/12/22-11:29:21.425718 7c97173ff6c0 Level-0 table #519: 1481 bytes OK
+2026/12/22-11:29:21.426819 7c97173ff6c0 Delete type=0 #517
+2026/12/22-11:29:21.432183 7c97173ff6c0 Manual compaction at level-0 from '!settings!0DbJ4lim78XPDDSz' @ 72057594037927935 : 1 .. '!settings!zjTTGzME3rhBkbgZ' @ 0 : 0; will stop at '!settings!xohHVtQj8BtX38rg' @ 3684 : 1
+2026/12/22-11:29:21.432200 7c97173ff6c0 Compacting 1@0 + 1@1 files
+2026/12/22-11:29:21.435105 7c97173ff6c0 Generated table #520@0: 187 keys, 31558 bytes
+2026/12/22-11:29:21.435133 7c97173ff6c0 Compacted 1@0 + 1@1 files => 31558 bytes
+2026/12/22-11:29:21.436157 7c97173ff6c0 compacted to: files[ 0 1 0 0 0 0 0 ]
+2026/12/22-11:29:21.436272 7c97173ff6c0 Delete type=2 #519
+2026/12/22-11:29:21.436397 7c97173ff6c0 Delete type=2 #515
+2026/12/22-11:29:21.436595 7c97173ff6c0 Manual compaction at level-0 from '!settings!xohHVtQj8BtX38rg' @ 3684 : 1 .. '!settings!zjTTGzME3rhBkbgZ' @ 0 : 0; will stop at (end)
